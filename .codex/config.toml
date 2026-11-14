@@ -1,0 +1,24 @@
+# MOTOLINK - Config Codex Cloud
+# Committa questo file nel repo. NON mettere segreti qui.
+
+model = "auto"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[plugins]
+# Plugin essenziali per sviluppo full-stack
+"browser@openai-bundled" = { enabled = true }
+"github@openai-curated-remote" = { enabled = true }
+"codex-app-tools@openai-bundled" = { enabled = true }
+"visualize@openai-bundled" = { enabled = true }
+
+# MCP Servers remoti (configura token in Cloud Settings -> Secrets)
+[mcp_servers.github]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-github@latest"]
+env = { GITHUB_PERSONAL_ACCESS_TOKEN = "{{GITHUB_TOKEN}}" }
+
+# Variabili d'ambiente progetto (valori non sensibili)
+[env]
+NODE_ENV = "development"
+MOTOLINK_API_PORT = "3000"

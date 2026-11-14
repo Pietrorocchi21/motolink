@@ -1,0 +1,1 @@
+CREATE TABLE users(id UUID PRIMARY KEY, name TEXT); CREATE TABLE devices(id UUID PRIMARY KEY, user_id UUID, name TEXT);
