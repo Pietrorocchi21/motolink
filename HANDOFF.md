@@ -1,32 +1,22 @@
-# MotoLink · checkpoint 006
+# MotoLink · checkpoint 007
 
-Ripartire da `origin/test/android-catalog-retry` in `Pietrorocchi21/motolink`. La base locale e remota verificata è `d146ea8a3102988bbd6d79e5ac238f5b3faf7535`. [Checkpoint 005](https://github.com/Pietrorocchi21/motolink/blob/d146ea8a3102988bbd6d79e5ac238f5b3faf7535/HANDOFF.md)
+Ramo remoto di ripresa: `origin/feat/ios-debug` in `Pietrorocchi21/motolink`. Base verificata: `0c80075207e6499b11f96b046e2721eec262b6fe` sul ramo `test/android-catalog-retry`. [Checkpoint 006](https://github.com/Pietrorocchi21/motolink/blob/0c80075207e6499b11f96b046e2721eec262b6fe/HANDOFF.md)
 
-## Modifica e riproduzione
+## Progetto e comandi
 
-Il commit `64cb537a8fb28ff84518b72806d9a1338031ebf3` estende `app/smoke/android_catalog.py`. Dopo il percorso nominale dashboard → catalogo, lo smoke torna alla dashboard, ferma il proprio processo API e verifica che la porta locale rifiuti la connessione. Riapre il catalogo e cerca sia «Impossibile caricare il catalogo.» sia «Riprova». Metro e l’app restano aperti.
+Il commit `853b222bc7d366dcc2e25e6dc5dda97151b0a6bf` aggiunge il progetto Xcode, lo scheme condiviso, l’AppDelegate, il Podfile e le risorse in `app/ios/` dal template React Native 0.74.0 installato dal lockfile. Il target si chiama `MotoLink` e usa l’ID `com.motolink`. La registrazione JS e il catalogo in sola lettura restano quelli del checkpoint 006. Il modulo BLE, inutilizzato dal catalogo, è escluso dall’autolinking anche su iOS.
 
-Al riavvio dell’API lo smoke attende la health, verifica che il messaggio sia ancora visibile e registra la posizione nel nuovo log. Tocca «Riprova» una volta. Per passare deve ritrovare «Turn-by-Turn» e «Pianificata», associare un nuovo GET del catalogo al suo HTTP 200 tramite request ID e ritrovare lo stesso PID Android del percorso nominale. L’attesa della scrittura del log è limitata a cinque secondi e legge solo il file.
+Il target Debug seleziona `Info-Debug.plist` con due eccezioni ATS per Metro e API locali, `localhost` e `127.0.0.1`. Il target Release usa `Info.plist` senza eccezioni ATS e carica il bundle incluso nell’app. La CI aggiunge un job macOS 15 con Xcode 16.2 dopo lo smoke Android; la destinazione è un simulatore arm64 generico e la compilazione disabilita la firma. I comandi sono in [app/README.md](app/README.md).
 
-Per riprodurre: installare i lockfile di `app/` e `api/` con `npm ci`, compilare con `./gradlew :app:assembleDebug` in `app/android/`, quindi eseguire dalla radice su un emulatore di test già avviato:
+## Verifiche
 
-```sh
-CI=true ANDROID_SERIAL=emulator-5554 RUNNER_TEMP=/tmp python3 app/smoke/android_catalog.py
-```
+In locale Linux, la CLI React Native ha individuato `app/ios/MotoLink.xcodeproj`. Verificati il parsing del progetto, i plist selezionati per Debug e Release, le eccezioni ATS, lo scheme, lo storyboard, le risorse e la corrispondenza `AppDelegate.moduleName` → `AppRegistry.registerComponent`. `npm --prefix app run typecheck` e `npm --prefix app test` sono passati (12/12). L’esecuzione della UI iOS resta un passo separato.
 
-Servono `adb` nel PATH e le porte locali 3000 e 8081 libere. Le prove sono in `$RUNNER_TEMP/android-smoke/`: log distinti `api.log` e `api-restarted.log`, schermate e XML delle fasi nominale, errore, prima del tocco e recupero, output del launcher, log Metro e logcat. La modifica riguarda il driver di test; il catalogo e i manifest Android corrispondono al checkpoint 005.
-
-## Verifiche eseguite
-
-Nel computer Cloud, due avvii dell’API reale hanno restituito due GET 200 del catalogo nei rispettivi log e due arresti hanno prodotto un rifiuto della connessione TCP sulla porta 3000. Controlli negativi del lettore dei log hanno respinto un 503, due GET e un 200 registrato prima della posizione di lettura. La prima verifica locale ha evidenziato un ritardo fra risposta HTTP e scrittura del record di completamento: lo smoke attende quel record senza ripetere la richiesta.
-
-**Build CI.** Sul commit `64cb537a8fb28ff84518b72806d9a1338031ebf3` sono passati typecheck, 12/12 test Jest e verifica dell’APK debug. Gradle ha completato la build in 4 minuti e 26 secondi. [Job di build del run #7](https://github.com/Pietrorocchi21/motolink/actions/runs/47158211269/job/144438025047)
-
-**Smoke Android CI.** Il percorso nominale ha mostrato «Turn-by-Turn» e «Pianificata» con GET 200. Dopo il rifiuto della connessione, la UI ha mostrato «Impossibile caricare il catalogo.» e «Riprova». L’errore era ancora visibile dopo il riavvio dell’API. Un solo tocco su «Riprova» ha ripristinato il catalogo con un nuovo GET 200 nel log del secondo processo API. Entrambe le istanze Fastify hanno assegnato `req-2`; i file distinti e la posizione di lettura registrata prima del tocco distinguono le due richieste. Il PID di MotoLink era 2352 prima e dopo l’interruzione. Screenshot, XML e log sono disponibili fino al 10 dicembre 2026. [Job su emulatore](https://github.com/Pietrorocchi21/motolink/actions/runs/47158211269/job/144442130495) · [Diagnostica](https://github.com/Pietrorocchi21/motolink/actions/runs/47158211269/artifacts/15752572448)
+**Run #8 su GitHub Actions.** Build Android e prova su emulatore riuscite. Il job macOS ha completato installazione CocoaPods e salvataggio di `Podfile.lock`. Xcode è uscito con codice 65 durante «Build unsigned Debug for iOS Simulator». Le annotazioni del job riportano solo il codice; lettura integrale dei log via connettore interrotta (`Transport closed`), download dal terminale bloccato dal proxy (HTTP 403). La causa del compilatore è ancora da verificare. Lo stesso 403 ha impedito di copiare nel checkout il lockfile CocoaPods archiviato dal runner. Il passo Xcode ora usa `-quiet` e pubblica la prima riga di errore nelle annotazioni di Actions. [Job Xcode](https://github.com/Pietrorocchi21/motolink/actions/runs/47160664576/job/144452452324) · [Lockfile del run](https://github.com/Pietrorocchi21/motolink/actions/runs/47160664576/artifacts/15753667919)
 
 ## Prossimi passi
 
-1. Ripristinare il progetto iOS per React Native 0.74 e compilare la variante debug su macOS con Xcode.
-2. Installare la build su simulatore iOS e verificare dashboard → catalogo contro l’API locale.
-3. Verificare su iOS il recupero tramite «Riprova» dopo un’interruzione dell’API.
-4. Inventariare i prerequisiti per compilare offline il firmware MotoLink.
+1. Validare una variante Android demo standalone con dati locali e bundle incluso, su un ramo separato.
+2. Raccogliere la prima diagnosi Xcode nel run con output ridotto e correggere il target se il difetto è riproducibile.
+3. Verificare l’eseguibile Debug per simulatore prima di provare l’avvio di MotoLink.
+4. Dopo una build riuscita, eseguire dashboard → catalogo contro l’API locale su simulatore iOS.

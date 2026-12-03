@@ -147,9 +147,14 @@ jobs:
           retention-days: 7
       - name: Build unsigned Debug for iOS Simulator
         run: |
-          xcodebuild -workspace MotoLink.xcworkspace -scheme MotoLink -configuration Debug \
+          set -o pipefail
+          xcodebuild -quiet -workspace MotoLink.xcworkspace -scheme MotoLink -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-build" \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" || {
+              first_error=$(grep -m1 -E '(fatal )?error:' "$RUNNER_TEMP/xcodebuild.log" || true)
+              echo "::error::${first_error:-xcodebuild failed; see the build step}"
+              exit 1
+            }
           app="$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator/MotoLink.app"
           test -x "$app/MotoLink"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.motolink
