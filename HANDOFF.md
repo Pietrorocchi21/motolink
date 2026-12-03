@@ -1,31 +1,35 @@
-# MotoLink: checkpoint 001
+# MotoLink · checkpoint 002
 
-Data: 3 dicembre 2026. Repository: PietroRocchi21/motolink, non waveify.
-Base verificata: master, 8ee610ffc761e4d996369eb379141cf2fbe77e7d.
-Questo checkpoint termina con l'API di base; app, firmware e database non sono stati implementati o verificati in questo ciclo.
+3 dicembre 2026. Ripartire dal ramo `feat/api-ci-catalog-client` di `Pietrorocchi21/motolink`. Il checkout iniziale e il ramo remoto `dot/motolink-api-baseline` puntavano entrambi a `6931794f8a76894906d73e4553297e2610ac8638`.
 
-## Modifiche
+## Commit e comportamento verificato
 
-- api/package.json e api/package-lock.json: manifest e lockfile Fastify; avvio e test npm riproducibili.
-- api/server.js: factory Fastify, registrazione del catalogo, health invariata, validazione di HOST e PORT, avvio sul loopback per impostazione predefinita.
-- api/catalog.js e api/routes/features.js: 26 elementi con ID stabili, sei categorie, schema di risposta in sola lettura. `planned` non è un entitlement né un'attivazione.
-- api/test/server.test.js: cinque test per health, catalogo, assenza di scritture simulate e configurazione del listener.
-- api/README.md: avvio, contratto HTTP e limiti.
+- `e6f1824cce76c555f9eb57222da2a1232b3922f2` aggiunge la CI API in `.github/workflows/api.yml` per push e PR che toccano l’API o il workflow. Usa le azioni fissate per SHA, permesso di lettura, lockfile e versione Node in `api/.nvmrc`. La linea supportata è Node 24 LTS, con minimo verificato 24.22.1. Node 20 è a fine vita; la compatibilità con altre linee resta da verificare.
+- `301bbd9b4a3b1c504e5b3f0c7c46e7291a16cdc8` collega la dashboard al catalogo. `app/src/services/FeatureCatalog.ts` legge e valida la risposta; `app/src/screens/FeatureManagerScreen.tsx` gestisce caricamento, lista, lista vuota, errore e retry. `app/index.js` registra MotoLink e `app/src/App.tsx` apre la schermata. Le 26 funzioni hanno stato pianificato. La schermata effettua solo GET.
+- Per il diff di implementazione usare `git diff 6931794..301bbd9`. I comandi di riproduzione sono in [api/README.md](api/README.md) e [app/README.md](app/README.md).
 
-Non attivare/disattivare feature fino a quando autenticazione, persistenza per utente e autorizzazione non sono implementate. I documenti esistenti non concordano ancora sul gating commerciale di Waveify; non assumere un prezzo né un tier.
+## Verifiche eseguite
 
-## Verifica riproducibile
+Ambiente Linux, Node 24.22.1, npm 11.9.0.
 
-- Node 24.22.3: `npm --prefix api ci --ignore-scripts --no-audit --no-fund`.
-- `npm --prefix api test`: 5/5 passati.
-- Smoke HTTP su listener 127.0.0.1 con porta effimera: status 200 e corpo atteso per /health e /features/catalog.
-- Verificato il sottoinsieme API scaricato tramite il connettore GitHub e le modifiche locali; non validato il checkout completo nel computer Dot. Da verificare Node 20 in CI; nessun test hardware o iOS.
+| Verifica | Esito |
+| --- | --- |
+| `npm ci --no-audit --no-fund` e `npm test` in `api/` | Installazione dal lockfile riuscita, 5/5 test passati |
+| `npm --prefix api start` su 127.0.0.1:3000 | Health 200 con `{"status":"ok"}`, catalogo 200 con 26 voci pianificate, POST activate e deactivate entrambi 404 |
+| `npm --prefix app ci --no-audit --no-fund` e `npm --prefix app run typecheck` | Installazione pulita e controllo TypeScript strict dall’entry point riusciti |
+| `npm --prefix app test`, anche con `-- --no-cache` | 12/12 test passati, inclusi payload invalido, risposta HTTP di errore, rete assente, retry e ritorno alla dashboard |
+| `npm --prefix app run test:catalog:live` con API avviata | 1/1 passato. Il renderer monta il componente registrato, apre il catalogo dalla dashboard e mostra «Turn-by-Turn» e «Pianificata» ricevuti via HTTP |
+| `npm --prefix app start -- --host 127.0.0.1 --port 8091 --max-workers 1` | Metro ha servito `/index.bundle` con HTTP 200 per Android e iOS; entrambi i bundle contengono la schermata e la rotta del catalogo |
 
-## Coda Codex
+Anche il job remoto `test` sul commit `301bbd9` è passato, inclusi setup di Node, `npm ci` e `npm test`. [GitHub Actions · API #1](https://github.com/Pietrorocchi21/motolink/actions/runs/47098828999)
 
-1. Aggiungere una CI minima che esegua npm ci e npm test per l'API su una versione Node LTS supportata. Verificare anche la versione minima Node documentata oppure riallinearla; se Node 20 non è più supportata, aggiornare engines e documentazione distinguendo compatibilità e supporto. Niente segreti per il catalogo.
-2. Integrare nel companion un client tipizzato per GET /features/catalog e collegarlo alla schermata funzioni. Gestire loading, errore, retry e dati non validi. Mostrare lo stato pianificato; non simulare entitlement o acquisti come reali. Aggiungere test del client e della schermata nei limiti del tooling disponibile.
-3. Progettare e implementare una prima slice per lo stato delle funzioni di un utente autenticato, con migrazione, vincolo univoco utente/funzione, validazione degli ID e test d'isolamento tra utenti. Tenere disabilitati i flussi a pagamento fino a definire prezzi e diritti.
-4. Inventariare app e firmware separatamente: registrare i prerequisiti mancanti per avviarli e ordinare una demo di navigazione telefono-display; non attribuire a MotoLink i run osservati nel repository Waveify.
+La prova su simulatore nativo resta aperta. Nel checkout mancano `app/android/` e `app/ios/`; nell’ambiente Linux mancano l’emulatore Android e Xcode. Firmware e dispositivi fisici sono fuori da questo ciclo.
 
-Al termine della prossima slice, aggiornare HANDOFF.md con file, commit, test effettivamente eseguiti e 3–5 task. Lavorare su un branch, senza merge su master, deploy, contatti esterni o modifiche a dispositivi reali. Non ripetere l'analisi iniziale: verificare il ramo e ripartire dal task 1.
+## Prossimi task atomici
+
+1. Aggiungere alla CI companion il typecheck e la suite offline a partire dal lockfile di `app/`.
+2. Ripristinare un progetto Android per React Native 0.74 e provare il percorso dashboard → catalogo su emulatore con API locale.
+3. Ripristinare il progetto iOS e provare lo stesso percorso su simulatore con macOS e Xcode.
+4. Inventariare i prerequisiti di compilazione del firmware MotoLink e documentare il comando di build offline, senza flash.
+
+Qualsiasi futura slice su stato personale, autenticazione o acquisti richiede un contratto separato. Il catalogo pubblico e i relativi test descrivono solo il piano prodotto.
