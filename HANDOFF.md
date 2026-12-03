@@ -1,28 +1,28 @@
-# MotoLink · checkpoint 003
+# MotoLink · checkpoint 004
 
-3 dicembre 2026. Ripartire da `origin/chore/companion-ci` nel repository privato `Pietrorocchi21/motolink`. Il ramo parte dal checkpoint 002 verificato, `fa2d90f62d9547592883980f1a42c2412d500750`. Il checkpoint precedente documenta il catalogo in sola lettura e le prove HTTP e Metro. [Handoff 002](https://github.com/Pietrorocchi21/motolink/blob/fa2d90f62d9547592883980f1a42c2412d500750/HANDOFF.md)
+Ripartire dal ramo remoto `origin/feat/android-debug` del repository privato `Pietrorocchi21/motolink`. La base verificata in locale e su GitHub è il checkpoint 003, `2cb25beff8b1d2f2e1b8ffe0ccf2d73d6205b45a`. [Handoff 003](https://github.com/Pietrorocchi21/motolink/blob/2cb25beff8b1d2f2e1b8ffe0ccf2d73d6205b45a/HANDOFF.md)
 
-## CI companion
+## Progetto nativo Android
 
-Il commit `6358d9f589b2d7c1323b22839d788306e7ba7575` aggiunge `.github/workflows/companion.yml`. Il workflow parte su push e pull request che modificano `app/**`, il workflow stesso o `api/.nvmrc`, condiviso con la CI API. Il job usa Ubuntu 24.04 e installa le dipendenze da `app/package-lock.json`. [Workflow verificato](https://github.com/Pietrorocchi21/motolink/blob/6358d9f589b2d7c1323b22839d788306e7ba7575/.github/workflows/companion.yml)
+- `6de84efa87745fd8b01b2bb7e1e99d939e0ee3b2` aggiunge `app/android/` dal template del pacchetto React Native 0.74.0 installato dal lockfile. Il progetto usa Gradle 8.6, SDK 34 e Hermes. Il wrapper verifica lo SHA-256 della distribuzione. Gradle usa la chiave di debug generata nell’ambiente di build.
+- `MainApplication.kt` carica il modulo JS `index`. `MainActivity.kt` apre il componente registrato `MotoLink`. Il package Android scelto per il progetto è `com.motolink`. L’entry point JS e il client catalogo in sola lettura corrispondono al checkpoint 003.
+- Il manifest principale imposta `usesCleartextTraffic="false"`. Solo il manifest di debug usa `src/debug/res/xml/debug_network_security.xml`, con eccezioni HTTP per `10.0.2.2`, `127.0.0.1` e `localhost` su API 24+. La procedura di build è in [app/README.md](app/README.md).
+- `app/react-native.config.js` esclude dall’autolinking Android la dipendenza BLE 2.0.3. Il modulo dichiara AGP 3.1.4 e manca del namespace richiesto da AGP 8. La schermata catalogo non importa il modulo. Il pairing rimane lavoro futuro.
+- `.github/workflows/companion.yml` esegue in sequenza installazione dal lockfile, typecheck, test offline e `:app:assembleDebug` con JDK 17. Sull’APK controlla l’ID applicazione, il flag debuggable e la firma. `9b32e1a24c1107d3923f80de80807b3364cb8cb0` corregge i percorsi degli strumenti Android nel runner.
 
-Dalla directory `app/`, con Node 24.22.1, npm 11.9.0 e `CI=true`, sono passati in locale gli stessi tre passaggi del job.
+## Verifiche
 
-| Comando | Esito locale |
-| --- | --- |
-| `npm ci --no-audit --no-fund` | Installati 751 pacchetti dal lockfile |
-| `npm run typecheck` | `tsc --noEmit` terminato con codice 0 |
-| `npm test` | 2 suite Jest passate, 12/12 test offline del client e della schermata |
+In locale, `react-native config` ha individuato `app/android`, `com.motolink` e `.MainActivity`. `npm --prefix app run typecheck` e `npm --prefix app test` sono passati (2 suite, 12/12 test). Verificati anche i manifest sorgente, le tre eccezioni HTTP e la corrispondenza fra registrazione JS e activity.
 
-GitHub Actions ha completato con successo il run Companion #1 sul commit `6358d9f`. Installazione, typecheck e test hanno restituito esito positivo. [Run Companion](https://github.com/Pietrorocchi21/motolink/actions/runs/47099307141)
+Il primo run remoto si è fermato prima di Gradle: `sdkmanager` era assente dal PATH (exit 127). La correzione usa gli eseguibili sotto `ANDROID_HOME/cmdline-tools/latest/bin`. [Run Companion #2](https://github.com/Pietrorocchi21/motolink/actions/runs/47099884703)
 
-La CI API conserva il workflow del checkpoint 002. Il suo ultimo risultato verificato è il job verde su `301bbd9`. [Run API](https://github.com/Pietrorocchi21/motolink/actions/runs/47098828999)
+Sul commit `9b32e1a24c1107d3923f80de80807b3364cb8cb0` il run Companion #3 ha completato typecheck, 12/12 test e build nativa. Gradle riporta `BUILD SUCCESSFUL in 3m 35s`, con 43 task eseguiti. Sul file `app-debug.apk` sono passati i controlli del manifest (`com.motolink`, debuggable) e la verifica della firma con `apksigner`. L’APK è stato verificato sul runner; il workflow non lo archivia. [Run Companion #3](https://github.com/Pietrorocchi21/motolink/actions/runs/47100110497)
 
-## Prossimi task atomici
+Nel computer Cloud mancano SDK Android, emulatore e `/dev/kvm`. L’esecuzione della UI Android rimane da provare.
 
-1. Ripristinare il progetto nativo `app/android/` per React Native 0.74 e verificare la compilazione della variante debug.
-2. Avviare la build debug su emulatore Android e verificare il percorso dashboard → catalogo pianificato con l’API locale.
-3. Ripristinare il progetto `app/ios/` e verificare lo stesso percorso su simulatore con macOS e Xcode.
-4. Inventariare i prerequisiti di compilazione del firmware MotoLink e documentare il comando di build offline.
+## Prossimi passi
 
-Le verifiche di questo checkpoint coprono TypeScript e Jest. La prova su emulatore resta aperta.
+1. Installare l’APK debug su un emulatore Android API 24+ e verificare l’apertura di MotoLink dalla launcher activity con Metro.
+2. Dalla dashboard dell’emulatore, aprire il catalogo contro l’API locale e verificare lo stato «Pianificata» e il retry a seguito di un’interruzione di rete.
+3. Ripristinare il progetto iOS e verificare lo stesso ingresso su simulatore con macOS e Xcode.
+4. Inventariare i prerequisiti per la build offline del firmware MotoLink.
