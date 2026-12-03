@@ -5,9 +5,10 @@ import os
 from pathlib import Path
 import re
 import signal
+import socket
 import subprocess
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from urllib.error import URLError
 from urllib.request import urlopen
 from xml.etree import ElementTree
@@ -73,14 +74,43 @@ def screen_with(name, *labels):
     raise TimeoutError(f"{name}: {labels}")
 
 
-def check_api_log():
-    events = [json.loads(line) for line in (OUT / "api.log").read_text().splitlines()
-              if line.startswith("{")]
-    ids = {e["reqId"] for e in events if e.get("req", {}).get("method") == "GET"
-           and e["req"].get("url") == "/features/catalog"}
-    if not any(e.get("reqId") in ids and e.get("res", {}).get("statusCode") == 200 for e in events):
-        raise RuntimeError("Missing completed GET /features/catalog (200) in API log")
-    print("API confirmed GET /features/catalog 200", flush=True)
+def api_service(log_name):
+    return service("api", [], log_name, "http://127.0.0.1:3000/health", b'{"status":"ok"}')
+
+
+def require_api_offline():
+    try:
+        with socket.create_connection(("127.0.0.1", 3000), timeout=2):
+            raise RuntimeError("API port still accepts connections")
+    except ConnectionRefusedError:
+        print("API offline: loopback connection refused", flush=True)
+
+
+def tap(node):
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def check_api_log(log_name, offset=0):
+    # Fastify may flush the completion record just after the client receives the body.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        with (OUT / log_name).open("rb") as log:
+            log.seek(offset)
+            events = [json.loads(line) for line in log if line.startswith(b"{") and line.endswith(b"\n")]
+        requests = [e["reqId"] for e in events if e.get("req", {}).get("method") == "GET"
+                    and e["req"].get("url") == "/features/catalog"]
+        if len(requests) > 1:
+            raise RuntimeError(f"{log_name}: expected one catalog GET, found {len(requests)}")
+        for event in events:
+            if requests and event.get("reqId") == requests[0] and "res" in event:
+                status = event["res"]["statusCode"]
+                if status != 200:
+                    raise RuntimeError(f"{log_name}: catalog returned HTTP {status}")
+                print(f"{log_name}: GET /features/catalog 200 ({requests[0]})", flush=True)
+                return
+        time.sleep(0.1)
+    raise TimeoutError(f"{log_name}: missing completed catalog GET after offset {offset}")
 
 
 def main():
@@ -88,22 +118,34 @@ def main():
         raise RuntimeError("Select a disposable Android emulator via ANDROID_SERIAL")
     OUT.mkdir(parents=True, exist_ok=True)
     try:
-        with ExitStack() as stack:
-            stack.enter_context(service("api", [], "api.log", "http://127.0.0.1:3000/health",
-                                        b'{"status":"ok"}'))
-            stack.enter_context(service("app", ["--", "--host", "127.0.0.1", "--max-workers", "2"],
-                                        "metro.log", "http://127.0.0.1:8081/status", b"packager-status:running"))
-            print(adb("install", "-r", str(APK), timeout=90).decode(), flush=True)
-            adb("reverse", "tcp:8081", "tcp:8081")
-            launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
-                         "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.MainActivity")
-            (OUT / "launch.txt").write_bytes(launch)
-            print(launch.decode(), flush=True)
-            button = screen_with("dashboard", "Catalogo funzioni")
-            left, top, right, bottom = map(int, re.findall(r"\d+", button.attrib["bounds"]))
-            adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-            screen_with("catalog", "Turn-by-Turn", "Pianificata")
-            check_api_log()
+        with service("app", ["--", "--host", "127.0.0.1", "--max-workers", "2"],
+                     "metro.log", "http://127.0.0.1:8081/status", b"packager-status:running"):
+            with api_service("api.log"):
+                print(adb("install", "-r", str(APK), timeout=90).decode(), flush=True)
+                adb("reverse", "tcp:8081", "tcp:8081")
+                launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+                             "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.MainActivity")
+                (OUT / "launch.txt").write_bytes(launch)
+                print(launch.decode(), flush=True)
+                tap(screen_with("dashboard", "Catalogo funzioni"))
+                back = screen_with("catalog", "Torna alla dashboard", "Turn-by-Turn", "Pianificata")
+                check_api_log("api.log")
+                app_pid = adb("shell", "pidof", "-s", PACKAGE).strip()
+                tap(back)
+
+            require_api_offline()
+            tap(screen_with("dashboard-offline", "Catalogo funzioni"))
+            screen_with("catalog-error", "Riprova", "Impossibile caricare il catalogo.")
+
+            with api_service("api-restarted.log"):
+                retry = screen_with("before-retry", "Riprova", "Impossibile caricare il catalogo.")
+                before_tap = (OUT / "api-restarted.log").stat().st_size
+                tap(retry)
+                screen_with("catalog-recovered", "Turn-by-Turn", "Pianificata")
+                check_api_log("api-restarted.log", offset=before_tap)
+                if not app_pid or adb("shell", "pidof", "-s", PACKAGE).strip() != app_pid:
+                    raise RuntimeError("MotoLink process changed during recovery")
+                print(f"Same MotoLink process throughout recovery: PID {app_pid.decode()}", flush=True)
     finally:
         (OUT / "logcat.txt").write_bytes(adb("logcat", "-d", "-t", "800", "-s",
                                              "ReactNativeJS", "ReactNative", "AndroidRuntime", "ActivityTaskManager"))
