@@ -1,9 +1,11 @@
 # API MotoLink
 
-Richiede Node.js 20 o successivo. Dalla radice del repository:
+MotoLink supporta la linea Node.js 24 LTS a partire da 24.22.1. La CI usa la versione minima esatta in `api/.nvmrc`. Node 20 ha raggiunto il fine vita e la compatibilità con altre linee non è verificata. [Calendario Node.js](https://github.com/nodejs/Release#release-schedule)
+
+Dalla radice del repository, con quella versione attiva:
 
 ```sh
-npm --prefix api ci
+npm --prefix api ci --no-audit --no-fund
 npm --prefix api test
 npm --prefix api start
 ```

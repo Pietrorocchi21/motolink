@@ -11,7 +11,7 @@ MOTOLINK è un ecosistema moto connesso composto da:
 
 | Componente | Tech Stack | Build/Run |
 |------------|------------|-----------|
-| API | Node.js 20, Fastify, TypeScript | cd api && npm run dev (porta 3000) |
+| API | Node.js 24 LTS (api/.nvmrc), Fastify, CommonJS | cd api && npm run dev (porta 3000) |
 | App | React Native 0.74, TypeScript, react-native-ble-plx | cd app && npm start (Metro) |
 | Firmware | C++17, PlatformIO, ESP-IDF, ESP32-S3 | cd firmware && pio run -e esp32s3 |
 
@@ -20,10 +20,9 @@ MOTOLINK è un ecosistema moto connesso composto da:
 `ash
 # API Backend
 cd api
-npm install           # Installa dipendenze
+npm ci                # Installa dal lockfile
 npm run dev           # Avvia server sviluppo (http://localhost:3000)
-npm run build         # Build TypeScript
-npm test              # Test (se configurati)
+npm test              # Suite API
 
 # Companion App
 cd app
