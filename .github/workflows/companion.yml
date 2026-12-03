@@ -34,12 +34,12 @@ jobs:
         working-directory: app/android
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
           ./gradlew --no-daemon :app:assembleDebug
       - name: Verify debug APK
         working-directory: app/android
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
-          test "$(apkanalyzer manifest application-id "$apk")" = com.motolink
-          test "$(apkanalyzer manifest debuggable "$apk")" = true
+          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = com.motolink
+          test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest debuggable "$apk")" = true
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
