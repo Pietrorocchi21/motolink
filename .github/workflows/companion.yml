@@ -80,6 +80,13 @@ jobs:
             ls -l /dev/kvm
             df -h "$ANDROID_HOME"
           } | tee "$RUNNER_TEMP/android-smoke/runner.txt"
+          # This disposable job installs an existing APK and needs no native compiler.
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --uninstall "ndk;${ANDROID_NDK_HOME##*/}"
+          image='system-images;android-30;default;x86_64'
+          "$sdkmanager" "$image"
+          "$sdkmanager" --list_installed > "$RUNNER_TEMP/android-smoke/sdk-packages.txt"
+          awk -F ' *[|] *' -v image="$image" '$1 ~ "^[ ]*" image "$" && $2 == "11" { found=1 } END { exit !found }' "$RUNNER_TEMP/android-smoke/sdk-packages.txt"
           test -c /dev/kvm
           sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
@@ -97,7 +104,6 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: |
             df -h "$ANDROID_HOME" | tee "$RUNNER_TEMP/android-smoke/disk-before-boot.txt"
-            grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*11[[:space:]]*$' "$ANDROID_HOME/system-images/android-30/default/x86_64/source.properties"
           script: python3 app/smoke/android_catalog.py
       - name: Save emulator evidence
         if: always()
