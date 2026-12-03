@@ -27,10 +27,19 @@ def main():
         adb("shell", "svc", "data", "disable")
         apk = Path(os.environ["RUNNER_TEMP"]) / "MotoLink-Demo.apk"
         print(adb("install", "-r", str(apk), timeout=90).decode(), flush=True)
-        launch = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
-                     "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
+        intent = ["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER"]
+        listing = adb("shell", "cmd", "package", "query-activities", "--components",
+                      *intent, "-p", PACKAGE).decode()
+        components = [line.strip() for line in listing.splitlines()
+                      if line.strip().startswith(PACKAGE + "/")]
+        if len(components) != 1:
+            raise RuntimeError(f"Expected one demo launcher activity: {listing}")
+        # Android launchers select a component from MAIN/LAUNCHER results and start it explicitly.
+        launch = adb("shell", "am", "start", "-W", *intent, "-n", components[0])
         (OUT / "demo-launch.txt").write_bytes(launch)
         print(launch.decode(), flush=True)
+        if b"Status: ok" not in launch:
+            raise RuntimeError(f"Demo launcher failed: {launch!r}")
         screen_with("demo-offline", "Catalogo demo", "Dati locali · 26 funzioni pianificate",
                     "Turn-by-Turn", "Pianificata", package=PACKAGE)
     finally:
