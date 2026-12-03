@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   test:
-    name: Typecheck and offline tests
+    name: Companion checks and Android debug build
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -30,3 +30,16 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+      - name: Assemble Android debug APK
+        working-directory: app/android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
+          ./gradlew --no-daemon :app:assembleDebug
+      - name: Verify debug APK
+        working-directory: app/android
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test "$(apkanalyzer manifest application-id "$apk")" = com.motolink
+          test "$(apkanalyzer manifest debuggable "$apk")" = true
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
