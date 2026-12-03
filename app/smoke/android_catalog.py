@@ -50,7 +50,7 @@ def service(directory, args, log_name, url, expected):
                 proc.wait(timeout=10)
 
 
-def screen_with(name, *labels):
+def screen_with(name, *labels, package=PACKAGE):
     deadline = time.monotonic() + 120
     dump = "/data/local/tmp/motolink-window.xml"
     while time.monotonic() < deadline:
@@ -62,7 +62,7 @@ def screen_with(name, *labels):
             nodes = ElementTree.fromstring(xml).iter("node")
             by_label = {}
             for node in nodes:
-                if node.get("package") == PACKAGE:
+                if node.get("package") == package:
                     for attr in ("text", "content-desc"):
                         by_label[node.get(attr, "").casefold()] = node
             if all(label.casefold() in by_label for label in labels):

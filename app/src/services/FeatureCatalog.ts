@@ -14,7 +14,7 @@ function isCategory(value: unknown): value is Category {
   return categories.some(category => category === value);
 }
 
-function parseCatalog(payload: unknown): CatalogFeature[] {
+export function parseCatalog(payload: unknown): CatalogFeature[] {
   if (!Array.isArray(payload)) throw new InvalidCatalogError();
   const ids = new Set<string>();
   return payload.map((item: unknown) => {

@@ -8,6 +8,15 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
+    buildTypes {
+        demo {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix ".demo"
+            signingConfig signingConfigs.debug
+        }
+    }
+
     defaultConfig {
         applicationId "com.motolink"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -28,3 +37,13 @@ dependencies {
 
 apply from: file("../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle")
 applyNativeModulesAppBuildGradle(project)
+
+
+// Only the standalone demo uses a local catalog and its own JS entry point.
+androidComponents.onVariants(androidComponents.selector().withBuildType("demo")) {
+    tasks.named("createBundleDemoJsAndAssets", com.facebook.react.tasks.BundleHermesCTask) {
+        entryFile.set(file("../../index.demo.js"))
+        bundleConfig.set(file("../../metro.demo.config.js"))
+        inputs.file(file("../../../api/catalog.js"))
+    }
+}

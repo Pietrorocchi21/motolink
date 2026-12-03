@@ -4,11 +4,13 @@ on:
     paths:
       - 'app/**'
       - 'api/.nvmrc'
+      - 'api/catalog.js'
       - '.github/workflows/companion.yml'
   pull_request:
     paths:
       - 'app/**'
       - 'api/.nvmrc'
+      - 'api/catalog.js'
       - '.github/workflows/companion.yml'
 
 permissions:
@@ -72,6 +74,27 @@ jobs:
       - name: Install local API dependencies
         working-directory: api
         run: npm ci --no-audit --no-fund
+      - name: Build and inspect standalone demo
+        working-directory: app/android
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/demo-gradle
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0"
+          ./gradlew --no-daemon :app:assembleDemo
+          apk="$RUNNER_TEMP/MotoLink-Demo.apk"
+          cp app/build/outputs/apk/demo/app-demo.apk "$apk"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest application-id "$apk")" = com.motolink.demo
+          test "$("$analyzer" manifest debuggable "$apk")" = false
+          "$analyzer" manifest permissions "$apk" > "$RUNNER_TEMP/demo-permissions.txt"
+          if grep -Fxq android.permission.INTERNET "$RUNNER_TEMP/demo-permissions.txt"; then exit 1; fi
+          unzip -tq "$apk" assets/index.android.bundle 'lib/arm64-v8a/libhermes.so' 'lib/x86_64/libhermes.so'
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
+          # Reclaim only this job's demo build products before the AVD is created.
+          rm -rf "$GRADLE_USER_HOME" app/build/intermediates app/build/outputs/apk/demo
+          "$sdkmanager" --uninstall "ndk;26.1.10909125"
       - name: Prepare hosted emulator
         run: |
           mkdir -p "$RUNNER_TEMP/android-smoke"
@@ -104,7 +127,17 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: |
             df -h "$ANDROID_HOME" | tee "$RUNNER_TEMP/android-smoke/disk-before-boot.txt"
-          script: python3 app/smoke/android_catalog.py
+          script: |
+            python3 app/smoke/android_catalog.py
+            python3 app/smoke/android_demo.py
+      - name: Publish tested standalone demo
+        if: success() && github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MotoLink-Demo-Android
+          path: ${{ runner.temp }}/MotoLink-Demo.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Save emulator evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

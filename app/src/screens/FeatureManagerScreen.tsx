@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {Button, FlatList, StyleSheet, Text, View} from 'react-native';
+import {Button, StyleSheet, Text, View} from 'react-native';
+import CatalogList from '../components/CatalogList';
 import {fetchFeatureCatalog, InvalidCatalogError} from '../services/FeatureCatalog';
 import type {CatalogFeature} from '../services/FeatureCatalog';
 
@@ -41,17 +42,7 @@ export default function FeatureManagerScreen({baseUrl}: {baseUrl: string}) {
         </View>
       )}
       {state.status === 'ready' && (
-        <FlatList
-          data={state.items}
-          keyExtractor={item => item.id}
-          ListEmptyComponent={<Text>Nessuna funzione in catalogo.</Text>}
-          renderItem={({item}) => (
-            <View style={styles.row}>
-              <Text style={styles.name}>{item.name}</Text>
-              <Text>Pianificata</Text>
-            </View>
-          )}
-        />
+        <CatalogList items={state.items} />
       )}
     </View>
   );
@@ -60,6 +51,4 @@ export default function FeatureManagerScreen({baseUrl}: {baseUrl: string}) {
 const styles = StyleSheet.create({
   screen: {flex: 1, padding: 16},
   heading: {fontSize: 24, fontWeight: '600', marginBottom: 16},
-  row: {paddingVertical: 8},
-  name: {fontWeight: '600'},
 });

@@ -1,6 +1,12 @@
 # MotoLink Companion
 
-## Catalogo funzioni
+## Demo Android standalone
+
+Scarica l’artefatto **MotoLink-Demo-Android** dal run Companion verificato in [HANDOFF.md](../HANDOFF.md). Estrai `MotoLink-Demo.apk` dallo ZIP, aprilo sul telefono e avvia **MotoLink Demo**. La prima schermata mostra «Catalogo demo» e le 26 funzioni pianificate. I dati sono inclusi nel bundle, funziona anche in modalità aereo. L’ID `com.motolink.demo` permette l’installazione accanto a MotoLink debug.
+
+Per ricompilare la demo, installa le dipendenze da `app/package-lock.json` e usa `./gradlew :app:assembleDemo` da `app/android/`. L’APK prodotto è `app/build/outputs/apk/demo/app-demo.apk` rispetto a quella directory. La variante usa una chiave di test locale e non richiede il permesso Internet. La CI rende disponibile l’APK nel repository privato dopo la prova su emulatore.
+
+## Catalogo funzioni del companion debug
 
 Dalla radice del repository, avvia l’[API locale](../api/README.md). In un secondo terminale avvia Metro per il companion React Native 0.74.
 
