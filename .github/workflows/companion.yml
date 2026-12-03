@@ -113,3 +113,44 @@ jobs:
           path: ${{ runner.temp }}/android-smoke
           if-no-files-found: ignore
           retention-days: 7
+
+  ios-debug:
+    name: iOS simulator debug build
+    needs: android-smoke
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.2.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: app/ios
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: api/.nvmrc
+          package-manager-cache: false
+      - name: Install companion dependencies
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: Install iOS pods
+        run: |
+          xcodebuild -version
+          pod --version
+          pod install
+      - name: Save resolved pod versions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-pod-lock
+          path: app/ios/Podfile.lock
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build unsigned Debug for iOS Simulator
+        run: |
+          xcodebuild -workspace MotoLink.xcworkspace -scheme MotoLink -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-build" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator/MotoLink.app"
+          test -x "$app/MotoLink"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.motolink
+          xcrun vtool -show-build "$app/MotoLink" | grep -w IOSSIMULATOR
