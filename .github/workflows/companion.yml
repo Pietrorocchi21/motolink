@@ -43,3 +43,38 @@ jobs:
           test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" = com.motolink
           test "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest debuggable "$apk")" = true
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
+      - name: Install local API dependencies
+        working-directory: api
+        run: npm ci --no-audit --no-fund
+      - name: Prepare hosted emulator
+        run: |
+          mkdir -p "$RUNNER_TEMP/android-smoke"
+          {
+            id
+            ls -l /dev/kvm
+            df -h "$ANDROID_HOME"
+          } | tee "$RUNNER_TEMP/android-smoke/runner.txt"
+          test -c /dev/kvm
+          sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Launch MotoLink and read the live catalog
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        timeout-minutes: 18
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          emulator-build: 16970787
+          emulator-boot-timeout: 480
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          pre-emulator-launch-script: grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*11[[:space:]]*$' "$ANDROID_HOME/system-images/android-30/default/x86_64/source.properties"
+          script: python3 app/smoke/android_catalog.py
+      - name: Save emulator evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-catalog-smoke
+          path: ${{ runner.temp }}/android-smoke
+          if-no-files-found: ignore
+          retention-days: 7
