@@ -18,19 +18,23 @@ Legenda:
 | Architettura verificata e limiti annotati | Presente | `docs/architecture.md` |
 | Handoff per nuovo account | Presente | `docs/HANDOFF.md` |
 | Roadmap e decision log | Presente | Questo file e `docs/decisions.md` |
-| Identificare app e firmware canonici | Da fare | Due percorsi firmware e stack incompleto |
-| Rendere installabile la app | Da fare | Dipendenze e setup nativo incompleti |
-| Definire test e CI | Da fare | Nessuna suite test rilevata nel tree |
+| Identificare app e firmware canonici | Da fare | React Native 0.74 per la base app. Restano due percorsi firmware |
+| Bootstrap Android/iOS | Presente | Template React Native 0.74 e dipendenze fissate nel lockfile |
+| Definire test e CI | Parziale | Suite app e API verificate. Workflow GitHub Actions validato staticamente. Prima esecuzione remota da verificare |
 
 ## Fase 1 — App Demo funzionante
 
-1. Rendere avviabile la app React Native su Android.
-2. Sistemare dipendenze, navigazione, entry point e componenti non compatibili con React Native.
-3. Implementare shell UI essenziale: Home / Naviga / Viaggi / Altro.
-4. Implementare selezione persistente Core/Advanced e feature gating.
-5. Creare Demo esplicite per tutti i moduli V1, con dati simulati chiaramente etichettati.
-6. Implementare stati loading, error, offline, permessi negati e device non connesso.
-7. Aggiungere test unitari e test UI riproducibili.
+| Attività | Stato |
+|---|---|
+| Entry point, dipendenze e configurazione Android/iOS | Presente |
+| Home / Naviga / Viaggi / Altro | Presente |
+| Persistenza locale Core/Advanced e filtro del catalogo | Presente |
+| 14 flussi Demo con dati ed esiti locali | Demo |
+| Caricamento, errori dello storage e dispositivo non connesso | Presente |
+| Stati di permessi e rete per integrazioni live | Da fare quando saranno introdotte le integrazioni |
+| Suite UI e bundle Metro | Verificati |
+| APK debug e avvio Android | Bloccati dall’accesso agli AAR ufficiali. Dettagli nel [HANDOFF](HANDOFF.md) |
+| Build e avvio iOS | Da verificare su macOS con Xcode |
 
 **Criterio di uscita:** app avviabile, flussi principali navigabili, demo non ambigue, test eseguiti e documentati.
 
@@ -47,7 +51,7 @@ Legenda:
 ## Fase 3 — Navigazione e moduli collegati
 
 1. Separare anteprima percorso da navigazione turn-by-turn GPS reale.
-2. Implementare import/export GPX e gestione viaggi.
+2. Estendere l’anteprima GPX locale già disponibile con selezione file, visualizzazione della traccia, esportazione e gestione viaggi.
 3. Valutare mappe offline, licenze e costi provider.
 4. Implementare Track Mode e analisi solo con dati validati.
 5. Definire e implementare gruppi, sicurezza, meteo, smartphone/action cam e Waveify in base a API e permessi reali.

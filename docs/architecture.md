@@ -3,7 +3,7 @@
 **Ultima ispezione:** 9 dicembre 2026  
 **Branch:** `master`
 
-Questo documento descrive ciò che è effettivamente visibile nel repository, separandolo dall'architettura desiderata. Non è stata eseguita una build.
+Questo documento descrive ciò che è effettivamente visibile nel repository, separandolo dall'architettura desiderata. Gli esiti di build e avvio sono registrati nel [HANDOFF](HANDOFF.md).
 
 ## 1. Struttura rilevata
 
@@ -18,6 +18,8 @@ Questo documento descrive ciò che è effettivamente visibile nel repository, se
 │   └── server.js
 ├── app/
 │   ├── package.json
+│   ├── android/
+│   ├── ios/
 │   └── src/
 │       ├── App.tsx
 │       ├── components/
@@ -32,21 +34,19 @@ Questo documento descrive ciò che è effettivamente visibile nel repository, se
 
 ## 2. App mobile
 
-- Manifest in `app/package.json`.
-- React 18.2.0, React Native 0.74.0 e `react-native-ble-plx` dichiarati.
-- Entry point `app/src/App.tsx` importa React Navigation e mostra Dashboard.
-- Le schermate Dashboard, FeatureManagerScreen e SetupWizard restituiscono attualmente placeholder.
-- FeatureToggle e TelemetryCard sono placeholder; TelemetryCard usa un elemento HTML `div`, da correggere per React Native.
-- I servizi BLE, FeatureManager, Group, Navigation, Safety, Telemetry e Waveify contengono solo metodi vuoti o valori fissi.
-
-**Gap da risolvere:** `@react-navigation/native` è importato ma non compare tra le dipendenze dichiarate; verificare anche entry point nativo, cartelle Android/iOS e dipendenze peer. Il manifest app non dichiara script test, lint o build web.
+- React Native 0.74.0, React 18.2.0 e TypeScript. `app/index.js` registra `MotoLink` tramite `AppRegistry`.
+- React Navigation gestisce le quattro schede. AsyncStorage salva il profilo locale in `motolink:tier`.
+- `app/src/demo/catalog.ts` descrive gli esempi locali e il filtro per profilo Demo.
+- `app/src/gpx/` valida e riepiloga tracce e rotte GPX incollate in Naviga. Il calcolo della distanza rimane locale e rispetta i confini dei segmenti.
+- `TelemetryCard` mostra due campioni di velocità nella Demo. Il colore cambia oltre 60 km/h.
+- SetupWizard, FeatureManagerScreen, FeatureToggle e i servizi BLE, FeatureManager, Group, Navigation, Safety, Telemetry e Waveify rimangono stub. Non sono collegati alla shell.
 
 ## 3. API
 
-- `api/server.js` crea un server Fastify e registra `GET /health`.
-- `api/routes/features.js` espone catalogo vuoto e route di attivazione/disattivazione con risposte statiche.
+- `api/server.js` crea un server Fastify e registra `GET /health`, verificato via HTTP su loopback con un test automatico.
+- `api/routes/features.js` contiene risposte statiche per il catalogo e l’attivazione. Il server lascia tali route scollegate.
 - `api/schema.sql` e `api/routes.md` esistono, ma non costituiscono da soli un backend completo.
-- Non è presente un `package.json` per root/API nel tree ispezionato; non sono dichiarati script o dipendenze installabili per il server.
+- Il manifest e il lockfile sono in `api/`. I comandi sono `npm ci`, `npm test` e `npm start`.
 
 ## 4. Firmware
 
@@ -77,9 +77,7 @@ Questo flusso è una direzione progettuale, non un'integrazione funzionante veri
 
 ## 7. Prossimi passi architetturali
 
-1. Definire app mobile canonica e renderla avviabile su Android.
-2. Sistemare manifest, dipendenze, entry point e componenti React Native.
-3. Implementare una prima UI navigabile e modalità Demo esplicita.
-4. Aggiungere test app e CI.
-5. Definire protocollo BLE e firmware canonico; verificare pairing su hardware reale.
-6. Solo dopo, implementare API e moduli remoti necessari.
+1. Verificare installazione e avvio Android e iOS con la toolchain nativa.
+2. Automatizzare i controlli in CI.
+3. Definire protocollo BLE e firmware canonico, poi verificare pairing su hardware reale.
+4. Implementare API e moduli remoti quando servono ai flussi effettivi.

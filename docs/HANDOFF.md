@@ -17,7 +17,7 @@ Leggi in quest'ordine:
 6. `docs/roadmap.md`
 7. `docs/decisions.md`
 
-Poi ispeziona il branch `master` e verifica che i file non siano cambiati. Non iniziare dichiarando che MotoLink è già funzionante: la base di codice presente è ancora scheletrica.
+Poi ispeziona il branch `master` e il working tree. Confronta la sezione sullo stato effettivo con i file presenti.
 
 ## 2. Visione prodotto da preservare
 
@@ -46,31 +46,21 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 
 ## 3. Stato effettivo del repository al 9/12/2026
 
+**Base verificata:** `master`, commit `c551e4e90961982ee3316e4d4c45ff1e01891a18`. Le modifiche di questa sessione sono nel working tree.
+
 ### App
-- `app/package.json` dichiara React 18.2.0, React Native 0.74.0 e `react-native-ble-plx`.
-- `app/src/App.tsx` importa React Navigation e Dashboard.
-- `Dashboard.tsx`, `FeatureManagerScreen.tsx`, `SetupWizard.tsx` restituiscono placeholder.
-- `FeatureToggle.tsx` e `TelemetryCard.tsx` sono placeholder; TelemetryCard restituisce un `div` HTML, non un componente React Native.
-- I servizi BLE, FeatureManager, Group, Navigation, Safety, Telemetry e Waveify hanno metodi vuoti o valori fissi.
-- `@react-navigation/native` è importato ma non dichiarato nel manifest app.
-- Non è stato individuato un progetto Android/iOS completo nel tree ispezionato.
 
-### API
-- `api/server.js` crea un server Fastify con `GET /health`.
-- `api/routes/features.js` restituisce catalogo vuoto e risposte statiche per attivazione/disattivazione.
-- Non c'è un manifest npm root/API rilevato nel tree.
+- React Native 0.74.0 e React 18.2.0. Il template ufficiale della stessa versione fornisce i progetti Android/iOS. `app/index.js` registra `MotoLink`. Il lockfile fissa le dipendenze.
+- React Navigation gestisce Home, Naviga, Viaggi e Altro. AsyncStorage salva il profilo. Core è il default e resta selezionato se il primo salvataggio fallisce. In caso di errore di lettura l’app avvia Core e mostra un avviso in Altro.
+- Naviga include un’anteprima GPX locale da testo incollato. Valida XML e coordinate e calcola punti, segmenti e distanza approssimata. Selettore file, mappa ed esportazione GPX restano da implementare.
+- Il catalogo in `app/src/demo/catalog.ts` contiene 14 Demo con un esempio e un’azione locale. Ogni dettaglio indica **Demo · Dati simulati**. Home mostra lo stato reale «Dispositivo non connesso». La Demo Telemetria mostra 60 km/h in bianco e 78 km/h in rosso.
+- La matrice Demo riserva ad Advanced Track Mode, Analisi guida e Smartphone e action camera. È una scelta provvisoria per verificare il filtro. La matrice hardware resta aperta.
+- SetupWizard, FeatureManagerScreen, FeatureToggle e i servizi BLE, FeatureManager, Group, Navigation, Safety, Telemetry e Waveify rimangono stub. L’app non li usa. La dipendenza BLE inattiva è stata rimossa dal manifest. Restano da implementare pairing, GPS, import da file/export GPX, telemetria live e i servizi collegati.
 
-### Firmware
-- `firmware/src/main.cpp`: setup/loop vuoti.
-- `motolink/firmware/src/motocan.cpp`: frammento di client BLE MotoCAN.
-- Il secondo include `motolink/motocan.hpp`, che non risulta presente nel tree ispezionato.
-- Non è stata individuata configurazione di build firmware o una toolchain verificata.
-- Esistono quindi due percorsi firmware; non scegliere arbitrariamente quello canonico.
+### API e firmware
 
-### Test e build
-- Non è stata individuata una suite test automatizzata nel tree.
-- Non è stata eseguita una build in questa revisione, né generato un APK.
-- Qualunque vecchia indicazione di test passati o prototipo funzionante va ricontrollata sul codice corrente prima di essere riutilizzata.
+- L’API ha un manifest, un lockfile e uno script di avvio. `GET /health` è verificato via HTTP. Le route feature restano placeholder scollegati, con risposta HTTP 404 sui relativi URL.
+- `firmware/src/main.cpp` contiene setup/loop vuoti. `motolink/firmware/src/motocan.cpp` è parziale e il suo header `motolink/motocan.hpp` non è nel tree. La scelta del percorso canonico e la build firmware restano aperte.
 
 ## 4. Prototipi e cronologia UI da non confondere con il codice
 
@@ -84,37 +74,26 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 
 ## 5. Prossima attività concreta
 
-**Priorità 1: rendere la app mobile una base realmente avviabile e verificabile.**
+Avviare il workflow GitHub Actions `.github/workflows/verify.yml` o completare una prova Android in un ambiente con accesso a `repo.reactnative.dev`, JDK 17 e SDK indicato nel [README dell’app](../app/README.md). Da `app/`, eseguire `npm run build:android -- -PreactNativeDevServerPort=3000`, verificare l’APK debug e installarlo su un dispositivo o emulatore con Metro sulla porta 3000. Verificare che Home si apra, che le quattro schede siano navigabili e che Advanced resti selezionato dopo aver chiuso il processo e riaperto l’app.
 
-Procedi in questo ordine:
-1. Ispeziona tutto il tree e identifica eventuali file mancanti o non tracciati rispetto alla configurazione React Native.
-2. Decidi con motivazione se React Native 0.74 resta lo stack canonico; non migrare framework senza necessità.
-3. Completa manifest e dipendenze: React Navigation, entry point, configurazione Android e iOS, script utili. Non inventare versioni: verifica compatibilità con React Native 0.74.
-4. Correggi componenti non React Native (in particolare `div` in TelemetryCard).
-5. Implementa una shell minima navigabile Home / Naviga / Viaggi / Altro.
-6. Implementa selettore Core/Advanced persistente e gating corretto.
-7. Implementa Demo esplicite per i moduli V1, senza fingere connessioni reali.
-8. Aggiungi test automatici per navigazione, gating e stati Demo.
-9. Esegui installazione, lint/typecheck/test e build Android; riporta i comandi e gli esiti reali.
-10. Aggiorna roadmap e questo HANDOFF con commit, test, blocchi e prossima attività.
+## 6. Verifiche di questa sessione
 
-Non iniziare con integrazioni cloud, billing o funzioni di sicurezza reali: prima serve una base app funzionante.
+| Verifica | Esito |
+|---|---|
+| `npm install --no-audit --no-fund` e `npm ci --offline --no-audit --no-fund` con cache popolata, in una directory pulita | Riuscite. Il lockfile installa 955 pacchetti. npm segnala deprecazioni e un avviso sul peer ESLint del template |
+| `npm run lint` e `npm run typecheck` | Riusciti |
+| `npm test -- --runInBand` | 16 test superati. Coperti navigazione, storage simulato, Demo e analisi GPX, inclusi casi limite |
+| `npm start -- --port 3000 --host 127.0.0.1 --max-workers 2` | Metro pronto. `GET /status` ha restituito `packager-status:running`; `GET /index.bundle?platform=android&dev=true&minify=false` ha restituito il bundle |
+| `react-native bundle --platform <android\|ios> --entry-file index.js --dev false --max-workers 2 --bundle-output <file>` con il binario npm locale | Generati entrambi i bundle JavaScript. Il compilatore Hermes incluso in React Native ha prodotto il bytecode dal bundle Android. AAPT2 ha compilato le risorse Android |
+| `npm run build:android -- --no-daemon --max-workers=2 -PreactNativeDevServerPort=3000` | Gradle 8.6 con JDK 17 locale, SDK/Build Tools 34 e NDK 26.1 ha compilato il plugin React Native. La build si è fermata in `:app:checkDebugAarMetadata` |
+| Build e avvio nativi | APK assente e avvio Android non verificato. Build e avvio iOS non eseguiti su Linux |
 
-## 6. Criteri di completamento del prossimo step
+Maven Central (`repo.maven.apache.org` e `repo1.maven.org`) reindirizza gli AAR debug ufficiali di `react-android:0.74.0` e `hermes-android:0.74.0` a `repo.reactnative.dev`. Il proxy ha restituito HTTP 403 e la configurazione pubblicata dell’ambiente ha rifiutato la richiesta di aggiungere il dominio. Per il tentativo Cloud si sono usati un JDK Temurin 17 locale e i certificati di sistema per la connessione tramite proxy.
 
-- La app si installa e si avvia in un ambiente documentato.
-- Le quattro aree principali sono navigabili.
-- Core/Advanced persiste e il gating è testato.
-- Ogni modulo previsto ha almeno una Demo esplicitamente marcata.
-- Nessun dato Demo viene presentato come dato live.
-- Test e build sono riproducibili.
-- README, roadmap e HANDOFF descrivono lo stato effettivo.
+Al nuovo tentativo Gradle ha restituito lo stesso HTTP 403 per entrambi gli AAR. L’immagine dell’emulatore Android è stata preparata, ma l’AVD si è fermato al controllo dello spazio disco anche in modalità software. Per la prossima prova serve un ambiente con accesso al dominio e un dispositivo Android disponibile o spazio sufficiente per un emulatore.
+
+Nel lavoro successivo sono passati `npm test` in `api/` (2 test) e una richiesta HTTP a `/health` dopo `PORT=3211 npm start`. `actionlint` valida il workflow Android/API. Il workflow non è stato eseguito su GitHub in questa sessione. Metro ha generato un bundle Android con il parser GPX incluso.
 
 ## 7. Come continuare in una nuova chat
 
-Incolla o invia questo messaggio dopo aver aperto il repository:
-
-> Apri il repository Pietrorocchi21/motolink sul branch master. Leggi AGENTS.md e docs/HANDOFF.md per intero, poi verifica lo stato reale del codice. Non riscrivere la visione prodotto e non considerare implementate le funzioni che sono solo placeholder. Riparti dalla sezione “Prossima attività concreta”: rendi prima l'app React Native avviabile, con Home / Naviga / Viaggi / Altro, Core/Advanced persistente e Demo esplicite. Prima di modificare, mostrami un breve piano basato sui file effettivi; poi procedi con modifiche piccole, test e build verificabili. Aggiorna docs/HANDOFF.md alla fine.
-
----
-**Regola di continuità:** quando si chiude una sessione di sviluppo, aggiornare questo file con cosa è stato cambiato, commit, test effettivamente eseguiti, problemi rimasti e un singolo prossimo task preciso.
+> Apri `Pietrorocchi21/motolink`, leggi `AGENTS.md` e questo HANDOFF e verifica il working tree. Riprendi da «Prossima attività concreta». Registra l’esito reale della build e della prova su Android prima di introdurre integrazioni live.
