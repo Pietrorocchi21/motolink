@@ -1,34 +1,36 @@
 # MotoLink
 
-MotoLink è un concept di ecosistema connesso per motociclisti: dispositivo Core/Advanced, app companion e moduli software per navigazione, telemetria, gruppi, sicurezza e multimedia.
+MotoLink è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
 
-> **Nota sullo stato:** questo README descrive il prodotto e la direzione funzionale. Non implica che tutte le funzioni elencate siano già integrate con hardware, GPS, ECU o servizi cloud. Consultare la specifica e verificare codice e test prima di considerare una funzione pronta.
+> **Stato reale:** il repository contiene al momento una base di codice iniziale e diversi placeholder. La visione e i moduli descritti nei documenti non devono essere interpretati come funzionalità già operative. Consultare sempre la roadmap e l'handoff.
 
-## Moduli previsti
-- Navigazione e percorsi GPX
-- Telemetria e analisi di guida
-- Track mode
-- Gruppi e condivisione posizione
-- Sicurezza e notifiche
-- Integrazione multimedia con Waveify
-- Controlli smartphone e action camera
-- Meteo
-- Pairing, stato dispositivo e firmware
-- Account, garage e sincronizzazione
+## Da dove riprendere
 
-## Core e Advanced
-Il prodotto prevede due livelli hardware. Le funzioni devono essere abilitate in base alle capacità effettive del dispositivo e al piano selezionato. Il concept iniziale ha considerato prezzi indicativi di 149 € per Core e 199 € per Advanced; non sono prezzi commerciali confermati.
+1. Leggere [AGENTS.md](AGENTS.md) prima di intervenire con Codex o un altro agente.
+2. Leggere [docs/HANDOFF.md](docs/HANDOFF.md): è il punto di ripresa principale per un nuovo account.
+3. Consultare [specifica funzionale](docs/functional_spec.md), [architettura verificata](docs/architecture.md), [roadmap](docs/roadmap.md) e [decisioni](docs/decisions.md).
 
-## Documentazione
-- [Specifiche funzionali](docs/functional_spec.md)
-- [Istruzioni per Codex](AGENTS.md)
+## Visione prodotto
 
-## Stato tecnico
-Prima di eseguire build o modifiche strutturali, controllare la struttura effettiva del repository, i manifest, i workflow e i test. La documentazione storica può contenere riferimenti a stack o directory non più attuali.
+- App mobile semplice con navigazione principale Home / Naviga / Viaggi / Altro.
+- Dispositivo e identità visiva MotoLink circolari.
+- Modalità Core e Advanced con opzioni Advanced nascoste quando Core è selezionato.
+- Tutti i moduli V1 esplorabili almeno in modalità Demo, chiaramente separata dai dati reali.
+- Moduli previsti: navigazione/GPX, telemetria, Track Mode, gruppi, sicurezza, Waveify, smartphone/action camera, meteo, analisi viaggi, dispositivo/firmware e account.
 
-## Regole di sicurezza
-- Non committare file `.env`, token, password, chiavi private o credenziali.
-- Non dichiarare real-time una funzione che usa dati demo o simulati.
-- Non considerare pronta una funzione senza verifica riproducibile.
-- Per posizione, dati veicolo e gruppi, rispettare permessi e consenso esplicito.
+Prezzi discussi (Core 149 €, Advanced 199 €, servizi/add-on fino a circa 20 €/mese) sono ipotesi di concept e non listino commerciale confermato.
 
+## Struttura attualmente presente
+
+- `app/`: sorgenti iniziali React Native / TypeScript.
+- `api/`: server Fastify minimale e route placeholder.
+- `firmware/` e `motolink/firmware/`: sorgenti firmware iniziali in due percorsi distinti; percorso canonico da decidere.
+- `docs/`: requisiti, catalogo, wireframe e documentazione di progetto.
+
+## Stato build e test
+
+Al 9 dicembre 2026 non è stata verificata una build completa. I componenti e i servizi app ispezionati sono in gran parte stub; il repository non mostra una configurazione test automatizzata completa. Non considerare il progetto pronto per APK o uso su moto finché non vengono completati implementazione, test e prove hardware.
+
+## Repository
+
+[GitHub — Pietrorocchi21/motolink](https://github.com/Pietrorocchi21/motolink)
