@@ -2,22 +2,23 @@
 
 **Ultimo aggiornamento:** 9 dicembre 2026  
 **Repository:** https://github.com/Pietrorocchi21/motolink  
-**Branch:** `master`
+**Branch:** master
 
 > Questo è il documento da leggere per primo quando si riprende MotoLink con un altro account. Descrive lo stato osservato nel repository e le decisioni di prodotto da non perdere.
 
 ## 1. Istruzioni immediate per il nuovo agente
 
 Leggi in quest'ordine:
-1. `AGENTS.md`
-2. `docs/HANDOFF.md` (questo file)
-3. `README.md`
-4. `docs/functional_spec.md`
-5. `docs/architecture.md`
-6. `docs/roadmap.md`
-7. `docs/decisions.md`
+1. AGENTS.md
+2. docs/HANDOFF.md (questo file)
+3. README.md
+4. docs/development_os.md
+5. docs/functional_spec.md
+6. docs/architecture.md
+7. docs/roadmap.md
+8. docs/decisions.md
 
-Poi ispeziona il branch `master` e verifica che i file non siano cambiati. Non iniziare dichiarando che MotoLink è già funzionante: la base di codice presente è ancora scheletrica.
+Poi ispeziona il branch master e verifica che i file non siano cambiati. Non iniziare dichiarando che MotoLink è già funzionante: la base di codice presente è ancora scheletrica.
 
 ## 2. Visione prodotto da preservare
 
@@ -47,23 +48,23 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 ## 3. Stato effettivo del repository al 9/12/2026
 
 ### App
-- `app/package.json` dichiara React 18.2.0, React Native 0.74.0 e `react-native-ble-plx`.
-- `app/src/App.tsx` importa React Navigation e Dashboard.
-- `Dashboard.tsx`, `FeatureManagerScreen.tsx`, `SetupWizard.tsx` restituiscono placeholder.
-- `FeatureToggle.tsx` e `TelemetryCard.tsx` sono placeholder; TelemetryCard restituisce un `div` HTML, non un componente React Native.
+- app/package.json dichiara React 18.2.0, React Native 0.74.0 e react-native-ble-plx.
+- app/src/App.tsx importa React Navigation e Dashboard.
+- Dashboard.tsx, FeatureManagerScreen.tsx, SetupWizard.tsx restituiscono placeholder.
+- FeatureToggle.tsx e TelemetryCard.tsx sono placeholder; TelemetryCard restituisce un div HTML, non un componente React Native.
 - I servizi BLE, FeatureManager, Group, Navigation, Safety, Telemetry e Waveify hanno metodi vuoti o valori fissi.
-- `@react-navigation/native` è importato ma non dichiarato nel manifest app.
+- @react-navigation/native è importato ma non dichiarato nel manifest app.
 - Non è stato individuato un progetto Android/iOS completo nel tree ispezionato.
 
 ### API
-- `api/server.js` crea un server Fastify con `GET /health`.
-- `api/routes/features.js` restituisce catalogo vuoto e risposte statiche per attivazione/disattivazione.
+- api/server.js crea un server Fastify con GET /health.
+- api/routes/features.js restituisce catalogo vuoto e risposte statiche per attivazione/disattivazione.
 - Non c'è un manifest npm root/API rilevato nel tree.
 
 ### Firmware
-- `firmware/src/main.cpp`: setup/loop vuoti.
-- `motolink/firmware/src/motocan.cpp`: frammento di client BLE MotoCAN.
-- Il secondo include `motolink/motocan.hpp`, che non risulta presente nel tree ispezionato.
+- firmware/src/main.cpp: setup/loop vuoti.
+- motolink/firmware/src/motocan.cpp: frammento di client BLE MotoCAN.
+- Il secondo include motolink/motocan.hpp, che non risulta presente nel tree ispezionato.
 - Non è stata individuata configurazione di build firmware o una toolchain verificata.
 - Esistono quindi due percorsi firmware; non scegliere arbitrariamente quello canonico.
 
@@ -72,15 +73,17 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 - Non è stata eseguita una build in questa revisione, né generato un APK.
 - Qualunque vecchia indicazione di test passati o prototipo funzionante va ricontrollata sul codice corrente prima di essere riutilizzata.
 
-## 4. Prototipi e cronologia UI da non confondere con il codice
+## 4. Development OS installato
 
-- 3–4 novembre 2026: revisioni UI richieste per distanza alla prossima manovra, velocità protagonista, indicatore telemetria, righe gruppi e Waveify ridisegnato.
-- 12 novembre 2026: requisito V1 di avere tutti i moduli esplorabili in Demo.
-- 17 novembre 2026: app semplificata, Core nasconde le funzioni Advanced, MotoLink circolare, rimozione testi decorativi e richiesta di logo PR più curato.
-- URL di prototipo/concept precedentemente usati:
-  - https://motolink.pietrorocchii.chatgpt.site/
-  - https://motolink-companion.pietrorocchii.chatgpt.site
-  Questi link non dimostrano che il codice corrispondente sia presente o aggiornato nel repository.
+Il repository ora include:
+- AGENTS.md come istruzioni globali e routing delle skill.
+- docs/development_os.md per autonomia massima con priorità bilanciata e approval gates.
+- docs/agent_workflow.md per il ciclo standard, parallelizzazione e igiene repository.
+- Sette skill locali in .agents/skills/: architect, frontend, hardware, testing, security, ui e release.
+- scripts/validate_project.py per verifiche strutturali e parsing JSON senza dipendenze esterne.
+- .github/workflows/motolink-governance.yml per eseguire la validazione su push, pull request e avvio manuale.
+
+La CI iniziale è deliberatamente limitata: non installa dipendenze React Native, non compila app o firmware e non dichiara test funzionali superati. Serve a proteggere la struttura documentale e la configurazione mentre si rende riproducibile la toolchain applicativa.
 
 ## 5. Prossima attività concreta
 
@@ -90,7 +93,7 @@ Procedi in questo ordine:
 1. Ispeziona tutto il tree e identifica eventuali file mancanti o non tracciati rispetto alla configurazione React Native.
 2. Decidi con motivazione se React Native 0.74 resta lo stack canonico; non migrare framework senza necessità.
 3. Completa manifest e dipendenze: React Navigation, entry point, configurazione Android e iOS, script utili. Non inventare versioni: verifica compatibilità con React Native 0.74.
-4. Correggi componenti non React Native (in particolare `div` in TelemetryCard).
+4. Correggi componenti non React Native (in particolare div in TelemetryCard).
 5. Implementa una shell minima navigabile Home / Naviga / Viaggi / Altro.
 6. Implementa selettore Core/Advanced persistente e gating corretto.
 7. Implementa Demo esplicite per i moduli V1, senza fingere connessioni reali.
@@ -112,9 +115,7 @@ Non iniziare con integrazioni cloud, billing o funzioni di sicurezza reali: prim
 
 ## 7. Come continuare in una nuova chat
 
-Incolla o invia questo messaggio dopo aver aperto il repository:
-
-> Apri il repository Pietrorocchi21/motolink sul branch master. Leggi AGENTS.md e docs/HANDOFF.md per intero, poi verifica lo stato reale del codice. Non riscrivere la visione prodotto e non considerare implementate le funzioni che sono solo placeholder. Riparti dalla sezione “Prossima attività concreta”: rendi prima l'app React Native avviabile, con Home / Naviga / Viaggi / Altro, Core/Advanced persistente e Demo esplicite. Prima di modificare, mostrami un breve piano basato sui file effettivi; poi procedi con modifiche piccole, test e build verificabili. Aggiorna docs/HANDOFF.md alla fine.
+Apri il repository Pietrorocchi21/motolink sul branch master. Leggi AGENTS.md e docs/HANDOFF.md, poi docs/development_os.md. Verifica lo stato reale del codice. Non riscrivere la visione prodotto e non considerare implementate le funzioni che sono solo placeholder. Riparti dalla sezione “Prossima attività concreta”: rendi prima l'app React Native avviabile, con Home / Naviga / Viaggi / Altro, Core/Advanced persistente e Demo esplicite. Prima di modificare, prepara un piano breve basato sui file effettivi; poi procedi con modifiche piccole, test e build verificabili. Aggiorna docs/HANDOFF.md alla fine.
 
 ---
-**Regola di continuità:** quando si chiude una sessione di sviluppo, aggiornare questo file con cosa è stato cambiato, commit, test effettivamente eseguiti, problemi rimasti e un singolo prossimo task preciso.
+Regola di continuità: quando si chiude una sessione di sviluppo, aggiornare questo file con cosa è stato cambiato, commit, test effettivamente eseguiti, problemi rimasti e un singolo prossimo task preciso.
