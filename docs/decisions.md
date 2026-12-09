@@ -49,7 +49,7 @@ Questo registro separa le decisioni espresse dall'utente dalle ipotesi e dalle s
 ## Decisioni tecniche ancora aperte
 
 ### T-001 — App mobile canonica
-Il repository dichiara React Native 0.74, ma la configurazione è incompleta. Confermare se questo resta lo stack definitivo e completare Android/iOS.
+9 dicembre 2026 · Scelta per la base Demo. Si mantiene React Native 0.74.0 e si usa il suo template ufficiale per Android/iOS, perché i sorgenti esistenti sono già React Native e TypeScript. La scelta definitiva per la release resta aperta.
 
 ### T-002 — Firmware canonico
 Esistono `firmware/src/main.cpp` e `motolink/firmware/src/motocan.cpp`. Scegliere un solo percorso e definire toolchain, target ESP32 e struttura sorgenti.
@@ -65,6 +65,9 @@ Una bozza precedente proponeva abbonamenti per singola funzione con prezzi mensi
 
 ### T-006 — Mappe, musica e provider esterni
 Verificare API, licenze, condizioni d'uso, costi, privacy e limiti prima di scegliere provider.
+
+### T-007 — Filtro del catalogo Demo
+9 dicembre 2026 · Provvisoria. Il catalogo in `app/src/demo/catalog.ts` riserva ad Advanced Track Mode, Analisi guida e Smartphone e action camera per verificare il filtro richiesto. La matrice hardware e commerciale richiede una decisione sulla distinta base e sulle integrazioni supportate.
 
 ## Regola per nuove decisioni
 

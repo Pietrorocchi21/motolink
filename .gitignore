@@ -84,3 +84,11 @@ coverage/
 
 # Supabase
 .supabase/
+
+# Native React Native build state
+.gradle/
+android/local.properties
+ios/Pods/
+ios/.xcode.env.local
+DerivedData/
+xcuserdata/

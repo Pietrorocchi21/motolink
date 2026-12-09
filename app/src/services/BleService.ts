@@ -1,1 +1,1 @@
-export class BleService{}
+export class BleService {}

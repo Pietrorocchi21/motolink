@@ -2,7 +2,7 @@
 
 MotoLink è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
 
-> **Stato reale:** il repository contiene al momento una base di codice iniziale e diversi placeholder. La visione e i moduli descritti nei documenti non devono essere interpretati come funzionalità già operative. Consultare sempre la roadmap e l'handoff.
+> **Stato reale:** la base mobile include navigazione, profilo Core/Advanced persistente e Demo locali. È disponibile anche un’anteprima GPX locale da testo incollato. L’API risponde a `GET /health`. Firmware e servizi live sono ancora scheletrici. Gli esiti delle verifiche sono nel [HANDOFF](docs/HANDOFF.md).
 
 ## Da dove riprendere
 
@@ -23,21 +23,30 @@ Prezzi discussi (Core 149 €, Advanced 199 €, servizi/add-on fino a circa 20 
 
 ## Development OS
 
-Il progetto include skill locali in .agents/skills/, istruzioni globali in AGENTS.md, un workflow GitHub Actions e uno script di validazione strutturale senza dipendenze esterne. La CI iniziale non dichiara che app o firmware compilino: verifica solo la presenza dei documenti/skill e la validità dei manifest JSON.
+Il workflow di governance verifica documenti, skill locali e manifest JSON tramite `scripts/validate_project.py`. Il workflow applicativo esegue i test e tenta la build Android.
 
 ## Struttura attualmente presente
 
-- app/: sorgenti iniziali React Native / TypeScript.
-- api/: server Fastify minimale e route placeholder.
-- firmware/ e motolink/firmware/: sorgenti firmware iniziali in due percorsi distinti; percorso canonico da decidere.
-- docs/: requisiti, catalogo, wireframe e documentazione di progetto.
-- .agents/skills/: skill specifiche MotoLink.
-- scripts/: controlli deterministici del repository.
-- .github/workflows/: automazioni CI.
+- `app/`: app React Native / TypeScript, progetti Android/iOS e suite Jest.
+- `api/`: server Fastify installabile con endpoint health e route feature placeholder.
+- `firmware/` e `motolink/firmware/`: sorgenti firmware iniziali in due percorsi distinti; percorso canonico da decidere.
+- `docs/`: requisiti, catalogo, wireframe e documentazione di progetto.
 
 ## Stato build e test
 
-Al 9 dicembre 2026 non è stata verificata una build completa. I componenti e i servizi app ispezionati sono in gran parte stub; il repository non mostra una configurazione test automatizzata applicativa completa. Non considerare il progetto pronto per APK o uso su moto finché non vengono completati implementazione, test e prove hardware.
+Per installazione, avvio e comandi di verifica vedi [app/README.md](app/README.md).
+
+## API locale
+
+Con Node.js 20 o successivo, da `api/`:
+
+```sh
+npm ci
+npm test
+PORT=3211 npm start
+```
+
+`GET http://127.0.0.1:3211/health` restituisce `{"status":"ok"}`. Il servizio si lega a loopback per impostazione predefinita. Il workflow `.github/workflows/verify.yml` esegue i test API e le verifiche Android su GitHub Actions.
 
 ## Repository
 

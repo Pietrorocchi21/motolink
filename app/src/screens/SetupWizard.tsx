@@ -1,1 +1,3 @@
-export default function SetupWizard(){return null}
+export default function SetupWizard() {
+  return null;
+}
