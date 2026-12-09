@@ -1,7 +1,7 @@
 # MotoLink — Roadmap basata sul repository
 
 **Aggiornata:** 9 dicembre 2026  
-Gli stati descrivono il contenuto ispezionato del branch `master`, non intenzioni o prototipi esterni.
+Gli stati descrivono il contenuto ispezionato del branch master, non intenzioni o prototipi esterni.
 
 Legenda:
 - **Presente**: file o struttura trovati nel repository.
@@ -19,6 +19,7 @@ Legenda:
 | Handoff per nuovo account | Presente | `docs/HANDOFF.md` |
 | Roadmap e decision log | Presente | Questo file e `docs/decisions.md` |
 | Identificare app e firmware canonici | Da fare | React Native 0.74 per la base app. Restano due percorsi firmware |
+| Development OS, sette skill e workflow di governance | Presente | `docs/development_os.md`, `docs/agent_workflow.md`, `scripts/validate_project.py` |
 | Bootstrap Android/iOS | Presente | Template React Native 0.74 e dipendenze fissate nel lockfile |
 | Definire test e CI | Parziale | Suite app e API verificate. Workflow GitHub Actions validato staticamente. Prima esecuzione remota da verificare |
 
@@ -69,3 +70,6 @@ Legenda:
 - Non avviare checkout o abbonamenti usando i prezzi provvisori.
 - Non dichiarare localizzazione, antifurto, chiamate o rilevamento cadute operativi senza hardware/backend testati.
 - Non pubblicare una release commerciale prima di test su dispositivi reali.
+
+| Primo run GitHub Actions governance | Completato | Run #5, ID 48312886162: successo; valida struttura, skill e JSON, non build/test app |
+| CI dopo aggiornamento handoff/roadmap | Completato | Run #7, ID 48313035619: success |

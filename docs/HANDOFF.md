@@ -2,20 +2,21 @@
 
 **Ultimo aggiornamento:** 9 dicembre 2026  
 **Repository:** https://github.com/Pietrorocchi21/motolink  
-**Branch:** `master`
+**Branch:** master
 
 > Questo è il documento da leggere per primo quando si riprende MotoLink con un altro account. Descrive lo stato osservato nel repository e le decisioni di prodotto da non perdere.
 
 ## 1. Istruzioni immediate per il nuovo agente
 
 Leggi in quest'ordine:
-1. `AGENTS.md`
-2. `docs/HANDOFF.md` (questo file)
-3. `README.md`
-4. `docs/functional_spec.md`
-5. `docs/architecture.md`
-6. `docs/roadmap.md`
-7. `docs/decisions.md`
+1. AGENTS.md
+2. docs/HANDOFF.md (questo file)
+3. README.md
+4. docs/development_os.md
+5. docs/functional_spec.md
+6. docs/architecture.md
+7. docs/roadmap.md
+8. docs/decisions.md
 
 Poi ispeziona il branch `master` e il working tree. Confronta la sezione sullo stato effettivo con i file presenti.
 
@@ -46,7 +47,7 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 
 ## 3. Stato effettivo del repository al 9/12/2026
 
-**Base verificata:** `master`, commit `c551e4e90961982ee3316e4d4c45ff1e01891a18`. Le modifiche di questa sessione sono nel working tree.
+**Base verificata:** `master`, commit `c551e4e90961982ee3316e4d4c45ff1e01891a18`. La base mobile e API è nel commit `4b1030d` del branch `codex/motolink-mobile-baseline`.
 
 ### App
 
@@ -62,15 +63,17 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 - L’API ha un manifest, un lockfile e uno script di avvio. `GET /health` è verificato via HTTP. Le route feature restano placeholder scollegati, con risposta HTTP 404 sui relativi URL.
 - `firmware/src/main.cpp` contiene setup/loop vuoti. `motolink/firmware/src/motocan.cpp` è parziale e il suo header `motolink/motocan.hpp` non è nel tree. La scelta del percorso canonico e la build firmware restano aperte.
 
-## 4. Prototipi e cronologia UI da non confondere con il codice
+## 4. Development OS installato
 
-- 3–4 novembre 2026: revisioni UI richieste per distanza alla prossima manovra, velocità protagonista, indicatore telemetria, righe gruppi e Waveify ridisegnato.
-- 12 novembre 2026: requisito V1 di avere tutti i moduli esplorabili in Demo.
-- 17 novembre 2026: app semplificata, Core nasconde le funzioni Advanced, MotoLink circolare, rimozione testi decorativi e richiesta di logo PR più curato.
-- URL di prototipo/concept precedentemente usati:
-  - https://motolink.pietrorocchii.chatgpt.site/
-  - https://motolink-companion.pietrorocchii.chatgpt.site
-  Questi link non dimostrano che il codice corrispondente sia presente o aggiornato nel repository.
+Il repository ora include:
+- AGENTS.md come istruzioni globali e routing delle skill.
+- docs/development_os.md per autonomia massima con priorità bilanciata e approval gates.
+- docs/agent_workflow.md per il ciclo standard, parallelizzazione e igiene repository.
+- Sette skill locali in .agents/skills/: architect, frontend, hardware, testing, security, ui e release.
+- scripts/validate_project.py per verifiche strutturali e parsing JSON senza dipendenze esterne.
+- .github/workflows/motolink-governance.yml per eseguire la validazione su push, pull request e avvio manuale.
+
+La CI iniziale è deliberatamente limitata: non installa dipendenze React Native, non compila app o firmware e non dichiara test funzionali superati. Serve a proteggere la struttura documentale e la configurazione mentre si rende riproducibile la toolchain applicativa.
 
 ## 5. Prossima attività concreta
 
@@ -97,3 +100,15 @@ Nel lavoro successivo sono passati `npm test` in `api/` (2 test) e una richiesta
 ## 7. Come continuare in una nuova chat
 
 > Apri `Pietrorocchi21/motolink`, leggi `AGENTS.md` e questo HANDOFF e verifica il working tree. Riprendi da «Prossima attività concreta». Registra l’esito reale della build e della prova su Android prima di introdurre integrazioni live.
+
+## 8. Verifica CI del Development OS
+
+- Workflow: MotoLink governance checks.
+- Run GitHub Actions: #5, ID 48312886162.
+- Esito: success; job "Validate project structure and agent skills" completato.
+- Step di validazione repository: completato con successo.
+- Questo risultato certifica solo presenza file, metadati skill e parsing JSON; non certifica build React Native, test funzionali, firmware o APK.
+- Ultima verifica dei file OS: 15 file recuperati correttamente dal branch.
+
+
+- Verifica successiva dopo l'aggiornamento dell'handoff/roadmap: run #7, ID 48313035619, conclusione success.
