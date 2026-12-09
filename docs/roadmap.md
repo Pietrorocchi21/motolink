@@ -70,3 +70,5 @@ Legenda:
 - Non avviare checkout o abbonamenti usando i prezzi provvisori.
 - Non dichiarare localizzazione, antifurto, chiamate o rilevamento cadute operativi senza hardware/backend testati.
 - Non pubblicare una release commerciale prima di test su dispositivi reali.
+
+| Primo run GitHub Actions governance | Completato | Run #5, ID 48312886162: successo; valida struttura, skill e JSON, non build/test app |
