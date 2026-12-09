@@ -33,7 +33,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test -- --runInBand
       - name: Install Android SDK components
-        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'ndk;26.1.10909125'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.1.10909125
+          log-accepted-android-sdk-licenses: false
       - run: npm run build:android -- --no-daemon -PreactNativeDevServerPort=3000
       - uses: actions/upload-artifact@v4
         with:
