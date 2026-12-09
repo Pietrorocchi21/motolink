@@ -72,3 +72,4 @@ Legenda:
 - Non pubblicare una release commerciale prima di test su dispositivi reali.
 
 | Primo run GitHub Actions governance | Completato | Run #5, ID 48312886162: successo; valida struttura, skill e JSON, non build/test app |
+| CI dopo aggiornamento handoff/roadmap | Completato | Run #7, ID 48313035619: success |
