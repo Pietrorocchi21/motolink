@@ -1,7 +1,7 @@
 # MotoLink — Roadmap basata sul repository
 
 **Aggiornata:** 9 dicembre 2026  
-Gli stati descrivono il contenuto ispezionato del branch `master`, non intenzioni o prototipi esterni.
+Gli stati descrivono il contenuto ispezionato del branch master, non intenzioni o prototipi esterni.
 
 Legenda:
 - **Presente**: file o struttura trovati nel repository.
@@ -13,14 +13,19 @@ Legenda:
 
 | Attività | Stato | Evidenza / nota |
 |---|---|---|
-| Repository e documentazione iniziale | Presente | README, AGENTS e documenti in `docs/` |
-| Specifica funzionale aggiornata | Presente | `docs/functional_spec.md` |
-| Architettura verificata e limiti annotati | Presente | `docs/architecture.md` |
-| Handoff per nuovo account | Presente | `docs/HANDOFF.md` |
-| Roadmap e decision log | Presente | Questo file e `docs/decisions.md` |
+| Repository e documentazione iniziale | Presente | README, AGENTS e documenti in docs/ |
+| Specifica funzionale aggiornata | Presente | docs/functional_spec.md |
+| Architettura verificata e limiti annotati | Presente | docs/architecture.md |
+| Handoff per nuovo account | Presente | docs/HANDOFF.md |
+| Roadmap e decision log | Presente | Questo file e docs/decisions.md |
+| MotoLink Development OS | Presente | docs/development_os.md e docs/agent_workflow.md |
+| Skill agenti specializzate | Presente | Sette skill locali in .agents/skills/ |
+| Validazione repository senza dipendenze | Presente | scripts/validate_project.py |
+| Workflow CI governance | Presente | .github/workflows/motolink-governance.yml |
+| Esecuzione CI e primo risultato | Da verificare | Attendere il run GitHub Actions dopo il push |
 | Identificare app e firmware canonici | Da fare | Due percorsi firmware e stack incompleto |
 | Rendere installabile la app | Da fare | Dipendenze e setup nativo incompleti |
-| Definire test e CI | Da fare | Nessuna suite test rilevata nel tree |
+| Definire test funzionali e CI app | Da fare | Baseline applicativa non riproducibile |
 
 ## Fase 1 — App Demo funzionante
 
