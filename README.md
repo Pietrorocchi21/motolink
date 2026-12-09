@@ -8,7 +8,8 @@ MotoLink è un progetto di dispositivo circolare e app companion per motociclist
 
 1. Leggere [AGENTS.md](AGENTS.md) prima di intervenire con Codex o un altro agente.
 2. Leggere [docs/HANDOFF.md](docs/HANDOFF.md): è il punto di ripresa principale per un nuovo account.
-3. Consultare [specifica funzionale](docs/functional_spec.md), [architettura verificata](docs/architecture.md), [roadmap](docs/roadmap.md) e [decisioni](docs/decisions.md).
+3. Consultare [Development OS](docs/development_os.md) e [workflow agenti](docs/agent_workflow.md) per autonomia, skill e controlli.
+4. Consultare [specifica funzionale](docs/functional_spec.md), [architettura verificata](docs/architecture.md), [roadmap](docs/roadmap.md) e [decisioni](docs/decisions.md).
 
 ## Visione prodotto
 
@@ -20,16 +21,23 @@ MotoLink è un progetto di dispositivo circolare e app companion per motociclist
 
 Prezzi discussi (Core 149 €, Advanced 199 €, servizi/add-on fino a circa 20 €/mese) sono ipotesi di concept e non listino commerciale confermato.
 
+## Development OS
+
+Il progetto include skill locali in .agents/skills/, istruzioni globali in AGENTS.md, un workflow GitHub Actions e uno script di validazione strutturale senza dipendenze esterne. La CI iniziale non dichiara che app o firmware compilino: verifica solo la presenza dei documenti/skill e la validità dei manifest JSON.
+
 ## Struttura attualmente presente
 
-- `app/`: sorgenti iniziali React Native / TypeScript.
-- `api/`: server Fastify minimale e route placeholder.
-- `firmware/` e `motolink/firmware/`: sorgenti firmware iniziali in due percorsi distinti; percorso canonico da decidere.
-- `docs/`: requisiti, catalogo, wireframe e documentazione di progetto.
+- app/: sorgenti iniziali React Native / TypeScript.
+- api/: server Fastify minimale e route placeholder.
+- firmware/ e motolink/firmware/: sorgenti firmware iniziali in due percorsi distinti; percorso canonico da decidere.
+- docs/: requisiti, catalogo, wireframe e documentazione di progetto.
+- .agents/skills/: skill specifiche MotoLink.
+- scripts/: controlli deterministici del repository.
+- .github/workflows/: automazioni CI.
 
 ## Stato build e test
 
-Al 9 dicembre 2026 non è stata verificata una build completa. I componenti e i servizi app ispezionati sono in gran parte stub; il repository non mostra una configurazione test automatizzata completa. Non considerare il progetto pronto per APK o uso su moto finché non vengono completati implementazione, test e prove hardware.
+Al 9 dicembre 2026 non è stata verificata una build completa. I componenti e i servizi app ispezionati sono in gran parte stub; il repository non mostra una configurazione test automatizzata applicativa completa. Non considerare il progetto pronto per APK o uso su moto finché non vengono completati implementazione, test e prove hardware.
 
 ## Repository
 
