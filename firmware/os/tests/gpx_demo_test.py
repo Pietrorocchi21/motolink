@@ -4,6 +4,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+
+from export_gnss_log_v1_test import log, record
 
 root = Path(__file__).resolve().parents[1]
 fixture = root / "tests/demo_track.gpx"
@@ -33,7 +36,29 @@ with tempfile.TemporaryDirectory() as directory:
     output = work / "include/motolink/demo_primary.inc"
     left = subprocess.check_output(cli + [fixture, "--turn", "3:left"])
     assert b"TurnCue::left" in left and b"TurnCue::right" not in left
-    output.write_bytes(subprocess.check_output(cli + [fixture, "--turn", "3:right"]))
+    # Feed the production adapter from a finalized synthetic V1 recording.
+    recording = work / "trip.bin"
+    coords = [(450000000, 100000000), (450005000, 100000000),
+              (450010000, 100000000), (450010000, 100005000),
+              (450010000, 100010000)]
+    samples = [record(i * 100, lat, lon, 0, 1) for i, (lat, lon) in enumerate(coords)]
+
+    def export(rows):
+        recording.write_bytes(log(rows, start=0, stop=400))
+        return subprocess.check_output([sys.executable, root / "tools/export_gnss_gpx_v1.py",
+                                        recording, "--gap-ms", "150"], text=True)
+
+    interrupted = export(samples[:2] + [record(150, 2147483647, 2147483647, -1, 0)] + samples[2:])
+    segments = ET.fromstring(interrupted).findall(".//{*}trkseg")
+    positions = [[(point.get("lat"), point.get("lon")) for point in segment] for segment in segments]
+    expected = [(f"{lat / 1e7:.7f}", f"{lon / 1e7:.7f}") for lat, lon in coords]
+    assert positions == [expected[:2], expected[2:]]
+    reject(interrupted, "3:right", "continuous")
+
+    track.write_text(export(samples))
+    route = subprocess.check_output(cli + [track, "--turn", "3:right"])
+    assert route == subprocess.check_output(cli + [fixture, "--turn", "3:right"])
+    output.write_bytes(route)
     source = work / "test.cpp"
     source.write_text(r"""
 #include "motolink/gnss_demo_route.hpp"
@@ -61,4 +86,4 @@ int main() {
                     "-I", work / "include", source, root / "src/nmea.cpp",
                     "-o", work / "test"], check=True)
     subprocess.run([work / "test"], check=True)
-print("PASS: GPX to NMEA demo, explicit right at 84 m")
+print("PASS: V1 to GPX to NMEA demo, explicit right at 84 m")
