@@ -321,6 +321,7 @@ print("PASS: SD", expected[phase], "USB failure, retained prior trip and valid s
 PYSPACE
       mv "$logdir" "$tmp/space-$phase"
     done
+    python3 -B tests/console_app_host/reboot.py "$tmp" "$logdir"
     continue
   fi
   if [[ "$profile" == gnss-sd-n16-ble ]]; then

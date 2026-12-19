@@ -196,6 +196,7 @@ static_assert(read_count >= 20, "overflow fixture needs time to observe the resu
 Read overflow_console(std::size_t tick) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
 #ifdef TEST_SOAK
+  if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
   if (std::getenv("SD_RESTART") || std::getenv("SD_SPACE")) {
     if (tick == 20) return bytes("GNSS_TRIP_STOP\n");
     if (tick == 38) return bytes("GNSS_TRIP_START\n");
@@ -464,6 +465,9 @@ static unsigned stalled_samples;
 extern "C" size_t __real_fwrite(const void*, size_t, size_t, FILE*);
 extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* file) {
 #ifdef TEST_SOAK
+  const char* cut = std::getenv("SD_CUT");
+  if (worker_running && size == 24 && delays >= 109 && cut && !std::strcmp(cut, "header"))
+    std::_Exit(81);
   const char* phase = std::getenv("SD_SPACE");
   if (worker_running && phase && delays < 38 &&
       ((size == 22 && delays >= 9 && !std::strcmp(phase, "append")) ||

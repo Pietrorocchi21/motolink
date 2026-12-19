@@ -40,6 +40,8 @@ const char* esp_err_to_name(int) { return "test error"; }
 extern "C" int __real_rename(const char*, const char*);
 extern "C" int __wrap_rename(const char* from, const char* to) {
 #ifdef TEST_SOAK
+  const char* cut = std::getenv("SD_CUT");
+  if (cut && !std::strcmp(cut, "before")) std::_Exit(82);
   const char* phase = std::getenv("SD_SPACE");
   if (phase && !std::strcmp(phase, "rename") && std::strstr(to, "/gnss_0_1.bin")) {
     std::fprintf(stderr, "ENOSPC rename\n");
@@ -49,6 +51,9 @@ extern "C" int __wrap_rename(const char* from, const char* to) {
 #endif
   if (!fail_snapshot_rename) {
     const int result = __real_rename(from, to);
+#ifdef TEST_SOAK
+    if (!result && cut && !std::strcmp(cut, "after")) std::_Exit(83);
+#endif
 #ifdef TEST_SD_NAV
     if (result == 0) std::fprintf(stderr, "published\n");
 #endif
