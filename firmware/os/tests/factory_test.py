@@ -15,6 +15,28 @@ APP = "0x10000 motolink.bin"
 
 
 class Factory(unittest.TestCase):
+    def test_sector_footprint(self):
+        # Synthetic 16 MiB only. Model whole-sector erasure before programming.
+        edges = (0, 0x8000, 0x9000, 0xf000, 0x10000, 0x110000, 0x1000000)
+        original = b"".join(bytes([i]) * (end - start)
+                            for i, (start, end) in enumerate(zip(edges, edges[1:]), 1))
+        plan = HEADER + APP
+        for size in (940752, 0x100000):
+            check(CONFIG, plan, size)
+            image = bytearray(original)
+            start = int(plan.split()[-2], 16)
+            end = start + size
+            limit = (end + 4095) & ~4095
+            image[start:limit] = b"\xff" * (limit - start)
+            image[start:end] = b"\xa5" * size
+            self.assertEqual(image[start:end], b"\xa5" * size)
+            self.assertEqual(len(image), len(original))
+            for lo, hi in zip(edges, edges[1:]):
+                if lo != 0x10000:
+                    self.assertTrue(image[lo:hi] == original[lo:hi], hex(lo))
+        with self.assertRaises(ValueError):
+            check(CONFIG, plan + " --erase-all", 940752)
+
     def test_boundary(self):
         check(CONFIG, HEADER + APP, 0x100000)
         for size in (0, 0x100001):
