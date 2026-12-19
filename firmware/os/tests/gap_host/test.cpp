@@ -101,7 +101,17 @@ void reconnect_during_append(uint32_t now) {
   if (!std::getenv("RECONNECT_GATT")) return;
   esp_ble_gatts_cb_param_t e{};
   uint16_t old_peer = 7, new_peer = 8;
-  if (std::getenv("GATT_BUSY")) {
+  const char* busy = std::getenv("GATT_BUSY");
+  const bool switch_peer = busy && !std::strcmp(busy, "disconnect");
+  const bool delay_subscription = switch_peer && now >= 28000 && now < 56000;
+  if (switch_peer) {
+    // Peer 8 disconnects at 31 s while congested. A late event from it
+    // must not suppress peer 7 after the new subscription at 36 s.
+    if (now == 29000 || now == 37000) {
+      e.congest = {8, true};
+      gatt(ESP_GATTS_CONGEST_EVT, profile, &e);
+    }
+  } else if (busy) {
     if (now == 6000 || now == 13000 || now == 49000 || now == 55000) {
       e.congest = {uint16_t(now < 28000 ? 8 : 7), now == 6000 || now == 49000};
       gatt(ESP_GATTS_CONGEST_EVT, profile, &e);
@@ -120,7 +130,7 @@ void reconnect_during_append(uint32_t now) {
     gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
     e.connect.conn_id = new_peer;
     gatt(ESP_GATTS_CONNECT_EVT, profile, &e);
-  } else if (now == 5000) {
+  } else if (now == (delay_subscription ? 8000u : 5000u)) {
     uint8_t enable[] = {1, 0};
     e.write = {cccd, 0, new_peer, 1, false, true, 2, enable};
     gatt(ESP_GATTS_WRITE_EVT, profile, &e);
