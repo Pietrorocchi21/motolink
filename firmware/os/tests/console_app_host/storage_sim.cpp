@@ -4,6 +4,7 @@
 #include "sdkconfig.h"
 #include <cassert>
 #include <cerrno>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 
@@ -38,6 +39,14 @@ const char* esp_err_to_name(int) { return "test error"; }
 
 extern "C" int __real_rename(const char*, const char*);
 extern "C" int __wrap_rename(const char* from, const char* to) {
+#ifdef TEST_SOAK
+  const char* phase = std::getenv("SD_SPACE");
+  if (phase && !std::strcmp(phase, "rename") && std::strstr(to, "/gnss_0_1.bin")) {
+    std::fprintf(stderr, "ENOSPC rename\n");
+    errno = ENOSPC;
+    return -1;
+  }
+#endif
   if (!fail_snapshot_rename) {
     const int result = __real_rename(from, to);
 #ifdef TEST_SD_NAV

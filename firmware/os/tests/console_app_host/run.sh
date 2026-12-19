@@ -265,6 +265,44 @@ PYFAULT
     if "${check[@]}" "$tmp/gnss_0.bin" < "$tmp/drops.json" 2>"$tmp/reason"; then exit 1; fi
     grep -Fq 'CRC32 mismatch' "$tmp/reason"
     echo "PASS: USB result vs V1, drops, fix break, failed write, wrong file and CRC"
+    for phase in append header rename; do
+      logdir="$tmp/$profile/logs"
+      mkdir "$logdir"
+      cp "$tmp/full-logs/gnss_0.bin" "$logdir/gnss_0.bin"
+      SD_SPACE="$phase" SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/$phase.usb" 2> "$tmp/$phase.events"
+      cmp "$tmp/full-logs/gnss_0.bin" "$logdir/gnss_0.bin"
+      cmp "$tmp/full-logs/gnss_38000.bin" "$logdir/gnss_38000.bin"
+      grep -E '^(GATT |DEMO )' "$tmp/$phase.events" | diff -u "$tmp/full.trace" -
+      PYTHONPATH=tools python3 -B - "$tmp" "$phase" "$logdir" <<'PYSPACE'
+import json
+from pathlib import Path
+import sys
+from validate_log_v1 import HEADER, validate
+root, phase, logs = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+events = (root / (phase + ".events")).read_text().splitlines()
+expected = {"append": "ENOSPC append 9", "header": "ENOSPC header 20", "rename": "ENOSPC rename"}
+assert [e for e in events if e.startswith("ENOSPC")] == [expected[phase]]
+rows = [json.loads(s) for s in (root / (phase + ".usb")).read_text().splitlines()]
+start = {"gnss_trip": "waiting_for_new_fix"}
+stop = {"gnss_trip": "draining"}
+failure = {"error": "gnss_trip_write_failed"}
+first = [failure, {"error": "gnss_trip_not_accepting_stop"}] if phase == "append" else [stop, failure]
+assert [r for r in rows if "gnss_trip" in r or "error" in r] == [
+    start, *first, start, stop, {"gnss_trip": "saved", "file": "gnss_38000.bin", "dropped": 0}]
+assert {p.name for p in logs.iterdir()} == {"gnss_0.bin", "gnss_0_1.part", "gnss_38000.bin"}
+pending = logs / "gnss_0_1.part"
+if phase == "rename":
+    # Complete bytes alone do not constitute publication.
+    with pending.open("rb") as source:
+        assert validate(source)["records"] == 10
+else:
+    data = pending.read_bytes()
+    assert HEADER.unpack_from(data)[3:] == (0, 0, 0, 0)
+    assert len(data) == HEADER.size + 22 * (1 if phase == "append" else 10)
+print("PASS: ENOSPC", phase, "USB failure, retained prior trip and valid subsequent save")
+PYSPACE
+      mv "$logdir" "$tmp/space-$phase"
+    done
     continue
   fi
   if [[ "$profile" == gnss-sd-n16-ble ]]; then

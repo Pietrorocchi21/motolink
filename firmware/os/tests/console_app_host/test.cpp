@@ -1,6 +1,7 @@
 // Run the ESP-IDF entry point on the host. SDK and hardware calls are fakes;
 // the main loop, command handlers, formatting, and readiness are production code.
 #include <cassert>
+#include <cerrno>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -192,7 +193,7 @@ static_assert(read_count >= 20, "overflow fixture needs time to observe the resu
 Read overflow_console(std::size_t tick) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
 #ifdef TEST_SOAK
-  if (std::getenv("SD_RESTART")) {
+  if (std::getenv("SD_RESTART") || std::getenv("SD_SPACE")) {
     if (tick == 20) return bytes("GNSS_TRIP_STOP\n");
     if (tick == 38) return bytes("GNSS_TRIP_START\n");
   }
@@ -460,6 +461,14 @@ static unsigned stalled_samples;
 extern "C" size_t __real_fwrite(const void*, size_t, size_t, FILE*);
 extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* file) {
 #ifdef TEST_SOAK
+  const char* phase = std::getenv("SD_SPACE");
+  if (worker_running && phase && delays < 38 &&
+      ((size == 22 && delays >= 9 && !std::strcmp(phase, "append")) ||
+       (size == 24 && delays >= 20 && !std::strcmp(phase, "header")))) {
+    std::fprintf(stderr, "ENOSPC %s %u\n", phase, delays);
+    errno = ENOSPC;
+    return 0;
+  }
   static unsigned writes = 0;
   if (worker_running && size == 22 && std::getenv("SD_FAIL") && ++writes == 2) {
     std::fprintf(stderr, "failed append %u\n", delays);
