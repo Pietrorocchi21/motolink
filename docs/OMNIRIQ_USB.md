@@ -104,3 +104,9 @@ Conservare il log dal reset e leggere nell’ordine `BENCH_INFO`, `STATUS`, `IMU
 - Con identità confermata, `fault=101` e `imu="off"` indicano inizializzazione IMU fallita. Cercare nel log `IMU init failed at` e annotare fase e codice. Distinguere configurazione, bus, aggiunta dispositivo e inizializzazione sensore. Anche in quest’ultima fase restano possibili problemi del collegamento o del driver.
 - `fault=100` riguarda il GNSS. Il primo guasto resta memorizzato e può mascherare un secondo errore. `fault=102` riguarda il BLE richiesto. Controllare anche il campo imu.
 - Con `imu="active"` e `valid=false` ripetere la lettura e confrontare valid_samples. Il singolo campione non valido non dimostra un guasto di avvio. Il digest identifica il software in esecuzione senza garantirne il corretto funzionamento.
+
+### Interruzione IMU durante la marcia simulata
+
+Nel profilo n16r8-nav confrontare letture ripetute di STATUS, IMU e IMU_STATS. Il campo imu attivo descrive l’avvio. IMU restituisce valid=false anche quando il campione precedente ha almeno 200 ms. Se valid_samples resta fermo con BLE connesso, mancano nuove misure valide. Se cresce, verificare anche gyro_range_drops e notify_queued. Il solo silenzio delle notifiche non prova una disconnessione.
+
+Il validatore check_bench_usb.py usa le quattro letture della procedura di riconnessione. Segnala su stderr la fase senza nuovi campioni validi o con tutti i campioni fuori scala. In questi casi la verifica GATT è inconcludente. In questo profilo i contatori non distinguono errore SPI, sensore non pronto e dato scaduto. Per isolare read_failed usare IMU_POLL_STATS solo su un banco compatibile già predisposto con profilo imu o gnss-imu, dopo verifica separata della mappa GPIO.
