@@ -6,6 +6,14 @@ import re
 import xml.etree.ElementTree as ET
 
 
+def coordinate(value):
+    # GPX uses XML Schema decimal. Python float also accepts digit separators.
+    value = value.strip(" \t\r\n")
+    if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", value):
+        raise ValueError("invalid decimal")
+    return float(value)
+
+
 def convert(path, maneuvers):
     root = ET.parse(path).getroot()
     ns = root.tag[:-3]
@@ -38,7 +46,7 @@ def convert(path, maneuvers):
     points, chain = [], [0]
     for i, node in enumerate(nodes, 1):
         try:
-            lat, lon = (float(node.attrib[key]) for key in ("lat", "lon"))
+            lat, lon = (coordinate(node.attrib[key]) for key in ("lat", "lon"))
         except (ValueError, KeyError):
             raise ValueError(f"missing or invalid coordinates at point {i}") from None
         if not (-90 < lat < 90 and -180 <= lon <= 180):

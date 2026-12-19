@@ -23,6 +23,11 @@ with tempfile.TemporaryDirectory() as directory:
 
     reject(original.replace("<trkpt ", '<trkpt xmlns="" ', 1), "3:left", "namespace")
     reject(original.replace("45.0005", "nan"), "3:left", "invalid")
+    reject(original.replace("45.0005", "4_5.0005"), "3:left", "invalid")
+    reject(original.replace("10.0005", "1.00005e1"), "3:left", "invalid")
+    track.write_text(original.replace("45.0005", " +45.000500 "))
+    assert subprocess.check_output(cli + [track, "--turn", "3:left"]) == subprocess.check_output(
+        cli + [fixture, "--turn", "3:left"])
     reject(original, "6:left", "interior")
     reject(original, "3:auto", "POINT:left")
     reject(original.replace("</trkseg>", "</trkseg><trkseg/>"), "3:right", "continuous")
