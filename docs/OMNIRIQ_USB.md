@@ -48,3 +48,29 @@ python3 tools/check_imu_notification_values.py --before prima.hex --after dopo.h
 ```
 
 Il secondo comando richiede campioni validi in crescita in tutti gli intervalli e accettazioni GATT prima e dopo, zero durante la disconnessione. Verificare a parte le letture IMU e i conteggi degli scarti. Il terzo richiede acquisizioni indipendenti sul telefono, una notifica esadecimale per riga. Controllare anche la variazione delle accelerazioni sul telefono. I file da soli non certificano la provenienza né la ricezione radio. Senza acquisizioni segnare iPhone non verificato.
+
+### Ripetere la verifica delle immagini e conservare i manifest
+
+Su Linux con Git, C++17, CMake e Ninja, usare la distribuzione ufficiale [ESP-IDF v5.4.1](https://github.com/espressif/esp-idf/releases/tag/v5.4.1). Eseguire `./install.sh esp32s3` dalla directory IDF fuori da altri ambienti virtuali Python. Caricare `. ./export.sh` nella stessa shell. Dalla radice di un checkout pulito del ramo dedicato eseguire in Bash
+
+```bash
+(
+  set -euo pipefail
+  test -z "$(git status --porcelain)"
+  test "$(idf.py --version)" = 'ESP-IDF v5.4.1'
+  rev=$(git rev-parse HEAD)
+  evidence=$(mktemp -d)
+  echo "$evidence"
+  bash firmware/os/tests/n16r8_pins.sh
+  bash firmware/os/tests/bench_images.sh | tee "$evidence/check.log"
+  for p in n16r8-nav n16r8-ble; do
+    grep '^{' "$evidence/check.log" | grep -F "\"$p\"" > "$evidence/$p.json"
+    python firmware/os/tools/bench_manifest.py "$p" "$rev" "$evidence/$p.json"
+    grep -Fx "PASS: $p rejects swapped binary and manifest" "$evidence/check.log"
+  done
+)
+```
+
+Conservare i due JSON e check.log fuori dal repository solo se l’intera sequenza termina con codice zero. Il controllo GPIO della guida riguarda n16r8-nav. Entrambi i profili passano il controllo della configurazione e del binario prima dello scambio. Ogni manifest identifica la propria compilazione. Una ricompilazione può produrre digest diversi. Per BENCH_INFO serve il digest ELF della build effettivamente caricata.
+
+Il messaggio `GPIO mismatch` nel test negativo iniziale è atteso se lo script prosegue. Se IDF segnala `-dirty` dopo l’estrazione, controllare con Git anche i collegamenti simbolici dei sottomoduli e ripartire da una distribuzione integra prima di compilare.
