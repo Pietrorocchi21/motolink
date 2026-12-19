@@ -16,7 +16,11 @@ def main():
     parser.add_argument("--bench-info", type=Path)
     parser.add_argument("--imu-snapshots", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
                         help="two N16R8 USB snapshots, each prefixed by BENCH_INFO")
+    parser.add_argument("--require-notify", action="store_true",
+                        help="require IMU_NOTIFY_STATS inside both polling brackets")
     args = parser.parse_args()
+    if args.require_notify and not args.imu_snapshots:
+        parser.error("notification analysis requires paired IMU snapshots")
     try:
         data = json.loads(args.report.read_text())
         if not isinstance(data, dict) or data.get("profile") != args.profile:
@@ -46,18 +50,35 @@ def main():
             if args.create is not None or args.profile != "n16r8-nav":
                 raise ValueError("IMU snapshots require an existing n16r8-nav manifest")
             readings = []
+            notifications = []
             for path in args.imu_snapshots:
                 with path.open("rb") as stream:
                     raw = stream.read(LIMIT + 1)
                 if len(raw) > LIMIT:
                     raise ValueError("IMU snapshot too large")
                 lines = raw.decode("utf-8").splitlines()
+                if args.require_notify:
+                    from compare_imu_snapshots import decode
+                    if len(lines) != 5:
+                        raise ValueError("missing notification evidence")
+                    notifications.append(decode(lines.pop(3), ("notify_queued", "not_connected",
+                        "not_subscribed", "congested", "stack_rejected", "unavailable")))
                 if len(lines) != 4:
                     raise ValueError("expected BENCH_INFO and three IMU responses")
                 if json.loads(lines[0], object_pairs_hook=unique_keys) != {"elf_sha256": data["elf_sha256"]}:
                     raise ValueError("snapshot ELF digest mismatch")
                 readings.append(parse_rows(lines[1:]))
             delta = compare(*readings)
+            if notifications:
+                for counters, (_, stats) in zip(notifications, readings):
+                    if (counters["notify_queued"] != stats["notify_queued"] or
+                            sum(counters.values()) + stats["gyro_range_drops"] != stats["valid_samples"]):
+                        raise ValueError("inconsistent notification evidence")
+                a, b = notifications
+                changes = {key: b[key] - a[key] for key in a}
+                if min(changes.values()) < 0:
+                    raise ValueError("notification counters decreased")
+                delta["notify_delta"] = changes
             if not delta["poll_delta"]["attempts"]:
                 raise ValueError("no polling between snapshots")
             data = {"profile": args.profile, "commit": args.commit,

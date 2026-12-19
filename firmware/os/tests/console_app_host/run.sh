@@ -105,6 +105,10 @@ print("PASS: N16R8 bands, fix loss, GATT resubscription, SD stall, two GPX segme
 PYINTEGRATED
     # Keep the default route and its saved log intact.
     mv "$tmp/$profile/logs" "$tmp/nav16-logs"
+    MIXED_IMU=1 "$tmp/console_app" trip-overflow > "$tmp/mixed.out" 2> "$tmp/mixed.events" || { cat "$tmp/mixed.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/mixed-logs"
+    cmp "$tmp/nav16-logs/gnss_0.bin" "$tmp/mixed-logs/gnss_0.bin"
+    python3 -B tests/console_app_host/mixed.py "$tmp"
     for cause in read_failed not_ready temperature_invalid; do
     IMU_GAP="$cause" "$tmp/console_app" trip-overflow > "$tmp/gap.out" 2> "$tmp/gap.events" || { cat "$tmp/gap.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/gap-$cause"
