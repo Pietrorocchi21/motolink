@@ -74,3 +74,24 @@ Su Linux con Git, C++17, CMake e Ninja, usare la distribuzione ufficiale [ESP-ID
 Conservare i due JSON e check.log fuori dal repository solo se l’intera sequenza termina con codice zero. Il controllo GPIO della guida riguarda n16r8-nav. Entrambi i profili passano il controllo della configurazione e del binario prima dello scambio. Ogni manifest identifica la propria compilazione. Una ricompilazione può produrre digest diversi. Per BENCH_INFO serve il digest ELF della build effettivamente caricata.
 
 Il messaggio `GPIO mismatch` nel test negativo iniziale è atteso se lo script prosegue. Se IDF segnala `-dirty` dopo l’estrazione, controllare con Git anche i collegamenti simbolici dei sottomoduli e ripartire da una distribuzione integra prima di compilare.
+
+### Limiti del ripristino N16R8
+
+Da un checkout pulito ripetere la verifica delle immagini descritta sopra. Richiedere per entrambi i profili la classificazione `factory bench only`. Lo script usa il manifest della stessa compilazione, il controllo del profilo e la tabella binaria confrontata con quella rigenerata da gen_esp32part.py di ESP-IDF 5.4.1. Esamina esclusivamente app-flash_args. Il piano completo del progetto, un'immagine combinata e un aggiornamento OTA sono fuori ambito. Il manifest locale identifica l'artefatto, senza autenticarne la provenienza.
+
+| Regione | Intervallo in byte, fine esclusa |
+| --- | --- |
+| Bootloader e spazio riservato | 0x0–0x8000 |
+| Tabella | 0x8000–0x9000 |
+| NVS | 0x9000–0xf000 |
+| PHY init | 0xf000–0x10000 |
+| App factory | 0x10000–0x110000 |
+
+Nelle build di riferimento 6e0ad39 con ESP-IDF 5.4.1 il bootloader occupa 21 024 byte in entrambi i profili. La configurazione single app non include otadata né slot alternativi. Il CSV locale in espidf elenca altre partizioni e supera i 16 MiB già con ota_1. Non utilizzarlo per il recupero. Trattare anche lo spazio oltre factory come da preservare.
+
+1. Conservare separatamente una build affidabile già provata sulla scheda con il suo manifest, la configurazione e la tabella effettive. La verifica temporanea sopra elimina le immagini. Se manca una copia provata, il ripristino resta da qualificare.
+2. Prima di qualsiasi intervento autorizzato, identificare revisione, modalità di sicurezza, compatibilità dei dati e bootloader funzionante. Confrontare con gli strumenti Espressif la tabella effettiva della scheda con quella archiviata. Salvaguardare privatamente dati persistenti e microSD. Fermarsi se lo stato è ignoto o diverso.
+3. Solo su banco autorizzato e compatibile, il percorso previsto è la reinstallazione seriale della sola app factory con esptool di ESP-IDF. Escludere cancellazione completa, modifica di bootloader o tabella e scritture di dati. Con un solo slot, un'interruzione può richiedere un nuovo intervento seriale. Se il bootloader è danneggiato occorre un piano separato.
+4. Verificare contenuto scritto, riavvio, BENCH_INFO e prove USB sopra. Confrontare i dati prima e dopo. L'esclusione di NVS e PHY dal piano non garantisce la compatibilità dei dati al riavvio. Restano da provare il recupero dopo interruzione e la conservazione dei dati. Nessun rollback automatico dimostrato.
+
+Riferimenti Espressif per ESP32-S3 [partizioni](https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32s3/api-guides/partition-tables.html) e [OTA e rollback](https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32s3/api-reference/system/ota.html).
