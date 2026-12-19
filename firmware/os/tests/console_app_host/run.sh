@@ -207,6 +207,36 @@ assert [len(seg) for seg in segments] == [25, 25]
 print("PASS: 512 points, 120 ticks, four SD pauses and BLE reconnects, 111 accepts, 25+25 fixes")
 PYSOAK
     mv "$tmp/$profile/logs" "$tmp/soak-logs"
+    WRAP_MS=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/wrap.out" 2> "$tmp/wrap.events" || { tail "$tmp/wrap.events"; exit 1; }
+    PYTHONPATH=tools python3 -B - "$tmp" "$tmp/$profile/logs" <<'PYWRAP'
+import json
+from pathlib import Path
+import sys
+from gnss_log_timeline import validated_gnss, timeline
+root, logs = map(Path, sys.argv[1:])
+start = 2**32 - 85000
+name = f"gnss_{start}.bin"
+rows = [json.loads(s) for s in (root / "wrap.out").read_text().splitlines()]
+assert {"gnss_trip": "saved", "file": name, "dropped": 0} in rows, rows
+def trace(case):
+    return [s for s in (root / (case + ".events")).read_text().splitlines()
+            if s.startswith(("DEMO ", "GATT "))]
+expected = [f"GATT accepted {(start + int(s.split()[-1])) % 2**32}"
+            if s.startswith("GATT ") else s for s in trace("soak")]
+# last_module_update starts at zero. At high uptime the first poll is due
+# immediately, whereas the zero-based run first polls at tick one.
+expected.insert(0, f"GATT accepted {start}")
+assert trace("wrap") == expected, trace("wrap")
+def records(path, origin):
+    with path.open("rb") as f, validated_gnss(f) as (info, data):
+        assert info["start_ms"] == origin and info["end_ms"] == (origin + 109000) % 2**32
+        return list(timeline(info, data, 30000))
+wrapped = records(logs / name, start)
+assert wrapped == records(root / "soak-logs/gnss_0.bin", 0)
+assert any(ms == 85000 and point for ms, _, point, _ in wrapped)
+print("PASS: uptime zero at valid fix, unchanged cues, frames, GATT sequence and V1 timeline")
+PYWRAP
+    mv "$tmp/$profile/logs" "$tmp/wrap-logs"
     for mode in full fault; do
       (
         if [[ $mode == fault ]]; then export SD_FAIL=1; fi

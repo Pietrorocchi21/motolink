@@ -64,7 +64,7 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
   std::memcpy(&last_frame, data, len);
 #ifdef TEST_SD_BLE
   if (std::getenv("SOAK")) {
-    const auto tick = last_frame.timestamp_ms / 1000;
+    const auto tick = (last_frame.timestamp_ms + (std::getenv("WRAP_MS") ? 85000u : 0u)) / 1000;
     assert(id == 7 + (tick < 112 ? ((tick + 23) / 28) % 2 : 0));
     assert(last_frame.ax == 125 * int(tick % 32));
   } else {

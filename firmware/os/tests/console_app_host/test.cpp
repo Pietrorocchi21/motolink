@@ -444,6 +444,9 @@ std::int64_t esp_timer_get_time() {
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
   if (test_capacity_age) return (UINT32_MAX - 1500LL + delays * 1000LL) * 1000LL;
 #endif
+#ifdef TEST_SOAK
+  if (std::getenv("WRAP_MS")) return ((1LL << 32) - 85000 + delays * 1000LL) * 1000LL;
+#endif
   return delays * 1000000LL;  // Advance simulated clock without waiting.
 #else
   return delays * 10000LL + (delays >= 10 ? 5000000LL : 0);
@@ -678,7 +681,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
   ble->process(now);
 #elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
 #ifdef TEST_SD_BLE
-  reconnect_during_append(now);
+  reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
   ble->process(now);
 #else
   (void)ble;
@@ -712,7 +715,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
 ImuSample Imu::read(uint32_t now) {
   if (delays >= 2 && delays <= 6) {
-    assert(now == (stalled_samples + 2) * 1000u);
+    assert(now + (std::getenv("WRAP_MS") ? 85000u : 0u) == (stalled_samples + 2) * 1000u);
     ++stalled_samples;
   }
   ImuSample sample{};
