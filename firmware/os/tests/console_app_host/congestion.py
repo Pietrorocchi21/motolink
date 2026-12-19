@@ -31,3 +31,4 @@ def exercise(mode, blocked):
 
 exercise("resume", set(range(6, 13)) | set(range(49, 55)))
 exercise("disconnect", {29, 30, 33, 34, 35})
+exercise("revoke", set(range(49, 55)))

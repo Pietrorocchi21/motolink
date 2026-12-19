@@ -104,7 +104,15 @@ void reconnect_during_append(uint32_t now) {
   const char* busy = std::getenv("GATT_BUSY");
   const bool switch_peer = busy && !std::strcmp(busy, "disconnect");
   const bool delay_subscription = switch_peer && now >= 28000 && now < 56000;
-  if (switch_peer) {
+  if (busy && !std::strcmp(busy, "revoke")) {
+    // The call at 48 s already returned. Change CCCD before the next poll.
+    if (now == 49000 || now == 55000) {
+      uint8_t value[] = {uint8_t(now == 55000), 0};
+      e.write = {cccd, 0, 7, 1, false, true, 2, value};
+      gatt(ESP_GATTS_WRITE_EVT, profile, &e);
+      assert(last_status == ESP_GATT_OK);
+    }
+  } else if (switch_peer) {
     // Peer 8 disconnects at 31 s while congested. A late event from it
     // must not suppress peer 7 after the new subscription at 36 s.
     if (now == 29000 || now == 37000) {
