@@ -6,9 +6,11 @@ rev=$(git rev-parse HEAD)
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 git archive "$rev" -- . | tar -x -C "$out"
+git -C ../.. archive "$rev" docs/OMNIRIQ_USB.md docs/OMNIRIQ_GPIO.md | tar -x -C "$out"
 cd "$out"
 # Keep the verified binaries only until the two-way comparison finishes.
 sed -i '/^PYIDENTITY$/a\  cp "$build/motolink.bin" "$root/$profile.bin"' tools/build_bench_matrix.sh
+sed -i '/^  python .*verify_bench_profile.py/a\  if [[ $profile == n16r8-nav ]]; then bash "$root/tools/check_n16r8.sh" "$build" "$root/docs"; fi' tools/build_bench_matrix.sh
 bash tools/build_bench_matrix.sh n16r8-nav n16r8-ble > reports
 test "$(wc -l < reports)" -eq 2
 head -1 reports > n16r8-nav.report
