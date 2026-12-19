@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory() as directory:
 #include <cassert>
 #include <cstdio>
 using namespace motolink;
-int main() {
+void replay(bool interrupted) {
   Nmea rx;
   GnssDemoRoute demo;
   uint32_t now = 0;
@@ -129,6 +129,16 @@ int main() {
     assert(a.cue.turn == b.cue.turn && a.cue.meters == b.cue.meters);
     assert(a.maneuver == b.maneuver && a.status == b.status);
     assert(a.cue.turn == turn && a.cue.meters == meters && a.maneuver == vertex);
+    if (turn == TurnCue::none) {
+      assert(a.status == (position[0] == 'V' ? NavigationFrameStatus::gps_missing
+                                             : NavigationFrameStatus::matching));
+      assert(!a.arc_visible && !b.arc_visible && !a.minimap_opacity && !b.minimap_opacity);
+      MapSlice empty{};
+      assert(!make_map_slice(a, demo.geometry(), empty));
+      assert(!make_map_slice(b, demo.geometry(), empty));
+      return;
+    }
+    assert(a.status == NavigationFrameStatus::guidance && a.arc_visible && b.arc_visible);
     assert(a.sampled_ms == now && demo.geometry().turn_vertex == vertex);
     MapSlice slice{};
     assert(make_map_slice(a.layout == NavigationLayout::minimap ? a : b, demo.geometry(), slice));
@@ -136,9 +146,18 @@ int main() {
   // 47.23 m diagonal plus 33.4 m north, rounded up, not the 75 m chord.
   sample("A,0000.000,N,00000.000,E,1,0,230324", TurnCue::right, 81, 2);
   sample("A,0000.033,N,00000.018,E,1,0,230324", TurnCue::right, 6, 2);
+  if (interrupted) {
+    sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
+    // A valid fix well away from the track must not revive the missed right.
+    sample("A,0000.180,N,00000.024,E,1,0,230324", TurnCue::none, 0, 0);
+  }
   sample("A,0000.036,N,00000.024,E,1,0,230324", TurnCue::left, 34, 3);
   sample("A,0000.036,N,00000.039,E,1,0,230324", TurnCue::left, 6, 3);
   sample("A,0000.042,N,00000.042,E,1,0,230324", TurnCue::right, 34, 4);
+}
+int main() {
+  replay(false);
+  replay(true);
 }
 """)
     subprocess.run(["c++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
