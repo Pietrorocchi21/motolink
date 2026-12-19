@@ -95,3 +95,12 @@ Nelle build di riferimento 6e0ad39 con ESP-IDF 5.4.1 il bootloader occupa 21 024
 4. Verificare contenuto scritto, riavvio, BENCH_INFO e prove USB sopra. Confrontare i dati prima e dopo. L'esclusione di NVS e PHY dal piano non garantisce la compatibilità dei dati al riavvio. Restano da provare il recupero dopo interruzione e la conservazione dei dati. Nessun rollback automatico dimostrato.
 
 Riferimenti Espressif per ESP32-S3 [partizioni](https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32s3/api-guides/partition-tables.html) e [OTA e rollback](https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32s3/api-reference/system/ota.html).
+
+### Diagnosi IMU all’avvio di n16r8-nav
+
+Conservare il log dal reset e leggere nell’ordine `BENCH_INFO`, `STATUS`, `IMU` e `IMU_STATS`. Tenere privato il MAC in STATUS.
+
+- Senza risposta o con reset continui, verificare alimentazione, porta e log di avvio. Se manca BENCH_INFO o il digest ELF differisce dal manifest atteso, fermarsi alla verifica della build. Nessuna diagnosi di sensore assente.
+- Con identità confermata, `fault=101` e `imu="off"` indicano inizializzazione IMU fallita. Cercare nel log `IMU init failed at` e annotare fase e codice. Distinguere configurazione, bus, aggiunta dispositivo e inizializzazione sensore. Anche in quest’ultima fase restano possibili problemi del collegamento o del driver.
+- `fault=100` riguarda il GNSS. Il primo guasto resta memorizzato e può mascherare un secondo errore. `fault=102` riguarda il BLE richiesto. Controllare anche il campo imu.
+- Con `imu="active"` e `valid=false` ripetere la lettura e confrontare valid_samples. Il singolo campione non valido non dimostra un guasto di avvio. Il digest identifica il software in esecuzione senza garantirne il corretto funzionamento.

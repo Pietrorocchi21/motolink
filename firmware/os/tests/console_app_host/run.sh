@@ -50,6 +50,7 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
   "${compile[@]}" -o "$tmp/console_app"
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
+    BOOT_IMU_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/imu-init.out"
     FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/fast-logs"
     python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
@@ -88,6 +89,9 @@ assert [e for e in events if e.startswith("GATT")] == [
 rows = [json.loads(s) for s in (root / "nav16.out").read_text().splitlines()]
 # Synthetic USB snapshots on the same simulated boot.
 identity = {"elf_sha256": "00010f1080ff060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"}
+build, status, sample, counts = map(json.loads, (root / "imu-init.out").read_text().splitlines())
+assert build == identity and status["fault"] == 101 and status["imu"] == "off", status
+assert sample == {"valid": False} and counts == dict(valid_samples=0, gyro_range_drops=0, notify_queued=0)
 ready = {"recorder_ready": True}
 assert rows[:3] == [identity, dict(task="main", min_free_stack_bytes=1203,
                                    min_free_internal_heap_bytes=98765), ready], rows

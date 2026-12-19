@@ -195,6 +195,7 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+  if (std::getenv("BOOT_IMU_FAIL")) return bytes("BENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
 #ifdef TEST_SOAK
   if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
   if (tick == 0 && std::getenv("BOOT_START")) return bytes("GNSS_TIME\nBENCH_STACK\nGNSS_TRIP_START\n");
@@ -520,6 +521,8 @@ void vTaskDelay(int ticks) {
   constexpr unsigned resume_writer = overflow_last;
 #endif
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  // End the startup probe before scheduling any SD work.
+  if (std::getenv("BOOT_IMU_FAIL")) std::exit(0);
   static std::thread writer;
   if (!std::getenv("MAX_GPX") && delays == 1) {
     writer = std::thread([] {
@@ -646,6 +649,7 @@ uint32_t board_init(const BoardConfig& config, uint32_t now, Nmea*, Imu*, Ble* b
 #ifdef TEST_SD_BLE
   assert(ble->begin(now));
   subscribe_demo_peer();
+  if (std::getenv("BOOT_IMU_FAIL")) return gps | MOD_STORAGE | MOD_BLE;
   return gps | MOD_STORAGE | MOD_IMU | MOD_BLE;
 #else
   return gps | MOD_STORAGE | MOD_IMU;
@@ -777,6 +781,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
   if (test_trip_overflow) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+    if (std::getenv("BOOT_IMU_FAIL")) { assert(pattern == LedPattern::fast_blink); return; }
 #ifdef TEST_SOAK
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
 #else
