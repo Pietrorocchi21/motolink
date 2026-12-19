@@ -109,4 +109,12 @@ Conservare il log dal reset e leggere nell’ordine `BENCH_INFO`, `STATUS`, `IMU
 
 Nel profilo n16r8-nav confrontare letture ripetute di STATUS, IMU e IMU_STATS. Il campo imu attivo descrive l’avvio. IMU restituisce valid=false anche quando il campione precedente ha almeno 200 ms. Se valid_samples resta fermo con BLE connesso, mancano nuove misure valide. Se cresce, verificare anche gyro_range_drops e notify_queued. Il solo silenzio delle notifiche non prova una disconnessione.
 
-Il validatore check_bench_usb.py usa le quattro letture della procedura di riconnessione. Segnala su stderr la fase senza nuovi campioni validi o con tutti i campioni fuori scala. In questi casi la verifica GATT è inconcludente. In questo profilo i contatori non distinguono errore SPI, sensore non pronto e dato scaduto. Per isolare read_failed usare IMU_POLL_STATS solo su un banco compatibile già predisposto con profilo imu o gnss-imu, dopo verifica separata della mappa GPIO.
+Il validatore check_bench_usb.py usa le quattro letture della procedura di riconnessione. Segnala su stderr la fase senza nuovi campioni validi o con tutti i campioni fuori scala. In questi casi la verifica GATT è inconcludente.
+
+Nel profilo n16r8-nav con diagnostica attiva richiedere via USB `IMU_HEALTH`, `IMU_POLL_STATS` e `IMU_NOTIFY_STATS`. Nessuna stampa periodica. Confrontare due letture della stessa accensione. In IMU_POLL_STATS:
+
+- `read_failed` conta letture dati o temperatura fallite e controlli di identità falliti. Non identifica da solo la causa elettrica sul bus SPI.
+- `not_ready` indica dati ancora non pronti.
+- `temperature_invalid` conta scarti per temperatura non valida. Gli scarti di conversione del giroscopio restano in `IMU_STATS.gyro_range_drops`.
+
+`IMU_HEALTH` descrive l’ultimo tentativo. Con età di almeno 200 ms può indicare `stale` anche dopo un errore. Usare i contatori per ricostruire l’intervallo. `IMU_NOTIFY_STATS` distingue rifiuto locale, congestione e mancata connessione o iscrizione. Nessuna di queste letture certifica la ricezione sul telefono.

@@ -18,14 +18,14 @@ PROFILES["gnss-imu-nav"] = PROFILES["gnss-imu"] | {"GNSS_DEMO_ROUTE", "BENCH_INT
 PROFILES["gnss-sd-nav"] = PROFILES["gnss-sd-async"] | PROFILES["gnss-demo"]
 PROFILES["n16r8-async"] = PROFILES["gnss-sd-async"] | {"IMU_ENABLED", "N16R8_CANDIDATE"}
 PROFILES["n16r8-ble"] = PROFILES["n16r8-async"] | {"BLE_ENABLED", "N16R8_BLE_BENCH"}
-PROFILES["n16r8-nav"] = PROFILES["n16r8-ble"] | {"GNSS_DEMO_ROUTE", "BENCH_INTERNAL_HEAP"}
+PROFILES["n16r8-nav"] = PROFILES["n16r8-ble"] | {"GNSS_DEMO_ROUTE", "BENCH_INTERNAL_HEAP", "IMU_POLL_STATS"}
 FLAGS = set().union(*PROFILES.values(), {"BLE_CLIENT_ENABLED", "POWER_MONITOR", "CAN_ENABLED"})
 COMMANDS = {
     b"BENCH_INFO\0": {"imu", "gnss-imu", "gnss-sd-async"},
     b"BENCH_STACK\0": {"gnss-imu", "gnss-sd-async"},
-    b"IMU_POLL_STATS\0": {"imu", "gnss-imu"},
-    b"IMU_HEALTH\0": {"imu", "gnss-imu"},
-    b"IMU_NOTIFY_STATS\0": {"imu", "gnss-imu"},
+    b"IMU_POLL_STATS\0": {"imu", "gnss-imu", "n16r8-nav"},
+    b"IMU_HEALTH\0": {"imu", "gnss-imu", "n16r8-nav"},
+    b"IMU_NOTIFY_STATS\0": {"imu", "gnss-imu", "n16r8-nav"},
     b"SD_TEST\0": {"sd"},
     b"GNSS_STATS\0": {"gnss", "gnss-demo", "gnss-imu", "gnss-sd", "gnss-sd-async"},
     b"STORAGE_CAPACITY\0": {"gnss-sd-async"},

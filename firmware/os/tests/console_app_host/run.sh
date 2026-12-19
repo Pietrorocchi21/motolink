@@ -44,7 +44,7 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     config+=(-DTEST_SD_BLE -DCONFIG_MOTOLINK_BLE_ENABLED=1 -DCONFIG_MOTOLINK_N16R8_BLE_BENCH=1)
   fi
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
-    config=(-Itests/console_app_host -DTEST_NAV_LINK -DCONFIG_MOTOLINK_GNSS_DEMO_ROUTE=1 "${config[@]}")
+    config=(-DCONFIG_MOTOLINK_IMU_POLL_STATS=1 -Itests/console_app_host -DTEST_NAV_LINK -DCONFIG_MOTOLINK_GNSS_DEMO_ROUTE=1 "${config[@]}")
   fi
   compile=(c++ -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
@@ -105,10 +105,11 @@ print("PASS: N16R8 bands, fix loss, GATT resubscription, SD stall, two GPX segme
 PYINTEGRATED
     # Keep the default route and its saved log intact.
     mv "$tmp/$profile/logs" "$tmp/nav16-logs"
-    IMU_GAP=1 "$tmp/console_app" trip-overflow > "$tmp/gap.out" 2> "$tmp/gap.events" || { cat "$tmp/gap.events"; exit 1; }
-    mv "$tmp/$profile/logs" "$tmp/gap-logs"
-    cmp "$tmp/nav16-logs/gnss_0.bin" "$tmp/gap-logs/gnss_0.bin"
-    python3 -B - "$tmp" <<'PYGAP'
+    for cause in read_failed not_ready temperature_invalid; do
+    IMU_GAP="$cause" "$tmp/console_app" trip-overflow > "$tmp/gap.out" 2> "$tmp/gap.events" || { cat "$tmp/gap.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/gap-$cause"
+    cmp "$tmp/nav16-logs/gnss_0.bin" "$tmp/gap-$cause/gnss_0.bin"
+    python3 -B - "$tmp" "$cause" <<'PYGAP'
 import json
 from pathlib import Path
 import sys
@@ -123,12 +124,22 @@ rows = list(map(json.loads, (root / "gap.out").read_text().splitlines()))
 status = [r for r in rows if "imu" in r]
 assert len(status) == 4 and all(r["imu"] == "active" and r["ble"] == "connected" for r in status), status
 # USB precedes each poll. At tick 2 the prior valid sample is already 1 s old.
-assert [r for r in rows if "valid" in r] == [{"valid": False}] * 4, rows
+assert [r for r in rows if set(r) == {"valid"}] == [{"valid": False}] * 4, rows
+assert [r["imu_sample"] for r in rows if "imu_sample" in r] == ["stale"] * 4
+polls = [r for r in rows if "attempts" in r]
+expected = []
+for attempts, valid in [(1, 1), (3, 1), (7, 1), (10, 2)]:
+    counters = dict(attempts=attempts, valid=valid, read_failed=0, not_ready=0,
+                    temperature_invalid=0, inactive=0)
+    counters[sys.argv[2]] = attempts - valid
+    expected.extend([counters, counters])
+assert polls == expected, polls
 assert [(r["valid_samples"], r["notify_queued"]) for r in rows if "valid_samples" in r] == [
     (1, 1), (1, 1), (1, 1), (2, 2), (9, 9)], rows
 assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in rows
-print("PASS: eight IMU read failures, continuous GNSS and fresh GATT recovery")
+print("PASS: eight IMU", sys.argv[2], "outcomes, continuous GNSS and fresh GATT recovery")
 PYGAP
+    done
     cp -R include "$tmp/local-route"
     python3 -B tools/gpx_demo.py tests/demo_track.gpx --turn 3:left > "$tmp/local-route/motolink/demo_primary.inc"
     "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/local-app"

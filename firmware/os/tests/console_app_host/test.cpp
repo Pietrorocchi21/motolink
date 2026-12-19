@@ -196,7 +196,7 @@ static_assert(read_count >= 20, "overflow fixture needs time to observe the resu
 Read overflow_console(std::size_t tick) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
   if (std::getenv("IMU_GAP") && (tick == 2 || tick == 4 || tick == 8 || tick == 11))
-    return bytes("STATUS\nIMU\nIMU_STATS\n");
+    return bytes("STATUS\nIMU\nIMU_POLL_STATS\nIMU_STATS\nIMU_POLL_STATS\nIMU_HEALTH\n");
   if (std::getenv("BOOT_IMU_FAIL")) return bytes("BENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
 #ifdef TEST_SOAK
   if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
@@ -728,7 +728,10 @@ ImuSample Imu::read(uint32_t now) {
   sample.timestamp_ms = now;
   sample.valid = true;
   if (std::getenv("IMU_GAP") && delays >= 2 && delays <= 9) {
-    last_read_state_ = ReadState::read_failed;
+    const auto cause = std::getenv("IMU_GAP");
+    last_read_state_ = !std::strcmp(cause, "not_ready") ? ReadState::not_ready :
+                       !std::strcmp(cause, "temperature_invalid") ? ReadState::temperature_invalid :
+                       ReadState::read_failed;
     sample.valid = false;
     return sample;
   }
