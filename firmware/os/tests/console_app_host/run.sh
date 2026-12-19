@@ -208,6 +208,7 @@ print("PASS: 512 points, 120 ticks, four SD pauses and BLE reconnects, 111 accep
 PYSOAK
     mv "$tmp/$profile/logs" "$tmp/soak-logs"
     python3 -B tests/console_app_host/congestion.py "$tmp" "$tmp/$profile/logs"
+    python3 -B tests/console_app_host/panel.py "$tmp" "$tmp/$profile/logs"
     WRAP_MS=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/wrap.out" 2> "$tmp/wrap.events" || { tail "$tmp/wrap.events"; exit 1; }
     PYTHONPATH=tools python3 -B - "$tmp" "$tmp/$profile/logs" <<'PYWRAP'
 import json

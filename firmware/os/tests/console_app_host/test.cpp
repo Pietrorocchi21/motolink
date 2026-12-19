@@ -822,6 +822,10 @@ unsigned uxTaskGetStackHighWaterMark(void* handle) {
 #endif
 
 #ifdef TEST_NAV_LINK
+#ifdef TEST_SOAK
+static bool reset_sink;
+bool demo_reset() { return reset_sink; }
+#endif
 bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, std::size_t count) {
   static unsigned tick = 0, calls = 0, expected_row = 0, previous = 0;
   if (tick != delays) { tick = delays; calls = 0; }
@@ -850,6 +854,17 @@ bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, 
     std::fprintf(stderr, "BUSY %u %u %u\n", delays, generation, row);
     return false;
   }
+#ifdef TEST_SOAK
+  if (const char* path = std::getenv("BAND_TRACE")) {
+    static auto* trace = std::fopen(path, "wb");
+    assert(trace);
+    const uint32_t header[] = {delays, row};
+    assert(std::fwrite(header, sizeof(header), 1, trace) == 1);
+    assert(std::fwrite(pixels, sizeof(*pixels), count, trace) == count);
+    reset_sink = std::getenv("RESET_PANEL") && delays == 51 && row == 64;
+    if (reset_sink) { expected_row = 0; return true; }
+  }
+#endif
   expected_row += 16;
   return true;
 }

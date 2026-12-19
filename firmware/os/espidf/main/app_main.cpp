@@ -23,6 +23,9 @@
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
 #include "motolink/gnss_demo_route.hpp"
 #ifdef TEST_NAV_LINK
+#ifdef TEST_SOAK
+bool demo_reset();
+#endif
 bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #endif
 #include "motolink/navigation_band_commit.hpp"
@@ -131,6 +134,9 @@ motolink::DisplayCommitResult pump_demo(const motolink::NavigationFrame& frame,
       [&](unsigned row, unsigned, const uint16_t* pixels, std::size_t count) {
 #ifdef TEST_NAV_LINK
         if (!demo_sink_ready(generation, row, pixels, count)) return false;
+#ifdef TEST_SOAK
+        if (demo_reset()) output.invalidate();
+#endif
 #else
         (void)row;
 #endif
@@ -892,7 +898,8 @@ extern "C" void app_main() {
       const auto result = pump_demo(frame, demo.geometry(), !started || changed, digest);
       last = frame;
 #endif
-      started = true;
+      // A reset discards the partial transfer, including its accumulated digest.
+      started = result != motolink::DisplayCommitResult::interrupted;
       rendered = result == motolink::DisplayCommitResult::committed;
       const bool pending = result == motolink::DisplayCommitResult::busy;
 #else
