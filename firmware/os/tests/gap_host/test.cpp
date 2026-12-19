@@ -74,6 +74,9 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
     assert(last_frame.ax == 125 * tick);
   }
   notify_result = std::getenv("REJECT_GATT") ? 1 : 0;
+  if (std::getenv("FAIL_ONCE") && last_frame.timestamp_ms == 45000) {
+    notify_result = -1;  // ESP_FAIL, without a congestion callback.
+  }
   std::fprintf(stderr, "GATT %s %u\n", notify_result ? "rejected" : "accepted",
                unsigned(last_frame.timestamp_ms));
 #elif defined(TEST_NAV_LINK)
@@ -119,7 +122,7 @@ void reconnect_during_append(uint32_t now) {
       e.congest = {8, true};
       gatt(ESP_GATTS_CONGEST_EVT, profile, &e);
     }
-  } else if (busy) {
+  } else if (busy && !std::strcmp(busy, "resume")) {
     if (now == 6000 || now == 13000 || now == 49000 || now == 55000) {
       e.congest = {uint16_t(now < 28000 ? 8 : 7), now == 6000 || now == 49000};
       gatt(ESP_GATTS_CONGEST_EVT, profile, &e);
