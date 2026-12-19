@@ -99,10 +99,16 @@ with tempfile.TemporaryDirectory() as directory:
       <trkpt lat="0.0006" lon="0.0007"/>
       <trkpt lat="0.0010" lon="0.0007"/>
       <trkpt lat="0.0010" lon="0.0011"/>
+      <trkpt lat="0.0004" lon="0.0011"/>
+      <trkpt lat="0.0004" lon="0.0012"/>
+      <trkpt lat="0.0010" lon="0.0012"/>
+      <trkpt lat="0.0010" lon="0.0016"/>
     </trkseg></trk></gpx>""")
     shutil.copytree(root / "include", work / "include")
     route = subprocess.check_output(cli + [track, "--turn", "3:right", "--turn", "4:left",
-                                           "--turn", "5:right"])
+                                           "--turn", "5:right", "--turn", "6:right",
+                                           "--turn", "7:left", "--turn", "8:left",
+                                           "--turn", "9:right"])
     (work / "include/motolink/demo_primary.inc").write_bytes(route)
     source = work / "close.cpp"
     source.write_text(r"""
@@ -154,6 +160,20 @@ void replay(bool interrupted) {
   sample("A,0000.036,N,00000.024,E,1,0,230324", TurnCue::left, 34, 3);
   sample("A,0000.036,N,00000.039,E,1,0,230324", TurnCue::left, 6, 3);
   sample("A,0000.042,N,00000.042,E,1,0,230324", TurnCue::right, 34, 4);
+  // Separate approach to a hairpin with 11.13 m between parallel legs.
+  // Drift towards the return leg, then recover on the actual approach.
+  now += 20000;
+  sample("A,0000.042,N,00000.066,E,12,180,230324", TurnCue::left, 34, 6);
+  sample("A,0000.040,N,00000.069,E,12,180,230324", TurnCue::none, 0, 0);
+  sample("A,0000.038,N,00000.0695,E,12,180,230324", TurnCue::none, 0, 0);
+  sample("A,0000.036,N,00000.066,E,12,180,230324", TurnCue::left, 23, 6);
+  sample("A,0000.032,N,00000.066,E,14,180,230324", TurnCue::left, 15, 6);
+  sample("A,0000.028,N,00000.066,E,14,180,230324", TurnCue::left, 8, 6);
+  sample("A,0000.025,N,00000.066,E,11,180,230324", TurnCue::none, 0, 0);
+  sample("A,0000.024,N,00000.069,E,11,90,230324", TurnCue::left, 6, 7);
+  sample("A,0000.025,N,00000.072,E,11,0,230324", TurnCue::none, 0, 0);
+  sample("A,0000.028,N,00000.072,E,11,0,230324", TurnCue::right, 60, 8);
+  sample("A,0000.032,N,00000.072,E,14,0,230324", TurnCue::right, 52, 8);
 }
 int main() {
   replay(false);
@@ -164,4 +184,4 @@ int main() {
                     "-I", work / "include", source, root / "src/nmea.cpp",
                     "-o", work / "close"], check=True)
     subprocess.run([work / "close"], check=True)
-print("PASS: three close GPX turns through NMEA in both layouts")
+print("PASS: close GPX turns and ambiguous hairpin through NMEA in both layouts")
