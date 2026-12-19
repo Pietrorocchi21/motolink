@@ -54,3 +54,19 @@ for name, control in (("gnss_0_4.bin", root / "space-rename/gnss_0_1.part"),
 assert [r for r in rows if "gnss_trip" in r or "error" in r] == expected, rows
 assert snapshot() == old
 print("PASS: explicit start before GNSS time, four occupied names and two independent trips")
+
+# Fill the remaining candidates with mixed finalized and interrupted trips.
+for suffix in range(5, 16):
+    extension, content = ("part", old["gnss_0_1.part"]) if suffix % 2 else ("bin", prior)
+    path = logs / f"gnss_0_{suffix}.{extension}"
+    with path.open("xb") as output:
+        output.write(content)
+old = snapshot()
+rows = boot(BOOT_START="1", SD_SPACE="normal")
+assert [r for r in rows if "gnss_trip" in r or "error" in r] == [
+    start_stop[0], {"error": "gnss_trip_write_failed"},
+    {"error": "gnss_trip_not_accepting_stop"}, *start_stop,
+    {"gnss_trip": "saved", "file": "gnss_38000_1.bin", "dropped": 0}], rows
+old["gnss_38000_1.bin"] = old["gnss_38000.bin"]
+assert snapshot() == old
+print("PASS: all 16 names occupied, USB failure, no overwrite, explicit restart")
