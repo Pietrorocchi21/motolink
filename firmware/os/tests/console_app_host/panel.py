@@ -40,3 +40,27 @@ assert reset[53] == clean[52] == clean[112] != clean[50]
 assert list(reset.values()) == list(clean.values())
 assert reported == hashes, (reported[25], hashes[25])
 print("PASS: invalidation after five bands, full redraw and exact fix-loss pixels")
+
+maps, _, _ = run("maps", MAP_ONLY="1")
+burst, writes, _ = run("burst", VIEW_BURST="1")
+for tick in (27, 28, 29):
+    assert writes[tick] == list(range(0, 128, 16))
+assert 28 not in burst
+for tick, pixels in burst.items():
+    reference = maps if 30 <= tick < 34 or 86 <= tick < 90 else clean
+    assert pixels == reference[tick], tick
+for tick in (30, 86):
+    assert burst[tick] != clean[tick]
+    # Compare all words outside the map inset, including cue, distance and arc.
+    for i in range(240 * 240):
+        y, x = divmod(i, 240)
+        if not (69 <= x <= 171 and 170 <= y <= 209):
+            assert burst[tick][2*i:2*i+2] == clean[tick][2*i:2*i+2]
+assert burst[86].count(struct.pack("=H", 0xBAFE)) > 100
+assert burst[90] == clean[90] != maps[90]
+assert burst[34] == clean[34] != maps[34]
+print("PASS: layout burst across maneuver and nonzero arc, exact final pixels")
+if os.getenv("PANEL_EXPORT"):
+    with Path(os.environ["PANEL_EXPORT"]).open("xb") as output:
+        for tick in (26, 30, 34, 52, 86, 90):
+            output.write(burst[tick])

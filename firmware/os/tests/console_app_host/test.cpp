@@ -738,7 +738,17 @@ uint32_t Storage::total_bytes() const { return 0; }
 bool Storage::is_card_present() const { return false; }
 #endif
 bool Can::set_filter(uint8_t, const CanFilter&) { std::abort(); }
+#ifdef TEST_SOAK
+static bool view_press() {
+  if (std::getenv("MAP_ONLY")) return delays == 1;
+  return std::getenv("VIEW_BURST") && (delays == 27 || delays == 28 || delays == 29 ||
+                                      delays == 33 || delays == 85 || delays == 89);
+}
+#endif
 ButtonEvent ServiceButton::poll(uint32_t) {
+#ifdef TEST_SOAK
+  if (view_press()) return ButtonEvent::short_press;
+#endif
 #if defined(OMNIRIQ_TEST_GNSS_ASYNC)
   if (test_restart_guard && (delays == 12 || delays == 15 ||
                             delays == 16 || delays == 17 || delays == 19))
@@ -777,6 +787,9 @@ void StatusLed::set_pattern(LedPattern pattern) {
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #else
     const bool live = delays >= overflow_first && delays <= overflow_last + 3;
+#endif
+#ifdef TEST_SOAK
+    if (view_press()) { assert(pattern == LedPattern::triple_blink); return; }
 #endif
     assert(pattern == (live ? LedPattern::heartbeat : LedPattern::breathing));
     return;
