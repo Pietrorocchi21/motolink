@@ -39,3 +39,18 @@ for i, phase in enumerate(("header", "before", "after"), 1):
     assert idle == [{"gnss_time": "unavailable"}, {"recorder_ready": True}, {"trip_badge": "idle"}], idle
     assert snapshot() == old
     print("PASS: process restart", phase, "retains pending and published files")
+
+# Restart with uptime zero and no receiver time. The first trip stops at tick 20.
+# Use a different length from the interrupted 120-tick run to detect stale data.
+rows = boot(BOOT_START="1", SD_SPACE="normal")
+assert rows[0] == {"gnss_time": "unavailable"}
+start_stop = [{"gnss_trip": "waiting_for_new_fix"}, {"gnss_trip": "draining"}]
+expected = []
+for name, control in (("gnss_0_4.bin", root / "space-rename/gnss_0_1.part"),
+                      ("gnss_38000.bin", root / "full-logs/gnss_38000.bin")):
+    expected.extend(start_stop)
+    expected.append({"gnss_trip": "saved", "file": name, "dropped": 0})
+    old[name] = control.read_bytes()
+assert [r for r in rows if "gnss_trip" in r or "error" in r] == expected, rows
+assert snapshot() == old
+print("PASS: explicit start before GNSS time, four occupied names and two independent trips")

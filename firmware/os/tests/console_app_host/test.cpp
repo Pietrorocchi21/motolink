@@ -197,6 +197,7 @@ Read overflow_console(std::size_t tick) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
 #ifdef TEST_SOAK
   if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
+  if (tick == 0 && std::getenv("BOOT_START")) return bytes("GNSS_TIME\nBENCH_STACK\nGNSS_TRIP_START\n");
   if (std::getenv("SD_RESTART") || std::getenv("SD_SPACE")) {
     if (tick == 20) return bytes("GNSS_TRIP_STOP\n");
     if (tick == 38) return bytes("GNSS_TRIP_START\n");
