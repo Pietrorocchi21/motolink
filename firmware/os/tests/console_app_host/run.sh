@@ -206,6 +206,45 @@ segments = ET.parse(root / "soak.gpx").findall(".//{*}trkseg")
 assert [len(seg) for seg in segments] == [25, 25]
 print("PASS: 512 points, 120 ticks, four SD pauses and BLE reconnects, 111 accepts, 25+25 fixes")
 PYSOAK
+    mv "$tmp/$profile/logs" "$tmp/soak-logs"
+    for mode in full fault; do
+      (
+        if [[ $mode == fault ]]; then export SD_FAIL=1; fi
+        SD_RESTART=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/$mode.out" 2> "$tmp/$mode.events"
+      )
+      mv "$tmp/$profile/logs" "$tmp/$mode-logs"
+      grep -E '^(GATT |DEMO )' "$tmp/$mode.events" > "$tmp/$mode.trace"
+      grep -E '^(GATT |DEMO )' "$tmp/soak.events" | diff -u - "$tmp/$mode.trace"
+    done
+    cmp "$tmp/full-logs/gnss_38000.bin" "$tmp/fault-logs/gnss_38000.bin"
+    PYTHONPATH=tools python3 -B - "$tmp" <<'PYFAULT'
+import json
+from pathlib import Path
+import sys
+from gnss_log_timeline import validated_gnss, timeline
+root = Path(sys.argv[1])
+for mode in ("full", "fault"):
+    rows = [json.loads(s) for s in (root / (mode + ".out")).read_text().splitlines()]
+    events = (root / (mode + ".events")).read_text().splitlines()
+    logs = root / (mode + "-logs")
+    first = {"gnss_trip": "saved_with_drops", "file": "gnss_0.bin", "dropped": 2}
+    if mode == "fault":
+        assert [s for s in events if s.startswith("failed append")] == ["failed append 22"]
+        first = {"error": "gnss_trip_write_failed"}
+        assert (logs / "gnss_0.part").is_file() and not (logs / "gnss_0.bin").exists()
+    else:
+        with (logs / "gnss_0.bin").open("rb") as f, validated_gnss(f) as (info, raw):
+            assert info["records"] == 8
+    start_stop = [{"gnss_trip": "waiting_for_new_fix"}, {"gnss_trip": "draining"}]
+    assert [r for r in rows if "gnss_trip" in r or "error" in r] == (
+        start_stop + [first] + start_stop +
+        [{"gnss_trip": "saved", "file": "gnss_38000.bin", "dropped": 0}]), rows
+    with (logs / "gnss_38000.bin").open("rb") as f, validated_gnss(f) as (info, raw):
+        assert (info["start_ms"], info["end_ms"]) == (38000, 109000)
+        assert [(ms + 38000, point is None) for ms, _, point, _ in timeline(info, raw, 30000)] == [
+            (i * 1000, i == 51) for i in range(39, 108, 2) if not 51 < i < 59]
+print("PASS: full queue, failed append, explicit restart, isolated V1, uninterrupted GATT and navigation")
+PYFAULT
     continue
   fi
   if [[ "$profile" == gnss-sd-n16-ble ]]; then

@@ -1,5 +1,9 @@
 # MotoLink — Roadmap basata sul repository
 
+## Avanzamento dopo la baseline del 19 dicembre
+
+La prova PC in `firmware/os/tests/console_app_host/run.sh` soddisfa il criterio di isolamento dopo errore SD integrato (+2). Firmware 12/27 (44,4%, residuo 15), totale 22/100 (precedente 20, delta +2, residuo 78). Altre aree invariate. Nessun credito per collaudo fisico. La tabella seguente conserva la baseline iniziale.
+
 ## Prontezza al lancio · baseline del 19 dicembre 2026
 
 I pesi sono su 100. Questa prima ripartizione assegna punti interi solo a prove ripetibili o artefatti ispezionati. I numeri tra parentesi sono i pesi delle tappe. Ogni tappa aperta vale zero finché manca il riscontro. Le percentuali sono arrotondate. Pubblicazione del codice, MotoCAN e abbonamenti non danno punti e non sono requisiti di lancio.

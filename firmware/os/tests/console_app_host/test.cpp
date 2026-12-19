@@ -191,6 +191,12 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+#ifdef TEST_SOAK
+  if (std::getenv("SD_RESTART")) {
+    if (tick == 20) return bytes("GNSS_TRIP_STOP\n");
+    if (tick == 38) return bytes("GNSS_TRIP_START\n");
+  }
+#endif
   if (tick == 0) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\nGNSS_TRIP_START\n");
   if (tick == read_count - 1) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\n");
 #endif
@@ -453,6 +459,13 @@ static std::promise<void> blocked, resume;
 static unsigned stalled_samples;
 extern "C" size_t __real_fwrite(const void*, size_t, size_t, FILE*);
 extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* file) {
+#ifdef TEST_SOAK
+  static unsigned writes = 0;
+  if (worker_running && size == 22 && std::getenv("SD_FAIL") && ++writes == 2) {
+    std::fprintf(stderr, "failed append %u\n", delays);
+    return 0;
+  }
+#endif
   static bool first = true;
   if (worker_running && size == 22 && first && !std::getenv("MAX_GPX")) {
     first = false;
@@ -503,7 +516,8 @@ void vTaskDelay(int ticks) {
 #endif
 #ifdef TEST_SOAK
   // Withhold worker scheduling during four bursts, including resubscription.
-  if (delays < 100 && delays % 28 >= 1 && delays % 28 <= 7) {
+  if ((std::getenv("SD_RESTART") && delays >= 1 && delays <= 20) ||
+      (delays < 100 && delays % 28 >= 1 && delays % 28 <= 7)) {
     std::fprintf(stderr, "paused %u\n", delays);
   } else
 #endif
