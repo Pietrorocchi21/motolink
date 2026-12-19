@@ -101,6 +101,12 @@ void reconnect_during_append(uint32_t now) {
   if (!std::getenv("RECONNECT_GATT")) return;
   esp_ble_gatts_cb_param_t e{};
   uint16_t old_peer = 7, new_peer = 8;
+  if (std::getenv("GATT_BUSY")) {
+    if (now == 6000 || now == 13000 || now == 49000 || now == 55000) {
+      e.congest = {uint16_t(now < 28000 ? 8 : 7), now == 6000 || now == 49000};
+      gatt(ESP_GATTS_CONGEST_EVT, profile, &e);
+    }
+  }
   if (std::getenv("SOAK")) {
     if (now >= 112000) return;
     if ((now / 28000) % 2) { old_peer = 8; new_peer = 7; }
