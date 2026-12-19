@@ -22,9 +22,9 @@ def check(row, path, expected):
     if path is None or path.name != row["file"] or path.suffix != ".bin":
         raise ValueError("expected the original published .bin filename")
     with path.open("rb") as source, validated_gnss(source) as (info, raw):
-        pattern = rf"gnss_{info['start_ms']}(?:_[1-9][0-9]*)?[.]bin"
+        pattern = rf"gnss_{info['start_ms']}(?:_(?:[1-9]|1[0-5]))?[.]bin"
         if not info["records"] or not re.fullmatch(pattern, path.name):
-            raise ValueError("empty trip or mismatched recording start")
+            raise ValueError("empty trip, invalid suffix or mismatched recording start")
         fixes = sum(point is not None for _, _, point, _ in timeline(info, raw, MAX_FORWARD_MS))
     if not fixes:
         raise ValueError("no positions in saved trip")

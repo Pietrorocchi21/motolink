@@ -26,3 +26,9 @@ Con `gnss_trip_write_failed` omettere il percorso del file. Il controllo esce co
 La console riporta gli scarti. Il file fornisce il totale dei record, suddivisi fra posizioni e marcatori di interruzione del fix. Un marcatore non è un errore di scrittura. Solo con un conteggio indipendente delle posizioni eleggibili aggiungere `--expected-fixes N` per verificare posizioni salvate + scarti = N. Non usare il totale RMC cumulativo. Senza questo dato `expected_checked` è falso. Nome e tempo di avvio possono ripetersi dopo il riavvio, quindi tenere separati i file di ogni sessione.
 
 Nella prova PC da 120 cicli il primo viaggio di controllo ha 8 posizioni e 2 scarti su 10. Il viaggio riavviato ha 31 posizioni, 1 interruzione e 0 scarti. Le risposte provengono dalla console simulata.
+
+## Spazio esaurito e collisioni
+
+Il nome prodotto dal registratore asincrono è `gnss_<start_ms>.bin` con eventuale suffisso da `_1` a `_15` prima dell’estensione. Un nome compatibile da solo non prova l’identità del viaggio.
+
+In `bash firmware/os/tests/console_app_host/run.sh` il banco PC inietta ENOSPC durante append, aggiornamento finale dell’intestazione o rinomina. In una quarta prova occupa la destinazione dopo l’apertura del file temporaneo e prima dello STOP. Il viaggio precedente deve restare invariato. L’esito USB comune è `gnss_trip_write_failed`. La fase esatta è nota grazie all’iniezione sul PC e non è deducibile dal solo errore USB. Se la scrittura è già fallita, un successivo STOP può essere rifiutato. Un .part con CRC valido non conferma il salvataggio. Conservare gli originali e verificare separatamente il successivo viaggio avviato esplicitamente.

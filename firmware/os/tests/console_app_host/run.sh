@@ -265,7 +265,20 @@ PYFAULT
     if "${check[@]}" "$tmp/gnss_0.bin" < "$tmp/drops.json" 2>"$tmp/reason"; then exit 1; fi
     grep -Fq 'CRC32 mismatch' "$tmp/reason"
     echo "PASS: USB result vs V1, drops, fix break, failed write, wrong file and CRC"
-    for phase in append header rename; do
+    # Check the last reachable suffix and the first impossible one with identical V1 bytes.
+    for suffix in 15 16; do
+      name="gnss_0_${suffix}.bin"
+      cp "$tmp/full-logs/gnss_0.bin" "$tmp/$name"
+      sed "s/gnss_0.bin/$name/" "$tmp/drops.json" > "$tmp/numbered.json"
+      if [[ $suffix == 15 ]]; then
+        "${check[@]}" "$tmp/$name" < "$tmp/numbered.json" > /dev/null
+      elif "${check[@]}" "$tmp/$name" < "$tmp/numbered.json" 2>"$tmp/reason"; then
+        exit 1
+      else
+        grep -Fq 'mismatched recording start' "$tmp/reason"
+      fi
+    done
+    for phase in append header rename collision; do
       logdir="$tmp/$profile/logs"
       mkdir "$logdir"
       cp "$tmp/full-logs/gnss_0.bin" "$logdir/gnss_0.bin"
@@ -281,7 +294,8 @@ from validate_log_v1 import HEADER, validate
 root, phase, logs = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 events = (root / (phase + ".events")).read_text().splitlines()
 expected = {"append": "ENOSPC append 9", "header": "ENOSPC header 20", "rename": "ENOSPC rename"}
-assert [e for e in events if e.startswith("ENOSPC")] == [expected[phase]]
+expected["collision"] = "occupied destination 19"
+assert [e for e in events if e.startswith(("ENOSPC", "occupied destination"))] == [expected[phase]]
 rows = [json.loads(s) for s in (root / (phase + ".usb")).read_text().splitlines()]
 start = {"gnss_trip": "waiting_for_new_fix"}
 stop = {"gnss_trip": "draining"}
@@ -289,9 +303,13 @@ failure = {"error": "gnss_trip_write_failed"}
 first = [failure, {"error": "gnss_trip_not_accepting_stop"}] if phase == "append" else [stop, failure]
 assert [r for r in rows if "gnss_trip" in r or "error" in r] == [
     start, *first, start, stop, {"gnss_trip": "saved", "file": "gnss_38000.bin", "dropped": 0}]
-assert {p.name for p in logs.iterdir()} == {"gnss_0.bin", "gnss_0_1.part", "gnss_38000.bin"}
+names = {"gnss_0.bin", "gnss_0_1.part", "gnss_38000.bin"}
+if phase == "collision":
+    names.add("gnss_0_1.bin")
+    assert (logs / "gnss_0_1.bin").read_bytes() == (root / "full-logs/gnss_0.bin").read_bytes()
+assert {p.name for p in logs.iterdir()} == names
 pending = logs / "gnss_0_1.part"
-if phase == "rename":
+if phase in ("rename", "collision"):
     # Complete bytes alone do not constitute publication.
     with pending.open("rb") as source:
         assert validate(source)["records"] == 10
@@ -299,7 +317,7 @@ else:
     data = pending.read_bytes()
     assert HEADER.unpack_from(data)[3:] == (0, 0, 0, 0)
     assert len(data) == HEADER.size + 22 * (1 if phase == "append" else 10)
-print("PASS: ENOSPC", phase, "USB failure, retained prior trip and valid subsequent save")
+print("PASS: SD", expected[phase], "USB failure, retained prior trip and valid subsequent save")
 PYSPACE
       mv "$logdir" "$tmp/space-$phase"
     done

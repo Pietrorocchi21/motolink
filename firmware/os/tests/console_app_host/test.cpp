@@ -2,6 +2,9 @@
 // the main loop, command handlers, formatting, and readiness are production code.
 #include <cassert>
 #include <cerrno>
+#ifdef TEST_SOAK
+#include <unistd.h>
+#endif
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -524,6 +527,14 @@ void vTaskDelay(int ticks) {
   }
 #endif
 #ifdef TEST_SOAK
+  // Place a previously finalized trip at the destination after open, before STOP.
+  const char* scenario = std::getenv("SD_SPACE");
+  if (delays == 19 && scenario && !std::strcmp(scenario, "collision")) {
+    assert(access(MOTOLINK_STORAGE_MOUNT_PATH "/logs/gnss_0_1.part", F_OK) == 0);
+    assert(link(MOTOLINK_STORAGE_MOUNT_PATH "/logs/gnss_0.bin",
+                MOTOLINK_STORAGE_MOUNT_PATH "/logs/gnss_0_1.bin") == 0);
+    std::fprintf(stderr, "occupied destination 19\n");
+  }
   // Withhold worker scheduling during four bursts, including resubscription.
   if ((std::getenv("SD_RESTART") && delays >= 1 && delays <= 20) ||
       (delays < 100 && delays % 28 >= 1 && delays % 28 <= 7)) {
