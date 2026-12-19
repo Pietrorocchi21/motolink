@@ -34,3 +34,17 @@ Il nome prodotto dal registratore asincrono è `gnss_<start_ms>.bin` con eventua
 In `bash firmware/os/tests/console_app_host/run.sh` il banco PC inietta ENOSPC durante append, aggiornamento finale dell’intestazione o rinomina. In una quarta prova occupa la destinazione dopo l’apertura del file temporaneo e prima dello STOP. Il viaggio precedente deve restare invariato. L’esito USB comune è `gnss_trip_write_failed`. La fase esatta è nota grazie all’iniezione sul PC e non è deducibile dal solo errore USB. Se la scrittura è già fallita, un successivo STOP può essere rifiutato. Un .part con CRC valido non conferma il salvataggio. Conservare gli originali e verificare separatamente il successivo viaggio avviato esplicitamente.
 
 Da una copia pulita della revisione da verificare con ESP-IDF 5.4.1, eseguire `bash firmware/os/tests/bench_images.sh`. Il controllo confronta i GPIO compilati con i campi della mappa candidata, verifica il profilo e scambia immagini e manifest come controprova. Le immagini temporanee vengono eliminate. La verifica elettrica resta separata.
+
+### Evidenze offline da una singola accensione
+
+Da `firmware/os`, conservare in privato i due JSON BENCH_INFO in A.json e B.json e le quattro risposte IMU_STATS in stats.jsonl, una per riga. Leggerle prima della prima iscrizione, appena confermata la disconnessione, ancora disconnessi dopo qualche secondo e dopo la nuova iscrizione con inclinazione. In caso di riavvio ripetere la sequenza. Usare il manifest conservato della build installata e impostare SHA al commit completo.
+
+```bash
+for f in A.json B.json; do
+  python3 tools/bench_manifest.py n16r8-nav "$SHA" manifest.json --bench-info "$f" || exit 1
+done
+python3 tools/check_bench_usb.py stats.jsonl
+python3 tools/check_imu_notification_values.py --before prima.hex --after dopo.hex --require-axis-change
+```
+
+Il secondo comando richiede campioni validi in crescita in tutti gli intervalli e accettazioni GATT prima e dopo, zero durante la disconnessione. Verificare a parte le letture IMU e i conteggi degli scarti. Il terzo richiede acquisizioni indipendenti sul telefono, una notifica esadecimale per riga. Controllare anche la variazione delle accelerazioni sul telefono. I file da soli non certificano la provenienza né la ricezione radio. Senza acquisizioni segnare iPhone non verificato.
