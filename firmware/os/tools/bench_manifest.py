@@ -14,6 +14,8 @@ def main():
     parser.add_argument("--create", metavar="IDF_VERSION")
     parser.add_argument("--bin", type=Path)
     parser.add_argument("--bench-info", type=Path)
+    parser.add_argument("--imu-snapshots", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
+                        help="two N16R8 USB snapshots, each prefixed by BENCH_INFO")
     args = parser.parse_args()
     try:
         data = json.loads(args.report.read_text())
@@ -39,6 +41,27 @@ def main():
         if args.bench_info:
             if json.loads(args.bench_info.read_text()) != {"elf_sha256": data["elf_sha256"]}:
                 raise ValueError("BENCH_INFO ELF digest mismatch")
+        if args.imu_snapshots:
+            from compare_imu_snapshots import LIMIT, compare, parse_rows, unique_keys
+            if args.create is not None or args.profile != "n16r8-nav":
+                raise ValueError("IMU snapshots require an existing n16r8-nav manifest")
+            readings = []
+            for path in args.imu_snapshots:
+                with path.open("rb") as stream:
+                    raw = stream.read(LIMIT + 1)
+                if len(raw) > LIMIT:
+                    raise ValueError("IMU snapshot too large")
+                lines = raw.decode("utf-8").splitlines()
+                if len(lines) != 4:
+                    raise ValueError("expected BENCH_INFO and three IMU responses")
+                if json.loads(lines[0], object_pairs_hook=unique_keys) != {"elf_sha256": data["elf_sha256"]}:
+                    raise ValueError("snapshot ELF digest mismatch")
+                readings.append(parse_rows(lines[1:]))
+            delta = compare(*readings)
+            if not delta["poll_delta"]["attempts"]:
+                raise ValueError("no polling between snapshots")
+            data = {"profile": args.profile, "commit": args.commit,
+                    "elf_sha256": data["elf_sha256"], "imu": delta}
         print(json.dumps(data, sort_keys=True))
     except (OSError, ValueError) as error:
         parser.error(str(error))

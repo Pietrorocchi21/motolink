@@ -118,3 +118,16 @@ Nel profilo n16r8-nav con diagnostica attiva richiedere via USB `IMU_HEALTH`, `I
 - `temperature_invalid` conta scarti per temperatura non valida. Gli scarti di conversione del giroscopio restano in `IMU_STATS.gyro_range_drops`.
 
 `IMU_HEALTH` descrive l’ultimo tentativo. Con età di almeno 200 ms può indicare `stale` anche dopo un errore. Usare i contatori per ricostruire l’intervallo. `IMU_NOTIFY_STATS` distingue rifiuto locale, congestione e mancata connessione o iscrizione. Nessuna di queste letture certifica la ricezione sul telefono.
+
+### Confronto offline con identità della build
+
+Dal checkout pulito della revisione installata, conservare fuori dalla repo il manifest n16r8-nav della build esatta e due file privati prima.jsonl e dopo.jsonl. Durante la stessa accensione salvare in ciascuno, senza prompt, una risposta JSON per riga nell’ordine `BENCH_INFO`, `IMU_POLL_STATS`, `IMU_STATS`, `IMU_POLL_STATS`. Inviare il gruppo insieme. Se cambia il conteggio tra le due letture delle interrogazioni, ripetere il gruppo. Lasciare trascorrere almeno un ciclo tra i gruppi.
+
+Dalla radice del checkout con la variabile DIR impostata sulla cartella privata eseguire
+
+```bash
+python3 -B firmware/os/tools/bench_manifest.py n16r8-nav "$(git rev-parse HEAD)" \
+  "$DIR/manifest.json" --imu-snapshots "$DIR/prima.jsonl" "$DIR/dopo.jsonl"
+```
+
+Il comando associa il confronto al commit fornito e verifica il digest ELF di entrambe le risposte. Se la revisione del verificatore è successiva usare al posto di HEAD lo SHA completo della build attesa. Il codice zero indica un confronto valido anche se ci sono errori del sensore. Leggere `imu.poll_delta` e `imu.telemetry_delta`. Non usare il risultato per certificare origine fisica, continuità dell’accensione o ricezione radio.

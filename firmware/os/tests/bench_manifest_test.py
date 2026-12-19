@@ -36,4 +36,26 @@ with tempfile.TemporaryDirectory() as folder:
     image.write_bytes(b"nav")
     usb.write_text(json.dumps({"elf_sha256": data["sha256"]}))
     run("n16r8-nav", commit, *check, error="ELF digest mismatch")
+    def snapshot(attempts, valid, failures):
+        polls = json.dumps(dict(attempts=attempts, valid=valid, read_failed=failures,
+                                inactive=0, temperature_invalid=0, not_ready=0))
+        stats = json.dumps(dict(valid_samples=valid, notify_queued=valid, gyro_range_drops=0))
+        return "\n".join([json.dumps({"elf_sha256": data["elf_sha256"]}), polls, stats, polls])
+
+    a, b = Path(folder) / "A", Path(folder) / "B"
+    a.write_text(snapshot(1, 1, 0))
+    b.write_text(snapshot(9, 1, 8))
+    args = ["n16r8-nav", commit, manifest, "--imu-snapshots", a, b]
+    diagnostic = json.loads(run(*args))
+    assert diagnostic["imu"]["poll_delta"]["read_failed"] == 8
+    assert not diagnostic["imu"]["ble_receipt_verified"]
+    for capture in (a, b):
+        original = capture.read_text()
+        capture.write_text(original.replace(data["elf_sha256"], data["sha256"]))
+        run(*args, error="snapshot ELF digest mismatch")
+        capture.write_text(original)
+    b.write_text(a.read_text())
+    run(*args, error="no polling")
+    b.write_text(snapshot(9, 1, 8).rsplit("\n", 1)[0] + "\n" + a.read_text().splitlines()[-1])
+    run(*args, error="poll changed")
 print("PASS: synthetic bench manifest, profile, commit, image and USB identity")

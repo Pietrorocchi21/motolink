@@ -42,6 +42,10 @@ def parse_snapshot(path):
     if len(raw) > LIMIT:
         raise ValueError("snapshot too large")
     lines = raw.decode("utf-8").splitlines()
+    return parse_rows(lines)
+
+
+def parse_rows(lines):
     if len(lines) != 3:
         raise ValueError("expected three JSON responses: IMU_POLL_STATS, IMU_STATS, IMU_POLL_STATS")
     poll = decode(lines[0], POLL_KEYS)
