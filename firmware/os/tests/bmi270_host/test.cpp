@@ -1,0 +1,195 @@
+#include "fake_esp.hpp"
+#include "bmi270.h"
+#include "motolink/imu.hpp"
+#include "motolink/imu_payload.hpp"
+
+#include <array>
+#include <cstring>
+#include <cassert>
+#include <cstdio>
+
+namespace {
+SpiDevice spi;
+std::array<uint8_t, 128> registers;
+std::array<uint8_t, 8192> config;
+size_t uploaded;
+bool reject_config, fail_read, fail_temperature, miso_high;
+unsigned transactions;
+int ignore_write_reg = -1;
+int fail_readback_reg = -1;
+bool motion_enable_attempted;
+
+void reset_chip(uint8_t chip_id = BMI270_CHIP_ID) {
+  registers.fill(0);
+  config.fill(0);
+  registers[BMI2_CHIP_ID_ADDR] = chip_id;
+  uploaded = 0;
+  motion_enable_attempted = false;
+}
+
+void word(uint8_t reg, int16_t value) {
+  registers[reg] = static_cast<uint8_t>(value);
+  registers[reg + 1] = static_cast<uint16_t>(value) >> 8;
+}
+}
+
+void esp_rom_delay_us(uint32_t) {}
+void vTaskDelay(uint32_t) {}
+
+int spi_device_polling_transmit(spi_device_handle_t handle, spi_transaction_t* t) {
+  ++transactions;
+  assert(handle == &spi && t->length % 8 == 0);
+  const size_t n = t->length / 8;
+  const auto* tx = static_cast<const uint8_t*>(t->tx_buffer);
+  assert(tx && n >= 2 && n <= 34);
+  assert(reinterpret_cast<uintptr_t>(tx) % 4 == 0);
+  const uint8_t reg = tx[0] & 0x7f;
+  if (tx[0] & 0x80) {
+    auto* rx = static_cast<uint8_t*>(t->rx_buffer);
+    assert(rx && n >= 3 && t->rxlength == t->length);
+    assert(reinterpret_cast<uintptr_t>(rx) % 4 == 0);
+    if (miso_high) {
+      std::memset(rx, 0xff, n);
+      return ESP_OK;  // A floating/high MISO can still complete SPI transactions.
+    }
+    if ((fail_read && reg == BMI2_STATUS_ADDR) ||
+        (fail_temperature && reg == BMI2_TEMPERATURE_0_ADDR)) return -1;
+    if (motion_enable_attempted && reg == fail_readback_reg) {
+      fail_readback_reg = -1;
+      return -1;
+    }
+    rx[0] = 0x77;
+    rx[1] = 0xb9; // Deliberately different from any expected chip ID or status.
+    assert(reg + n - 2 <= registers.size());
+    for (size_t i = 2; i < n; ++i) {
+      assert(tx[i] == 0);
+      rx[i] = registers[reg + i - 2];
+    }
+  } else {
+    assert(!t->rx_buffer && reg + n - 1 <= registers.size());
+    if (reg == BMI2_INIT_DATA_ADDR) {
+      const auto addr = (registers[0x5b] | (registers[0x5c] << 4)) * 2u;
+      assert(n == 33 && addr == uploaded && addr + n - 1 <= config.size());
+      for (size_t i = 1; i < n; ++i) config[addr + i - 1] = tx[i];
+      uploaded += n - 1;
+    } else {
+      for (size_t i = 1; i < n; ++i) {
+        const auto address = reg + static_cast<int>(i) - 1;
+        if (address == BMI2_PWR_CTRL_ADDR && (tx[i] & BMI2_GYR_EN_MASK)) {
+          motion_enable_attempted = true;
+        }
+        if (address != ignore_write_reg) registers[address] = tx[i];
+      }
+      if (reg == BMI2_INIT_CTRL_ADDR && (tx[1] & 1u)) {
+        registers[BMI2_INTERNAL_STATUS_ADDR] = !reject_config && uploaded == config.size();
+      }
+    }
+  }
+  return ESP_OK;
+}
+
+#ifdef OMNIRIQ_IMU_GATT_INTEGRATION
+// Reuse the same SPI model without exposing mock register details to GATT tests.
+void prepare_link_fixture() {
+  reset_chip();
+  motolink::imu_set_spi_handle(&spi);
+}
+void set_link_miso_high(bool high) { miso_high = high; }
+void set_link_sample(bool ready, bool fail, int16_t acceleration, int16_t gyro) {
+  fail_read = fail;
+  registers[BMI2_STATUS_ADDR] = ready ? BMI2_DRDY_ACC | BMI2_DRDY_GYR : 0;
+  word(BMI2_ACC_X_LSB_ADDR, acceleration);
+  word(BMI2_GYR_X_LSB_ADDR, gyro);
+  word(BMI2_TEMPERATURE_0_ADDR, 512);
+}
+#else
+int main() {
+  using motolink::Imu;
+  using Outcome = Imu::ReadState;
+  Imu imu;
+  assert(!imu.begin(0) && !imu.read(1).valid && transactions == 0);
+
+  motolink::imu_set_spi_handle(&spi);
+  reset_chip(0xff);
+  assert(!imu.begin(0) && uploaded == 0 && !imu.self_test());
+
+  reset_chip();
+  reject_config = true;
+  assert(!imu.begin(0) && uploaded == config.size() && !imu.read(1).valid);
+
+  reset_chip();
+  reject_config = false;
+  // SPI reported success, but the sensor did not retain the requested accel range.
+  ignore_write_reg = BMI2_ACC_CONF_ADDR + 1;
+  assert(!imu.begin(0) && imu.mode() == Imu::Mode::off && !imu.read(1).valid);
+  assert(registers[BMI2_PWR_CTRL_ADDR] == 0);
+
+  reset_chip();
+  ignore_write_reg = BMI2_PWR_CTRL_ADDR;
+  assert(!imu.begin(0) && !imu.read(1).valid);
+
+  reset_chip();
+  ignore_write_reg = -1;
+  fail_readback_reg = BMI2_PWR_CTRL_ADDR;
+  assert(!imu.begin(0) && !imu.read(1).valid);
+  assert(registers[BMI2_PWR_CTRL_ADDR] == 0);
+
+  reset_chip();
+  assert(imu.begin(0) && imu.mode() == Imu::Mode::active && imu.self_test());
+  assert(uploaded == config.size());
+  assert(config[0] || config[1]); // Passed real vendor bytes, not a synthetic empty blob.
+  assert((registers[0x40] & 0xf) == BMI2_ACC_ODR_100HZ);
+  assert((registers[0x41] & 0x3) == BMI2_ACC_RANGE_4G);
+  assert((registers[0x42] & 0xf) == BMI2_GYR_ODR_100HZ);
+  assert((registers[0x43] & 0x7) == BMI2_GYR_RANGE_2000);
+
+  assert(!imu.read(12).valid && imu.last_read_state() == Outcome::not_ready);
+  registers[BMI2_STATUS_ADDR] = BMI2_DRDY_ACC | BMI2_DRDY_GYR;
+  word(0x0c, -111); word(0x0e, 222); word(0x10, -333);
+  word(0x12, 444); word(0x14, -555); word(0x16, 666);
+  word(BMI2_TEMPERATURE_0_ADDR, 512);
+  const auto s = imu.read(23);
+  assert(s.valid && s.timestamp_ms == 23 && s.ax == -111 && s.ay == 222 && s.az == -333);
+  assert(imu.last_read_state() == Outcome::valid);
+  assert(s.gx == 444 && s.gy == -555 && s.gz == 666 && s.temperature == 512);
+  using motolink::ImuPayloadStatus;
+  motolink::ImuPayload frame{};
+  assert(motolink::make_imu_payload(s, frame) == ImuPayloadStatus::gyro_out_of_range);
+  word(0x12, 16); word(0x14, -32); word(0x16, 0);
+  const auto wrapped = imu.read(UINT32_MAX - 49);
+  assert(motolink::imu_sample_is_fresh(wrapped, UINT32_MAX - 49));
+  assert(motolink::imu_sample_is_fresh(wrapped, 149));
+  assert(!motolink::imu_sample_is_fresh(wrapped, 150));
+  assert(motolink::make_imu_payload(wrapped, frame) == ImuPayloadStatus::ok);
+  assert(frame.timestamp_ms == UINT32_MAX - 49);
+  assert(frame.ax == -14 && frame.ay == 27 && frame.az == -41);
+  assert(frame.gx == 977 && frame.gy == -1953 && frame.gz == 0 && frame.temperature == 2400);
+  registers[BMI2_STATUS_ADDR] = BMI2_DRDY_ACC;  // A partial measurement is not a full sample.
+  const auto not_ready = imu.read(22);
+  assert(imu.last_read_state() == Outcome::not_ready);
+  assert(!motolink::imu_sample_is_fresh(not_ready, 22));
+  assert(motolink::make_imu_payload(not_ready, frame) == ImuPayloadStatus::invalid_sample);
+  assert(frame.timestamp_ms == UINT32_MAX - 49);
+  registers[BMI2_STATUS_ADDR] = BMI2_DRDY_ACC | BMI2_DRDY_GYR;
+  word(BMI2_TEMPERATURE_0_ADDR, INT16_MIN);
+  assert(!imu.read(24).valid && imu.last_read_state() == Outcome::temperature_invalid);
+  fail_temperature = true;
+  assert(!imu.read(25).valid && imu.last_read_state() == Outcome::read_failed);
+  fail_temperature = false;
+  fail_read = true;
+  assert(!imu.read(26).valid && imu.last_read_state() == Outcome::read_failed);
+  fail_read = false;
+  miso_high = true;
+  assert(!imu.read(27).valid && imu.last_read_state() == Outcome::read_failed);
+  miso_high = false;
+  for (uint8_t reg = BMI2_ACC_X_LSB_ADDR; reg <= BMI2_GYR_X_LSB_ADDR + 4; reg += 2)
+    word(reg, -1);
+  word(BMI2_TEMPERATURE_0_ADDR, -1);
+  const auto recovered = imu.read(28);
+  assert(recovered.valid && recovered.timestamp_ms == 28 &&
+         recovered.ax == -1 && recovered.gz == -1 && recovered.temperature == -1);
+  imu.end();
+  assert(imu.mode() == Imu::Mode::off && !imu.read(29).valid && imu.last_read_state() == Outcome::inactive);
+  std::puts("PASS: real Bosch API over fake SPI, config upload, signed data, invalid samples and shutdown");
+}
+#endif

@@ -1,0 +1,185 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <limits>
+#include <mutex>
+#include "motolink/gnss_log_entry.hpp"
+#include "motolink/storage.hpp"
+
+namespace motolink {
+
+// Private integration prototype: one acquisition caller and one writer.
+// All accesses to Storage, including sync/probe/unmount, must be scheduled
+// by the writer or while it is quiescent. Never call service_one in parallel.
+template <std::size_t Capacity>
+class GnssTripWriter {
+ public:
+  static_assert(Capacity > 0, "GNSS writer needs at least one queue slot");
+  enum class Offer { ignored, queued, full, skipped_same_tick };
+  enum class Outcome { empty, saved, saved_with_drops, failed };
+  struct Result { Outcome outcome; uint32_t start_ms; uint32_t dropped; Storage::PublishedLog file; };
+
+  explicit GnssTripWriter(Storage& storage) : storage_(storage) {}
+
+  bool start(uint32_t now_ms) {
+    std::lock_guard<std::mutex> guard(lock_);
+    if (phase_ != Phase::idle) return false;
+    start_ms_ = last_seen_ms_ = now_ms;
+    head_ = count_ = dropped_ = 0;
+    have_position_ = break_pending_ = false;
+    phase_ = Phase::running;
+    return true;
+  }
+
+  Offer offer(const Nmea& receiver, uint32_t now_ms) {
+    GnssEntry entry{};
+    const bool loggable = make_gnss_log_entry(receiver, now_ms, entry);
+    const auto state = receiver.fix_state(now_ms);
+    const bool position_lost = state == NavigationFix::no_fix || state == NavigationFix::stale;
+    std::lock_guard<std::mutex> guard(lock_);
+    if (phase_ != Phase::running) return Offer::ignored;
+    const auto reported = receiver.latest_explicit_void();
+    const bool new_explicit_void = reported.sequence != seen_void_sequence_;
+    seen_void_sequence_ = reported.sequence;
+    const auto mark = [&](uint32_t tick) {
+      if (!have_position_ || !is_forward(tick, last_seen_ms_)) return false;
+      break_ms_ = last_seen_ms_ = tick;
+      break_pending_ = true;
+      have_position_ = false;
+      return true;
+    };
+    // A verified RMC V can be overwritten by a valid RMC in a single read.
+    // The local poll tick is shared; do not fabricate sub-tick ordering.
+    const bool marked = new_explicit_void && mark(reported.observed_ms);
+    if (!loggable) {
+      if (position_lost) mark(now_ms);
+      return Offer::ignored;
+    }
+    if (marked && entry.timestamp_ms == break_ms_) {
+      count_drop();
+      return Offer::skipped_same_tick;
+    }
+    if (!is_forward(entry.timestamp_ms, last_seen_ms_)) return Offer::ignored;
+    last_seen_ms_ = entry.timestamp_ms;
+    // Keep an observed break behind older queued fixes and ahead of every
+    // later one. When full, retain one metadata marker outside the fix queue.
+    if (break_pending_ && count_ < Capacity) push(take_break());
+    if (count_ == Capacity) {
+      count_drop();
+      return Offer::full;
+    }
+    push(entry);
+    have_position_ = true;
+    return Offer::queued;
+  }
+
+  // Main-loop callers own start/stop and restart. The worker can only
+  // finish a trip; it cannot start one between this check and restart.
+  bool busy() {
+    std::lock_guard<std::mutex> guard(lock_);
+    // Includes a result not yet announced, even if the file is closed.
+    return phase_ != Phase::idle;
+  }
+
+  // Freezes intake without waiting for any filesystem operation.
+  bool request_stop() {
+    std::lock_guard<std::mutex> guard(lock_);
+    if (phase_ != Phase::running) return false;
+    phase_ = Phase::draining;
+    return true;
+  }
+
+  bool take_result(Result& result) {
+    std::lock_guard<std::mutex> guard(lock_);
+    if (phase_ != Phase::done) return false;
+    result = result_;
+    phase_ = Phase::idle;
+    return true;
+  }
+
+  // At most one buffered write, or the final close, per invocation.
+  bool service_one() {
+    GnssEntry entry{};
+    uint32_t start_ms;
+    bool finalize = false;
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      if (phase_ != Phase::running && phase_ != Phase::draining) return false;
+      start_ms = start_ms_;
+      if (count_) {
+        entry = queue_[head_];
+        head_ = (head_ + 1) % Capacity;
+        --count_;
+      } else if (break_pending_) {
+        entry = take_break();
+      } else if (phase_ == Phase::draining) {
+        finalize = true;
+      } else {
+        return false;
+      }
+    }
+
+    // Only the writer touches Storage or file_open_. The lock above is
+    // released before create/write/close, including flush and rename.
+    if (finalize) {
+      Storage::PublishedLog published;
+      const auto outcome = !file_open_ ? Outcome::empty :
+          storage_.close_log(LogType::gnss, &published) ? Outcome::saved : Outcome::failed;
+      finish(outcome, published);
+      return true;
+    }
+    if (!file_open_) file_open_ = storage_.create_numbered_log(LogType::gnss, start_ms);
+    // Storage quarantines a failed write; do not retry or publish it.
+    if (!file_open_ || !storage_.write_gnss(entry)) finish(Outcome::failed);
+    return true;
+  }
+
+  // Same owner as service_one. On sync failure Storage discards its
+  // open slot; surface failure now rather than waiting to append again.
+  bool sync_open_log() {
+    if (!file_open_ || storage_.sync()) return true;
+    finish(Outcome::failed);
+    return false;
+  }
+
+ private:
+  static bool is_forward(uint32_t now, uint32_t previous) {
+    const auto delta = now - previous;
+    return delta && delta < 0x80000000u;
+  }
+  void count_drop() {
+    if (dropped_ != std::numeric_limits<uint32_t>::max()) ++dropped_;
+  }
+  void push(const GnssEntry& entry) {
+    queue_[(head_ + count_) % Capacity] = entry;
+    ++count_;
+  }
+  GnssEntry take_break() {
+    break_pending_ = false;
+    GnssEntry marker{};  // V1 quality=0 means no coordinates or speed.
+    marker.timestamp_ms = break_ms_;
+    return marker;
+  }
+  enum class Phase { idle, running, draining, done };
+  void finish(Outcome outcome, Storage::PublishedLog published = {}) {
+    file_open_ = false;
+    std::lock_guard<std::mutex> guard(lock_);
+    if (outcome == Outcome::saved && dropped_) outcome = Outcome::saved_with_drops;
+    result_ = {outcome, start_ms_, dropped_, published};
+    count_ = 0;
+    phase_ = Phase::done;
+  }
+
+  Storage& storage_;
+  std::mutex lock_;
+  std::array<GnssEntry, Capacity> queue_{};
+  std::size_t head_ = 0, count_ = 0;
+  uint32_t start_ms_ = 0, last_seen_ms_ = 0, dropped_ = 0;
+  Phase phase_ = Phase::idle;
+  Result result_{Outcome::empty, 0, 0, {}};
+  bool file_open_ = false;
+  bool have_position_ = false, break_pending_ = false;
+  uint32_t break_ms_ = 0, seen_void_sequence_ = 0;
+};
+}  // namespace motolink

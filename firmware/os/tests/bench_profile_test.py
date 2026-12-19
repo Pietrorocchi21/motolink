@@ -1,0 +1,94 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from verify_bench_profile import verify
+
+
+def baseline(**overrides):
+    config = {
+        "IDF_TARGET": "esp32s3",
+        "ESPTOOLPY_FLASHSIZE": "16MB",
+        "ESP_CONSOLE_UART_DEFAULT": True,
+        "ESP_CONSOLE_UART_NUM": 0,
+        "ESP_CONSOLE_UART_BAUDRATE": 115200,
+        "ESP_TASK_WDT_EN": True,
+        "ESP_TASK_WDT_INIT": True,
+        "ESP_TASK_WDT_PANIC": True,
+        "ESP_TASK_WDT_TIMEOUT_S": 5,
+    }
+    config.update(overrides)
+    return config
+
+
+class Profiles(unittest.TestCase):
+    def test_allowed(self):
+        for profile, config, image in (
+            ("imu", {"MOTOLINK_BENCH_BUILD_ID": True, "MOTOLINK_BLE_ENABLED": True, "MOTOLINK_IMU_ENABLED": True,
+                     "MOTOLINK_IMU_POLL_STATS": True}, b"xBENCH_INFO\0IMU_POLL_STATS\0IMU_NOTIFY_STATS\0IMU_HEALTH\0"),
+            ("gnss-imu", {"MOTOLINK_BENCH_BUILD_ID": True, "MOTOLINK_GNSS_ENABLED": True, "MOTOLINK_GNSS_RX_GUARD": True, "MOTOLINK_BENCH_STACK_STATS": True, "MOTOLINK_IMU_ENABLED": True,
+                          "MOTOLINK_BLE_ENABLED": True, "MOTOLINK_IMU_POLL_STATS": True},
+             b"xBENCH_INFO\0BENCH_STACK\0GNSS_STATS\0IMU_POLL_STATS\0IMU_NOTIFY_STATS\0IMU_HEALTH\0"),
+            ("gnss-demo", {"MOTOLINK_GNSS_ENABLED": True, "MOTOLINK_GNSS_RX_GUARD": True,
+                           "MOTOLINK_GNSS_DEMO_ROUTE": True}, b"xGNSS_STATS\0DEMO route %s %lu m"),
+            ("gnss", {"MOTOLINK_GNSS_ENABLED": True}, b"xGNSS_STATS\0"),
+            ("gnss-sd", {"MOTOLINK_GNSS_ENABLED": True, "MOTOLINK_STORAGE_ENABLED": True,
+                         "MOTOLINK_GNSS_STORAGE_PROBE": True, "MOTOLINK_GNSS_TRIP_BENCH": True, "FATFS_LFN_HEAP": True},
+             b"xGNSS_STATS\0GNSS_SD_CAPTURE\0GNSS_TRIP_START\0GNSS_TRIP_STOP\0"),
+            ("gnss-sd-async", {"MOTOLINK_NAV_RASTER_BENCH": True, "MOTOLINK_BENCH_BUILD_ID": True, "MOTOLINK_GNSS_ENABLED": True, "MOTOLINK_GNSS_RX_GUARD": True, "MOTOLINK_BENCH_STACK_STATS": True, "MOTOLINK_STORAGE_ENABLED": True,
+                               "MOTOLINK_GNSS_TRIP_BENCH": True, "MOTOLINK_GNSS_TRIP_ASYNC_BENCH": True,
+                               "FATFS_LFN_HEAP": True},
+             b"xBENCH_INFO\0BENCH_STACK\0GNSS_STATS\0GNSS_TRIP_START\0GNSS_TRIP_STOP\0GNSS_TRIP_DISPLAY\0GNSS_TIME\0STORAGE_CAPACITY\0DTC_REPLAY\0NAV_RASTER\0NAV_REPLAY\0NAV_REPLAY ARROW\0NAV_REPLAY MINIMAP\0gnss_sd\0"),
+            ("sd", {"MOTOLINK_STORAGE_ENABLED": True, "MOTOLINK_STORAGE_PROBE": True,
+                    "MOTOLINK_BLE_ENABLED": True, "FATFS_LFN_HEAP": True}, b"xSD_TEST\0"),
+        ):
+            result = verify(profile, baseline(**config), image)
+            self.assertEqual((result["profile"], result["bytes"]), (profile, len(image)))
+
+    def test_rejects_mixed_and_missing(self):
+        config = baseline(MOTOLINK_GNSS_ENABLED=True)
+        for modified, image in (
+            (dict(config, MOTOLINK_IMU_ENABLED=True), b"xGNSS_STATS\0"),
+            (config, b"xGNSS_STATS\0SD_TEST\0"),
+            (config, b"xGNSS_STATS\0BENCH_STACK\0"),
+            (config, b"xGNSS_STATS\0BENCH_INFO\0"),
+            (config, b"xGNSS_STATS\0GNSS_TIME\0"),
+            (config, b"xGNSS_STATS\0NAV_REPLAY\0"),
+            (config, b"xGNSS_STATS\0DTC_REPLAY\0"),
+            (config, b"xGNSS_STATS\0GNSS_TRIP_START\0"),
+            (config, b"xGNSS_STATS\0IMU_POLL_STATS\0"),
+            (config, b"xGNSS_STATS\0GNSS_SD_CAPTURE\0GNSS_TRIP_START\0GNSS_TRIP_STOP\0"),
+            (config, b"xGNSS_STATS\0DEMO route %s %lu m"),
+            (dict(config, MOTOLINK_GNSS_DEMO_ROUTE=True), b"xGNSS_STATS\0"),
+            (config, b"missing"),
+            (dict(config, IDF_TARGET="esp32c3"), b"xGNSS_STATS\0"),
+        ):
+            with self.assertRaises(ValueError):
+                verify("gnss", modified, image)
+
+
+    def test_requires_boot_and_console_configuration(self):
+        for key, wrong in (
+            ("ESPTOOLPY_FLASHSIZE", "4MB"),
+            ("ESP_CONSOLE_UART_DEFAULT", False),
+            ("ESP_CONSOLE_UART_NUM", False),  # bool is not an integer SDK option.
+            ("ESP_CONSOLE_UART_NUM", 1),
+            ("ESP_CONSOLE_UART_BAUDRATE", 9600),
+            ("ESP_TASK_WDT_EN", False),
+            ("ESP_TASK_WDT_INIT", False),
+            ("ESP_TASK_WDT_PANIC", False),
+            ("ESP_TASK_WDT_TIMEOUT_S", 10),
+        ):
+            with self.subTest(key=key, bad=wrong):
+                config = baseline(MOTOLINK_GNSS_ENABLED=True)
+                config[key] = wrong
+                with self.assertRaisesRegex(ValueError, key):
+                    verify("gnss", config, b"GNSS_STATS\0")
+        config = baseline(MOTOLINK_GNSS_ENABLED=True)
+        del config["ESP_CONSOLE_UART_NUM"]
+        with self.assertRaisesRegex(ValueError, "ESP_CONSOLE_UART_NUM"):
+            verify("gnss", config, b"GNSS_STATS\0")
+
+if __name__ == "__main__":
+    unittest.main()

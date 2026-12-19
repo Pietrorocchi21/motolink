@@ -1,5 +1,11 @@
 # MotoLink
 
+## Firmware sperimentale ESP32-S3
+
+Il ramo di banco raccoglie in [firmware/os](firmware/os) navigazione a bande, GNSS, BMI270, notifiche BLE e registrazione microSD. I due esempi firmware storici restano separati. Consultare [roadmap](docs/roadmap.md), [mappa candidata](docs/OMNIRIQ_GPIO.md) e [procedura USB](docs/OMNIRIQ_USB.md). Nessuna abilitazione per uso stradale.
+
+Dalla radice con Bash, compilatore C++, Python 3 e Node.js eseguire `python3 scripts/validate_project.py` e `bash firmware/os/tests/run_bench_host.sh`. La suite standard usa dati sintetici. L’anteprima grafica privata è facoltativa ed esclusa. Con ESP-IDF 5.4.1 attivo eseguire `bash firmware/os/tools/build_bench_matrix.sh n16r8-nav n16r8-ble` per compilare senza flash. Il codice Bosch conserva [licenza e condizioni di redistribuzione](firmware/os/third_party/bmi270/LICENSE).
+
 MotoLink è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
 
 > **Stato reale:** il repository contiene al momento una base di codice iniziale e diversi placeholder. La visione e i moduli descritti nei documenti non devono essere interpretati come funzionalità già operative. Consultare sempre la roadmap e l'handoff.

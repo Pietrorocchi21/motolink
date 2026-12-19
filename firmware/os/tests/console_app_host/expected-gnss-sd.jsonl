@@ -1,0 +1,16 @@
+{"error":"gnss_fix_incomplete"}
+{"error":"gnss_fix_incomplete"}
+{"gnss_sd_capture":true,"file":"gnss_2000.bin"}
+{"error":"gnss_fix_incomplete"}
+{"error":"gnss_fix_incomplete"}
+{"error":"storage_close_failed"}
+{"error":"gnss_already_attempted"}
+{"gnss_sd_capture":true,"file":"gnss_9000.bin"}
+{"error":"gnss_fix_incomplete"}
+{"gnss_trip":"waiting_for_new_fix"}
+{"error":"gnss_trip_busy"}
+{"error":"gnss_trip_busy"}
+{"gnss_trip":"saved","file":"gnss_11000.bin"}
+{"error":"gnss_trip_not_started"}
+{"gnss_trip":"waiting_for_new_fix"}
+{"gnss_trip":"empty"}

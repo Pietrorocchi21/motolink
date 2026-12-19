@@ -1,0 +1,516 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export OMNIRIQ_BENCH_ART="${OMNIRIQ_BENCH_ART:-synthetic}"
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav gnss-sd-n16 gnss-sd-n16-ble gnss-sd-n16-nav; do
+  config=()
+  if [[ "$profile" == imu ]]; then config+=(-DOMNIRIQ_TEST_IMU); fi
+  extras=()
+  if [[ "$profile" == gnss-imu ]]; then
+    config+=(-DOMNIRIQ_TEST_IMU -DOMNIRIQ_TEST_GNSS_ACTIVE -DOMNIRIQ_TEST_GNSS_IMU)
+    extras+=(src/gnss_uart.cpp)
+  fi
+  if [[ "$profile" == gnss-active || "$profile" == gnss-sd || "$profile" == gnss-sd-* ]]; then
+    config+=(-DOMNIRIQ_TEST_GNSS_ACTIVE)
+    extras+=(src/gnss_uart.cpp)
+  fi
+  if [[ "$profile" == gnss-sd || "$profile" == gnss-sd-* ]]; then
+    mkdir -p "$tmp/driver" "$tmp/$profile"
+    for h in esp_vfs_fat.h driver/sdmmc_host.h sdmmc_cmd.h; do
+      printf '#include "fake_idf.hpp"\n' > "$tmp/$h"
+    done
+    config+=(-DOMNIRIQ_TEST_GNSS_SD "-DMOTOLINK_STORAGE_MOUNT_PATH=\"$tmp/$profile\"" -I"$tmp" -Itests/storage_host)
+    extras+=(src/storage.cpp src/storage_log_writer.cpp tests/console_app_host/storage_sim.cpp -Wl,--wrap=rename)
+  fi
+  if [[ "$profile" == gnss-sd-* ]]; then config+=(-DOMNIRIQ_TEST_GNSS_ASYNC); fi
+  if [[ "$profile" == gnss-sd-nav ]]; then config=(-Itests/console_app_host -DTEST_SD_NAV -DCONFIG_MOTOLINK_GNSS_DEMO_ROUTE=1 "${config[@]}"); fi
+  if [[ "$profile" == gnss-sd-n16* ]]; then
+    config+=(-DCONFIG_MOTOLINK_N16R8_CANDIDATE=1 -DCONFIG_MOTOLINK_IMU_ENABLED=1
+             -DCONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH=1 -Wl,--wrap=fwrite)
+  fi
+  if [[ "$profile" == gnss-sd-n16-ble || "$profile" == gnss-sd-n16-nav ]]; then
+    mkdir -p "$tmp/bt"
+    for h in esp_bt.h esp_bt_main.h esp_gap_ble_api.h esp_gatts_api.h esp_err.h esp_log.h nvs_flash.h esp_timer.h; do
+      echo '#include "fake_idf.hpp"' > "$tmp/bt/$h"
+    done
+    for src in src/ble.cpp tests/gap_host/test.cpp; do
+      obj="$tmp/bt/$(basename "$src").o"
+      c++ -std=c++17 -Wall -Wextra -Wno-unused-parameter -DTEST_NAV_LINK -DTEST_SD_BLE \
+          -I"$tmp/bt" -Itests/gap_host -Iinclude -c "$src" -o "$obj"
+      extras+=("$obj")
+    done
+    config+=(-DTEST_SD_BLE -DCONFIG_MOTOLINK_BLE_ENABLED=1 -DCONFIG_MOTOLINK_N16R8_BLE_BENCH=1)
+  fi
+  if [[ "$profile" == gnss-sd-n16-nav ]]; then
+    config=(-Itests/console_app_host -DTEST_NAV_LINK -DCONFIG_MOTOLINK_GNSS_DEMO_ROUTE=1 "${config[@]}")
+  fi
+  compile=(c++ -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
+    tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
+  "${compile[@]}" -o "$tmp/console_app"
+  if [[ "$profile" == gnss-sd-n16-nav ]]; then
+    FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/fast-logs"
+    python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
+    RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/nav16.out" 2> "$tmp/nav16.events" || { cat "$tmp/nav16.events"; exit 1; }
+    python3 -B tools/export_gnss_gpx_v1.py "$tmp/$profile/logs/gnss_0.bin" --gap-ms 5000 > "$tmp/nav16.gpx"
+    python3 -B - "$tmp" <<'PYINTEGRATED'
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+root = Path(sys.argv[1])
+fast = (root / "fast.events").read_text().splitlines()
+# One observation per loop. Busy at row 128, then two refusals at row zero.
+# Losing the fix cancels generation 3, even while its replacement is blocked.
+assert [s for s in fast if s.startswith(("BUSY ", "DEMO "))] == [
+    "DEMO route right 56 m", "BUSY 2 2 128", "DEMO RGB565 arrow 1ef08273",
+    "DEMO route right 38 m", "BUSY 4 3 0", "BUSY 6 4 0", "DEMO route none 0 m",
+    "DEMO RGB565 arrow 790042e9",
+], fast
+assert [s for s in fast if s.startswith("GATT ")] == [
+    f"GATT accepted {tick * 1000}" for tick in range(1, 20)]
+assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in [
+    json.loads(s) for s in (root / "fast.out").read_text().splitlines()]
+events = [s for s in (root / "nav16.events").read_text().splitlines()
+          if s.startswith(("GATT ", "DEMO "))]
+# The worker blocks after tick 1 and resumes at the end of tick 6.
+assert events[:9] == [
+    "GATT accepted 1000", "DEMO route right 56 m", "GATT accepted 2000",
+    "DEMO RGB565 arrow 1ef08273", "DEMO route none 0 m", "DEMO RGB565 arrow 790042e9",
+    "GATT accepted 5000", "DEMO route right 38 m", "GATT accepted 6000",
+], events
+assert events[9] == "DEMO RGB565 arrow 28c290df"
+assert [e for e in events if e.startswith("GATT")] == [
+    f"GATT accepted {tick * 1000}" for tick in range(1, 20) if tick not in (3, 4)]
+rows = [json.loads(s) for s in (root / "nav16.out").read_text().splitlines()]
+# Synthetic USB snapshots on the same simulated boot.
+identity = {"elf_sha256": "00010f1080ff060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"}
+ready = {"recorder_ready": True}
+assert rows[:3] == [identity, dict(task="main", min_free_stack_bytes=1203,
+                                   min_free_internal_heap_bytes=98765), ready], rows
+assert rows[-3:] == [identity, dict(task="main", min_free_stack_bytes=0,
+                                    min_free_internal_heap_bytes=76543), ready], rows
+assert [r["gnss_trip"] for r in rows if "gnss_trip" in r] == ["waiting_for_new_fix", "draining", "saved"]
+assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in rows
+segments = ET.parse(root / "nav16.gpx").findall(".//{*}trkseg")
+assert [len(s) for s in segments] == [1, 2]
+print("PASS: N16R8 bands, fix loss, GATT resubscription, SD stall, two GPX segments")
+PYINTEGRATED
+    # Keep the default route and its saved log intact.
+    mv "$tmp/$profile/logs" "$tmp/nav16-logs"
+    cp -R include "$tmp/local-route"
+    python3 -B tools/gpx_demo.py tests/demo_track.gpx --turn 3:left > "$tmp/local-route/motolink/demo_primary.inc"
+    "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/local-app"
+    RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/local.out" 2> "$tmp/local.events"
+    grep -Fxq "DEMO route left 84 m" "$tmp/local.events"
+    grep -Fxq "DEMO route left 67 m" "$tmp/local.events"
+    grep -Fxq "DEMO route none 0 m" "$tmp/local.events"
+    cmp "$tmp/nav16.out" "$tmp/local.out"
+    python3 -B tools/export_gnss_gpx_v1.py "$tmp/$profile/logs/gnss_0.bin" --gap-ms 5000 > "$tmp/local.gpx"
+    python3 -B - "$tmp/local.gpx" <<'PYLOCAL'
+import sys
+from xml.etree import ElementTree as ET
+segments = ET.parse(sys.argv[1]).findall(".//{*}trkseg")
+assert [[p.get("lat") for p in s] for s in segments] == [["45.0002500"], ["45.0004000"] * 2]
+print("PASS: integrated local GPX, explicit left turn, saved V1 and separate track segments")
+PYLOCAL
+    mv "$tmp/$profile/logs" "$tmp/local-logs"
+    VERTEX_FIX=1 "$tmp/local-app" trip-overflow > "$tmp/vertex.out" 2> "$tmp/vertex.events"
+    python3 -B - "$tmp/vertex.events" <<'PYVERTEX'
+import sys
+from pathlib import Path
+events = Path(sys.argv[1]).read_text().splitlines()
+assert [e for e in events if e.startswith("DEMO route")] == [
+    "DEMO route left 58 m", "DEMO route left 56 m", "DEMO route left 54 m",
+    "DEMO route none 0 m"], events
+assert [e.split()[-1] for e in events if e.startswith("DEMO RGB565")] == [
+    "4265778f", "2ca426f7", "a5127743", "a5127743", "790042e9"]
+print("PASS: integrated GPX straight vertex and both sides")
+PYVERTEX
+    mv "$tmp/$profile/logs" "$tmp/vertex-logs"
+    python3 -B tools/gpx_demo.py tests/curve_track.gpx --turn 3:left > "$tmp/local-route/motolink/demo_primary.inc"
+    "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/curve-app"
+    VERTEX_FIX=1 "$tmp/curve-app" trip-overflow > "$tmp/curve.out" 2> "$tmp/curve.events"
+    # Same rounded cues and arrow pixels despite a small change in heading.
+    grep "^DEMO " "$tmp/vertex.events" > "$tmp/vertex.expected"
+    grep "^DEMO " "$tmp/curve.events" | diff -u "$tmp/vertex.expected" -
+    cmp "$tmp/vertex.out" "$tmp/curve.out"
+    echo "PASS: integrated GPX gentle bend and both sides"
+    mv "$tmp/$profile/logs" "$tmp/curve-logs"
+    python3 -B tests/gpx_limit_test.py --emit > "$tmp/local-route/motolink/demo_primary.inc"
+    # Instrument only the temporary host header.
+    sed -i '/const auto a = vertices\[i\], b = vertices\[i + 1\];/a\    std::fprintf(stderr, "segment %zu\\n", i);' "$tmp/local-route/motolink/local_route_projection.hpp"
+    "${compile[0]}" -include cstdio -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/max-app"
+    MAX_GPX=1 VERTEX_FIX=1 "$tmp/max-app" trip-overflow > "$tmp/max.out" 2> "$tmp/max.events"
+    python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_0.bin" > "$tmp/max.log"
+    python3 -B - "$tmp" <<'PYMAX'
+import json
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+events = (root / "max.events").read_text().splitlines()
+assert [int(s.split()[1]) for s in events if s.startswith("segment ")] == list(range(511)) * 4
+assert [s for s in events if s.startswith("GATT ")] == [
+    f"GATT accepted {i * 1000}" for i in range(1, 20)]
+assert [s for s in events if s.startswith("DEMO ")] == [
+    "DEMO route left 84 m", "DEMO RGB565 arrow a27ec80b",
+    "DEMO route right 40 m", "DEMO RGB565 arrow 1a6f4893",
+    "DEMO route left 56 m", "DEMO RGB565 arrow 28ddb3ab",
+    "DEMO route left 23 m", "DEMO RGB565 arrow 409e2c9b",
+    "DEMO route none 0 m", "DEMO RGB565 arrow 790042e9"]
+assert json.loads((root / "max.log").read_text())["records"] == 4
+rows = [json.loads(s) for s in (root / "max.out").read_text().splitlines()]
+assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in rows
+print("PASS: 512 points, 4 x 511 segment visits, 19 GATT accepts, 4 V1 records")
+PYMAX
+    mv "$tmp/$profile/logs" "$tmp/max-logs"
+    "${compile[0]}" -DTEST_SOAK -DTEST_LOCAL_GPX -I"$tmp/local-route" -include cstdio "${compile[@]:1}" -o "$tmp/soak"
+    SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/soak.out" 2> "$tmp/soak.events" || { tail "$tmp/soak.events"; exit 1; }
+    log="$tmp/$profile/logs/gnss_0.bin"
+    python3 -B tools/validate_log_v1.py "$log" > "$tmp/soak.log"
+    python3 -B tools/export_gnss_gpx_v1.py "$log" --gap-ms 30000 > "$tmp/soak.gpx"
+    python3 -B - "$tmp" "$log" <<'PYSOAK'
+import json
+from pathlib import Path
+import sys
+from xml.etree import ElementTree as ET
+root, log = map(Path, sys.argv[1:])
+events = (root / "soak.events").read_text().splitlines()
+assert [s for s in events if s.startswith("paused ")] == [
+    f"paused {base+i}" for base in range(0, 112, 28) for i in range(1, 8)]
+offline = {3, 4, 31, 32, 59, 60, 87, 88}
+assert [s for s in events if s.startswith("GATT ")] == [
+    f"GATT accepted {i*1000}" for i in range(1, 120) if i not in offline]
+expected = []
+for cue, digest, frames in [
+        ("left 84", "a27ec80b", 14), ("right 40", "1a6f4893", 11),
+        ("none 0", "790042e9", 1), ("left 56", "28ddb3ab", 13),
+        ("left 23", "409e2c9b", 12), ("none 0", "790042e9", 1)]:
+    expected.append(f"DEMO route {cue} m")
+    expected.extend([f"DEMO RGB565 arrow {digest}"] * frames)
+assert [s for s in events if s.startswith("DEMO ")] == expected
+rows = [json.loads(s) for s in (root / "soak.out").read_text().splitlines()]
+# IMU_STATS on tick 118 precedes the last two samples.
+assert {"valid_samples": 117, "gyro_range_drops": 0, "notify_queued": 109} in rows
+assert [r["gnss_trip"] for r in rows if "gnss_trip" in r] == [
+    "waiting_for_new_fix", "draining", "saved"]
+assert {"gnss_trip": "saved", "file": log.name, "dropped": 0} in rows
+assert list(log.parent.iterdir()) == [log]
+info = json.loads((root / "soak.log").read_text())
+assert info["records"] == 51 and info["end_ms"] == 109000
+# Gap threshold exceeds the outage. Only the explicit loss record can split it.
+segments = ET.parse(root / "soak.gpx").findall(".//{*}trkseg")
+assert [len(seg) for seg in segments] == [25, 25]
+print("PASS: 512 points, 120 ticks, four SD pauses and BLE reconnects, 111 accepts, 25+25 fixes")
+PYSOAK
+    continue
+  fi
+  if [[ "$profile" == gnss-sd-n16-ble ]]; then
+    for result in accepted rejected reconnect; do
+      unset REJECT_GATT RECONNECT_GATT
+      if [[ "$result" == reconnect ]]; then export RECONNECT_GATT=1; fi
+      if [[ "$result" == rejected ]]; then export REJECT_GATT=1; fi
+      "$tmp/console_app" trip-overflow > "$tmp/out" 2> "$tmp/events" || { cat "$tmp/events"; exit 1; }
+      # First append waits through ticks 2..6. Reject stale or missing frames.
+      for tick in {1..19}; do
+        # Tick 3 disconnected, tick 4 connected without a subscription.
+        if [[ "$result" == reconnect && ( "$tick" == 3 || "$tick" == 4 ) ]]; then continue; fi
+        echo "GATT ${result/reconnect/accepted} ${tick}000"
+      done > "$tmp/expected-gatt"
+      grep '^GATT ' "$tmp/events" | diff -u "$tmp/expected-gatt" -
+      grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/out"
+      queued=0
+      if [[ "$result" == reconnect ]]; then queued=15; fi
+      if [[ "$result" == accepted ]]; then queued=17; fi
+      # Console reads counters before the tick 18 sample.
+      grep -Fxq '{"valid_samples":17,"gyro_range_drops":0,"notify_queued":'"$queued"'}' "$tmp/out"
+      python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_0.bin" | grep -q '"records": 8,'
+      mv "$tmp/$profile/logs" "$tmp/$result"
+    done
+    unset REJECT_GATT RECONNECT_GATT
+    cmp "$tmp/accepted/gnss_0.bin" "$tmp/rejected/gnss_0.bin"
+    cmp "$tmp/accepted/gnss_0.bin" "$tmp/reconnect/gnss_0.bin"
+    echo "PASS: subscribed GATT accept/reject/reconnect during blocked SD append, identical V1 files"
+    continue
+  fi
+  if [[ "$profile" == gnss-sd-n16 ]]; then
+    "$tmp/console_app" trip-overflow > "$tmp/n16.out"
+    grep -Fxq '{"gnss_trip":"saved_with_drops","file":"gnss_0.bin","dropped":1}' "$tmp/n16.out"
+    python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_0.bin"
+    echo "PASS: N16R8 app_main sampled IMU while first GNSS append was blocked"
+    continue
+  fi
+  if [[ "$profile" == gnss-sd-nav ]]; then
+    "$tmp/console_app" trip-overflow > "$tmp/nav.events" 2>&1 || { cat "$tmp/nav.events"; exit 1; }
+    python3 -B tools/export_gnss_gpx_v1.py "$tmp/$profile/logs/gnss_0.bin" --gap-ms 5000 > "$tmp/nav.gpx"
+    python3 -B - "$tmp" <<'PYNAV'
+import json
+import sys
+from pathlib import Path
+from xml.etree import ElementTree
+root = Path(sys.argv[1])
+events = (root / "nav.events").read_text().splitlines()
+def cycle(tick):
+    return events[events.index(f"end {tick-1}") + 1:events.index(f"end {tick}")]
+blank = next(e for e in events if e.startswith("DEMO RGB565"))
+assert "DEMO route right 56 m" in cycle(1)
+assert blank in cycle(3) and "DEMO route none 0 m" in cycle(3)
+assert "DEMO route right 38 m" in cycle(4)
+assert [json.loads(e) for e in cycle(6) if e.startswith("{")] == [
+    {"gnss_trip": "draining"}, {"trip_badge": "saving"}]
+assert events.index("end 6") < events.index("published")
+saved = [(i, json.loads(e)) for i, e in enumerate(events) if e.startswith("{") and '"saved' in e]
+assert len(saved) == 1 and saved[0][0] > events.index("published")
+assert saved[0][1] == {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0}
+# The two-second gap is shorter than the export threshold. Only a loss marker splits it.
+segments = ElementTree.parse(root / "nav.gpx").findall(".//{*}trkseg")
+assert [[p.get("lat") for p in seg.findall("{*}trkpt")] for seg in segments] == [
+    ["0.0005000"] * 2, ["0.0006667"] * 2]
+print("PASS: GNSS navigation during SD stall, fix gap, STOP before publication")
+PYNAV
+    continue
+  fi
+  "$tmp/console_app" > "$tmp/replies"
+  if [[ "$profile" == gnss-imu ]]; then
+    python3 -B - "$tmp/replies" tests/console_app_host/expected-imu.jsonl <<'PYJOINT'
+import json
+import sys
+def load(name):
+    with open(name) as file:
+        return [json.loads(line) for line in file]
+joint, imu = map(load, sys.argv[1:])
+assert [row for row in joint if "imu_sample" in row] == [row for row in imu if "imu_sample" in row]
+assert [row for row in joint if "elf_sha256" in row] == [imu[0]]
+assert [row for row in joint if "task" in row] == [
+    {"task": "main", "min_free_stack_bytes": 1203},
+    {"task": "main", "min_free_stack_bytes": 0},
+]
+gps = [row for row in joint if "fix" in row and "state" not in row]
+assert len(gps) == 4, gps
+assert [r["fix"] for r in gps] == [True, False, False, True], gps
+assert [r["lat"] for r in gps if r["fix"]] == [-12.0, -13.0], gps
+def observations(rows):
+    return [r for r in rows if any(k in r for k in ("valid", "valid_samples", "attempts", "notify_queued"))]
+assert observations(joint) == observations(imu)
+assert all(row["gnss_enabled"] and row["imu"] == "active" and row["storage"] == "off"
+           for row in joint if "state" in row)
+PYJOINT
+  else
+    diff -u "tests/console_app_host/expected-${profile}.jsonl" "$tmp/replies"
+  fi
+  if [[ "$profile" == gnss ]]; then
+    "$tmp/console_app" console-loss > "$tmp/console-loss.jsonl"
+    diff -u tests/console_app_host/expected-console-loss.jsonl "$tmp/console-loss.jsonl"
+  fi
+  if [[ "$profile" == gnss-sd-async ]]; then
+    mv "$tmp/$profile/logs" "$tmp/ordinary-logs"
+    "$tmp/console_app" batch-loss > "$tmp/batch-loss.jsonl"
+    sed 's/"gps_gap"/"recording"/' "$tmp/replies" > "$tmp/batch-loss.expected"
+    diff -u "$tmp/batch-loss.expected" "$tmp/batch-loss.jsonl"
+    cmp "$tmp/ordinary-logs/gnss_11000.bin" "$tmp/$profile/logs/gnss_11000.bin"
+    mv "$tmp/$profile/logs" "$tmp/batched-logs"
+    mv "$tmp/ordinary-logs" "$tmp/$profile/logs"
+    "$tmp/console_app" capacity-age > "$tmp/capacity-age.jsonl"
+    python3 -B - "$tmp/capacity-age.jsonl" <<'PYCAPACITY'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    rows = [json.loads(line) for line in file]
+fresh = {"free_bytes": 2048, "total_bytes": 17179869184, "cached": True}
+stale = {"storage_capacity": "stale", "cached": True}
+assert rows == [
+    {"storage_capacity": "unavailable", "cached": True}, fresh, fresh,
+    stale, {"free": 2048, "total": 4294967295, "present": True, "cached": True},
+    {"reply": "PONG", "protocol": 1}, stale, fresh,
+], rows
+PYCAPACITY
+    for kind in mount worker; do
+      "$tmp/console_app" "sd-${kind}-failure" > "$tmp/sd-${kind}-failure.jsonl"
+    done
+    python3 -B - "$tmp/sd-mount-failure.jsonl" "$tmp/sd-worker-failure.jsonl" <<'PYREADY'
+import json
+import sys
+for file, reason, mounted in zip(sys.argv[1:], ("sd_not_mounted", "worker_unavailable"), (False, True)):
+    with open(file) as data:
+        rows = [json.loads(line) for line in data]
+    assert len(rows) == 7, rows
+    readiness, start, gps, display, ping, info, capacity = rows
+    assert capacity == {"storage_capacity": "unavailable", "cached": True}
+    assert start == {"error": "gnss_trip_worker_unavailable"}
+    assert gps["fix"] is True and gps["lat"] == -12.0
+    assert display["screen"] == "dashboard" and display["fault"] == 0
+    assert ping == {"reply": "PONG", "protocol": 1}
+    assert info == {"free": 0, "total": 0, "present": mounted, "cached": True}
+    assert readiness == {"recorder_ready": False, "reason": reason}, rows
+PYREADY
+    mkdir "$tmp/guard-clean"
+    mv "$tmp/$profile/logs" "$tmp/guard-clean/logs"
+    "$tmp/console_app" restart-guard > "$tmp/guard.replies"
+    mv "$tmp/$profile/logs" "$tmp/restart-guard-logs"
+    mv "$tmp/guard-clean/logs" "$tmp/$profile/logs"
+    python3 -B - "$tmp/guard.replies" <<'PYGUARD'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    rows = [json.loads(line) for line in file]
+blocked = [i for i, row in enumerate(rows) if row.get("error") == "gnss_trip_restart_blocked"]
+assert len(blocked) == 4
+waiting = rows.index({"gnss_trip": "waiting_for_new_fix"})
+first_recording = rows.index({"trip_badge": "recording"})
+draining = rows.index({"gnss_trip": "draining"})
+saved = rows.index({"gnss_trip": "saved", "file": "gnss_11000.bin", "dropped": 0})
+assert waiting < blocked[0] < first_recording < blocked[1] < draining < blocked[2] < blocked[3] < saved
+assert rows[-2:] == [{"trip_badge": "empty"}, {"task": "main", "min_free_stack_bytes": 0}]
+PYGUARD
+    for logdir in "$tmp/restart-guard-logs" "$tmp/$profile/logs"; do
+      python3 -B tools/validate_log_v1.py "$logdir/gnss_11000.bin"
+    done > "$tmp/guard-logs.jsonl"
+    python3 -B - "$tmp/guard-logs.jsonl" <<'PYFILES'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    guarded, normal = map(json.loads, file)
+assert guarded["records"] == 3
+assert guarded.pop("end_ms") == normal.pop("end_ms") + 1000  # one deferred worker tick
+assert guarded == normal  # same validated metadata and payload CRC
+PYFILES
+    cmp <(python3 -B tools/export_gnss_log_v1.py "$tmp/restart-guard-logs/gnss_11000.bin") \
+        <(python3 -B tools/export_gnss_log_v1.py "$tmp/$profile/logs/gnss_11000.bin")
+    mv "$tmp/$profile/logs" "$tmp/async-normal-logs"
+    "$tmp/console_app" trip-overflow > "$tmp/overflow.replies"
+    mv "$tmp/$profile/logs" "$tmp/overflow-logs"
+    # Same delayed worker and full queue, but the final rename returns EIO.
+    "$tmp/console_app" trip-rename-error > "$tmp/rename-error.replies"
+    mv "$tmp/$profile/logs" "$tmp/rename-error-logs"
+    mv "$tmp/async-normal-logs" "$tmp/$profile/logs"
+    log="$tmp/overflow-logs/gnss_0.bin"
+    python3 -B tools/validate_log_v1.py "$log" > "$tmp/overflow.validation"
+    python3 -B tools/export_gnss_log_v1.py "$log" > "$tmp/overflow.csv"
+    python3 -B - "$tmp" <<'PYOVERFLOW'
+import csv
+import json
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+rows = [json.loads(line) for line in (root / "overflow.replies").read_text().splitlines()]
+assert rows == [
+    {"gnss_trip": "waiting_for_new_fix"}, {"trip_badge": "waiting"},
+    {"trip_badge": "recording"}, {"gnss_trip": "draining"},
+    {"trip_badge": "saving"}, {"trip_badge": "saving"},
+    {"gnss_trip": "saved_with_drops", "file": "gnss_0.bin", "dropped": 2},
+    {"trip_badge": "incomplete"}, {"reply": "PONG", "protocol": 1},
+], rows
+failed = [json.loads(line) for line in (root / "rename-error.replies").read_text().splitlines()]
+assert failed == rows[:6] + [
+    {"error": "gnss_trip_write_failed"}, {"trip_badge": "failed"},
+    {"reply": "PONG", "protocol": 1},
+], failed
+pending, = (root / "rename-error-logs").iterdir()
+assert pending.name == "gnss_0.part"
+assert pending.read_bytes() == (root / "overflow-logs/gnss_0.bin").read_bytes()
+assert sorted(p.name for p in (root / "overflow-logs").iterdir()) == ["gnss_0.bin"]
+assert json.loads((root / "overflow.validation").read_text())["records"] == 8
+with (root / "overflow.csv").open(newline="") as file:
+    records = list(csv.DictReader(file))
+assert [int(r["uptime_ms"]) for r in records] == list(range(1000, 9000, 1000))
+PYOVERFLOW
+    # Fresh process with the same deterministic uptime but a persisted SD.
+    cp "$tmp/$profile/logs/gnss_11000.bin" "$tmp/previous.bin"
+    printf 'unclean shutdown' > "$tmp/$profile/logs/gnss_11000_1.part"
+    "$tmp/console_app" > "$tmp/restart.replies"
+    sed 's/gnss_11000\.bin/gnss_11000_2.bin/' "$tmp/replies" > "$tmp/restart.expected"
+    diff -u "$tmp/restart.expected" "$tmp/restart.replies"
+    cmp "$tmp/previous.bin" "$tmp/$profile/logs/gnss_11000.bin"
+    cmp "$tmp/previous.bin" "$tmp/$profile/logs/gnss_11000_2.bin"
+    printf 'unclean shutdown' | cmp - "$tmp/$profile/logs/gnss_11000_1.part"
+    test ! -e "$tmp/$profile/logs/gnss_11000_2.part"
+  fi
+
+  if [[ "$profile" == gnss-sd-async ]]; then
+    python3 -B tests/navigation_render_host/render_trip_badge.py tools/Omniriq-One-Navigazione.html "${OMNIRIQ_TRIP_PREVIEW_DIR:-$tmp/trip-frames}" < "$tmp/replies"
+  fi
+  if [[ "$profile" == imu ]]; then
+    grep -Ev '"(not_subscribed|imu_sample)"' "$tmp/replies" > "$tmp/imu-legacy.replies"
+    tail -n 23 "$tmp/imu-legacy.replies" | head -n 3 > "$tmp/before.jsonl"
+    tail -n 3 "$tmp/imu-legacy.replies" > "$tmp/after.jsonl"
+    python3 -B tools/compare_imu_snapshots.py "$tmp/before.jsonl" "$tmp/after.jsonl" > "$tmp/delta.json"
+    python3 -B - "$tmp/delta.json" <<'PYIMU'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    report = json.load(file)
+assert report["poll_delta"] == dict(attempts=5, valid=2, not_ready=0, read_failed=1, temperature_invalid=1, inactive=1)
+assert report["telemetry_delta"] == dict(valid_samples=2, gyro_range_drops=1, notify_queued=0)
+assert report["valid_not_queued_other"] == 1
+assert report["ble_receipt_verified"] is report["physical_source_verified"] is False
+PYIMU
+    for setup in owned config-error install-error; do
+      "$tmp/console_app" "$setup" > "$tmp/replies"
+      test ! -s "$tmp/replies"
+    done
+  fi
+done
+printf '%s\n' gnss_11000.bin gnss_2000.bin gnss_7000.part gnss_9000.bin > "$tmp/expected-files"
+find "$tmp/gnss-sd/logs" -maxdepth 1 -type f -printf '%f\n' | sort > "$tmp/files"
+diff -u "$tmp/expected-files" "$tmp/files"
+for record in 2000 9000; do
+  python3 -B tools/export_gnss_log_v1.py "$tmp/gnss-sd/logs/gnss_${record}.bin" | tail -n +2
+done > "$tmp/records"
+printf '%s\n' '2000,2,-12.0000000,179.0000000,37.0,8' '9000,1,-12.0000000,179.0000000,0.0,9' > "$tmp/expected-records"
+diff -u "$tmp/expected-records" "$tmp/records"
+
+python3 -B tools/export_gnss_log_v1.py "$tmp/gnss-sd/logs/gnss_11000.bin" > "$tmp/trip.csv"
+printf '%s\n' 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites' \
+  '12000,1,-12.0000000,179.0000000,3.7,9' '14000,1,-12.0000000,179.0000000,5.6,9' > "$tmp/trip.expected"
+diff -u "$tmp/trip.expected" "$tmp/trip.csv"
+
+# The legacy synchronous writer must also produce a GPX-eligible time window.
+python3 -B tools/export_gnss_gpx_v1.py "$tmp/gnss-sd/logs/gnss_11000.bin" --gap-ms 5000 > "$tmp/sync-trip.gpx"
+python3 -B - "$tmp/sync-trip.gpx" <<'PYSYNCGPX'
+import sys
+import xml.etree.ElementTree as ET
+ns = {"g": "http://www.topografix.com/GPX/1/1"}
+root = ET.parse(sys.argv[1]).getroot()
+segments = root.findall("g:trk/g:trkseg", ns)
+assert [len(segment) for segment in segments] == [2]
+assert not root.findall(".//g:time", ns)
+PYSYNCGPX
+
+printf '%s\n' gnss_11000.bin gnss_11000_1.part gnss_11000_2.bin > "$tmp/async.expected"
+find "$tmp/gnss-sd-async/logs" -maxdepth 1 -type f -printf '%f\n' | sort > "$tmp/async.files"
+diff -u "$tmp/async.expected" "$tmp/async.files"
+python3 -B tools/export_gnss_log_v1.py "$tmp/gnss-sd-async/logs/gnss_11000.bin" > "$tmp/async.csv"
+sed '/^12000,/a 13000,0,,,,0' "$tmp/trip.expected" > "$tmp/async.csv.expected"
+diff -u "$tmp/async.csv.expected" "$tmp/async.csv"
+python3 -B tools/export_gnss_gpx_v1.py "$tmp/gnss-sd-async/logs/gnss_11000.bin" --gap-ms 5000 > "$tmp/trip.gpx"
+python3 -B - "$tmp/trip.gpx" <<'PYGPX'
+import sys
+import xml.etree.ElementTree as ET
+ns = {"g": "http://www.topografix.com/GPX/1/1"}
+root = ET.parse(sys.argv[1]).getroot()
+segments = root.findall("g:trk/g:trkseg", ns)
+assert [len(segment) for segment in segments] == [1, 1]
+assert [point.attrib for segment in segments for point in segment] == [
+    {"lat": "-12.0000000", "lon": "179.0000000"},
+    {"lat": "-12.0000000", "lon": "179.0000000"},
+]
+assert not root.findall(".//g:time", ns)
+PYGPX
+python3 -B tools/report_gnss_coverage_v1.py "$tmp/gnss-sd-async/logs/gnss_11000.bin" --gap-ms 5000 > "$tmp/coverage.json"
+python3 -B - "$tmp/coverage.json" <<'PYCOVERAGE'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    report = json.load(file)
+assert report == dict(gap_threshold_ms=5000, records=3, valid_points=2, segments=2,
+    explicit_no_fix_records=1, adjacent_record_intervals_above_threshold=0,
+    declared_recording_window_ms=4000, first_to_last_valid_point_ms=2000,
+    same_segment_point_intervals_ms=0, between_segments_ms=2000,
+    before_first_valid_point_ms=1000, after_last_valid_point_ms=1000), report
+PYCOVERAGE
+if [[ -n "${OMNIRIQ_GPX_SMOKE_OUT:-}" ]]; then
+  cp -- "$tmp/trip.gpx" "$OMNIRIQ_GPX_SMOKE_OUT"
+fi

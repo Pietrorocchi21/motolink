@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+set -euo pipefail
+t=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$t/../.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir -p "$tmp/driver" "$tmp/mount"
+for h in esp_vfs_fat.h driver/sdmmc_host.h sdmmc_cmd.h esp_timer.h; do
+  printf '#include "fake_idf.hpp"\n' > "$tmp/$h"
+done
+c++ -pthread -std=c++11 -Wall -Wextra -Werror -Wno-unused-parameter -I"$tmp" -I"$t" -I"$root/include" \
+  "-DMOTOLINK_STORAGE_MOUNT_PATH=\"$tmp/mount\"" "$root/src/storage.cpp" "$root/src/storage_log_writer.cpp" "$root/src/storage_probe.cpp" "$root/src/nmea.cpp" \
+  "$t/test.cpp" -Wl,--wrap=fwrite,--wrap=fflush,--wrap=fsync,--wrap=fclose,--wrap=rename -o "$tmp/storage_bridge"
+"$tmp/storage_bridge"
+for expected in evt:events gnss:gnss imu:imu; do
+  prefix=${expected%:*}; type=${expected#*:}
+  python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/${prefix}_10.bin" > "$tmp/info.json"
+  python3 -B - "$tmp/info.json" "$type" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as file:
+    info = json.load(file)
+assert (info["type"], info["records"], info["start_ms"], info["end_ms"]) == (sys.argv[2], 1, 10, 15)
+PY
+done
+python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/evt_25.bin" > "$tmp/probe.json"
+python3 -B - "$tmp/probe.json" "$tmp/mount/logs/evt_25.bin" <<'PYPROBE'
+import json
+from pathlib import Path
+import struct
+import sys
+info = json.loads(Path(sys.argv[1]).read_text())
+assert (info["type"], info["records"], info["start_ms"], info["end_ms"]) == ("events", 1, 25, 26)
+data = Path(sys.argv[2]).read_bytes()
+assert struct.unpack("<IHHI", data[24:]) == (26, 0x7F01, 0, 0x54455354)
+PYPROBE
+python3 -B "$root"/tools/validate_log_v1.py "$tmp/mount/logs/gnss_51.bin" > "$tmp/next-gnss.json"
+python3 -B "$root"/tools/validate_log_v1.py "$tmp/mount/logs/evt_50.bin" > "$tmp/continued-events.json"
+python3 -B - "$tmp/next-gnss.json" "$tmp/continued-events.json" <<'PYRECOVERY'
+import json
+import sys
+for path, expected in zip(sys.argv[1:], [("gnss", 1, 51, 52), ("events", 2, 50, 52)]):
+    with open(path, encoding="utf-8") as file:
+        info = json.load(file)
+    assert (info["type"], info["records"], info["start_ms"], info["end_ms"]) == expected
+PYRECOVERY
+python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/evt_72.bin" > "$tmp/recovered-final-flush.json"
+python3 -B - "$tmp/recovered-final-flush.json" <<'PYFINAL'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as file:
+    info = json.load(file)
+assert (info["type"], info["records"], info["start_ms"], info["end_ms"]) == ("events", 1, 72, 73)
+PYFINAL
+cp "$tmp/mount/logs/evt_25.bin" "$tmp/valid-bytes.part"
+if python3 -B "$root/tools/validate_log_v1.py" "$tmp/valid-bytes.part" > "$tmp/pending.out" 2> "$tmp/pending.err"; then
+  echo "pending recording incorrectly accepted" >&2
+  exit 1
+fi
+grep -q 'not published' "$tmp/pending.err"
+printf '%s\n' 'PASS: Storage mount, collision protection, pending files, flush/close/rename failures and validated final logs'
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_10.bin" > "$tmp/gnss.csv"
+printf 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites\n12,1,-12.3456789,179.0000000,12.5,8\n' > "$tmp/expected.csv"
+diff -u "$tmp/expected.csv" "$tmp/gnss.csv"
+if python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_50.part" > "$tmp/bad.csv" 2> "$tmp/bad.err"; then
+  echo 'unfinished GNSS export incorrectly succeeded' >&2
+  exit 1
+fi
+test ! -s "$tmp/bad.csv"
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_100.bin" > "$tmp/snapshot.csv"
+printf 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites\n100,2,-12.0000000,179.0000000,37.0,8\n' > "$tmp/snapshot.expected"
+diff -u "$tmp/snapshot.expected" "$tmp/snapshot.csv"
+python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/imu_61.bin" > "$tmp/next-imu.json"
+python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/evt_60.bin" > "$tmp/ongoing-event.json"
+python3 -B - "$tmp/next-imu.json" "$tmp/ongoing-event.json" <<'PYAPPEND'
+import json
+import sys
+for path, expected in zip(sys.argv[1:], [("imu", 1, 61, 62), ("events", 2, 60, 62)]):
+    with open(path, encoding="utf-8") as file:
+        info = json.load(file)
+    assert (info["type"], info["records"], info["start_ms"], info["end_ms"]) == expected
+PYAPPEND
+python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/imu_81.bin" > "$tmp/media-sync-imu.json"
+python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/evt_80.bin" > "$tmp/media-sync-events.json"
+python3 -B - "$tmp/media-sync-imu.json" "$tmp/media-sync-events.json" <<'PYMEDIASYNC'
+import json
+import sys
+for path, expected in zip(sys.argv[1:], [("imu", 1, 81, 82), ("events", 2, 80, 82)]):
+    with open(path, encoding="utf-8") as file:
+        info = json.load(file)
+    assert (info["type"], info["records"], info["start_ms"], info["end_ms"]) == expected
+PYMEDIASYNC
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_8000.bin" > "$tmp/trip.csv"
+printf 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites\n8010,1,-12.0000000,179.0000000,0.0,9\n9000,1,-12.0000000,179.0000000,18.5,9\n' > "$tmp/trip.expected"
+diff -u "$tmp/trip.expected" "$tmp/trip.csv"
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_14000.bin" > "$tmp/buffered-trip.csv"
+printf 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites\n14010,1,-12.0000000,179.0000000,1.9,9\n14020,1,-12.0000000,179.0000000,3.7,9\n' > "$tmp/buffered-trip.expected"
+diff -u "$tmp/buffered-trip.expected" "$tmp/buffered-trip.csv"
+
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_20000.bin" > "$tmp/async.csv"
+printf '%s\n' 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites' \
+  '20001,1,-12.0000000,179.0000000,1.9,9' '20002,1,-12.0000000,179.0000000,3.7,9' \
+  '20003,1,-12.0000000,179.0000000,5.6,9' > "$tmp/async.expected"
+diff -u "$tmp/async.expected" "$tmp/async.csv"
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_20000_2.bin" > "$tmp/restart.csv"
+printf '%s\n' 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites' \
+  '20001,1,-12.0000000,179.0000000,38.9,9' > "$tmp/restart.expected"
+diff -u "$tmp/restart.expected" "$tmp/restart.csv"
+python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/gnss_20000_2.bin" > "$tmp/restarted.json"
+python3 -B - "$tmp/restarted.json" <<'PYRESTART'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    report = json.load(file)
+assert (report["start_ms"], report["end_ms"], report["records"]) == (20000, 20002, 1)
+PYRESTART
+
+printf '%s\n' 'PASS: GNSS acquisition and STOP during blocked SD append, bounded queue, finalization and write failure recovery'
+
+python3 -B "$root/tools/audit_log_directory_v1.py" "$tmp/mount/logs" > "$tmp/audit.json" && status=0 || status=$?
+test "$status" -eq 1
+python3 -B - "$tmp/audit.json" <<'PYAUDIT'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    report = json.load(file)
+logs = {entry["file"]: entry for entry in report["logs"]}
+assert logs["gnss_20000_2.bin"] == {
+    "file": "gnss_20000_2.bin", "status": "valid", "type": "gnss", "records": 1}
+assert logs["gnss_20000.bin"]["records"] == 3
+assert logs["gnss_20000_1.part"]["status"] == "pending"
+assert logs["gnss_21000.part"]["status"] == "pending"
+assert logs["evt_35.bin"]["status"] == "invalid"
+PYAUDIT
+# Inspect copies, never the active mock mount. A failed publish may leave
+# a complete payload, while a write failure leaves no certified recording.
+mkdir "$tmp/part-copies"
+for id in 4100 50; do
+  cp "$tmp/mount/logs/gnss_$id.part" "$tmp/part-copies/"
+done
+python3 -B "$root/tools/inspect_pending_log_v1.py" \
+  --copied-part "$tmp/part-copies/gnss_4100.part" > "$tmp/intact.json"
+status=0
+python3 -B "$root/tools/inspect_pending_log_v1.py" \
+  --copied-part "$tmp/part-copies/gnss_50.part" > "$tmp/unintact.json" || status=$?
+test "$status" -eq 1
+python3 -B - "$tmp/intact.json" "$tmp/unintact.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+intact, damaged = (json.loads(Path(p).read_text()) for p in sys.argv[1:])
+assert intact == dict(file="gnss_4100.part", published=False,
+                      status="intact_unpublished", type="gnss", records=1)
+assert damaged["status"] == "invalid" and damaged["published"] is False
+PY
+test ! -e "$tmp/part-copies/gnss_4100.bin"
+cmp "$tmp/mount/logs/gnss_4100.part" "$tmp/part-copies/gnss_4100.part"
+cmp "$tmp/mount/logs/gnss_50.part" "$tmp/part-copies/gnss_50.part"
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_25000.bin" > "$tmp/ordered-break.csv"
+python3 -B - "$tmp/ordered-break.csv" <<'PYBREAK'
+import csv
+import sys
+with open(sys.argv[1], newline="") as file:
+    rows = list(csv.DictReader(file))
+assert [(r["uptime_ms"], r["fix_quality"]) for r in rows] == [
+    ("25002", "1"), ("25003", "1"), ("25004", "0"), ("25008", "1"),
+], rows
+assert all(not rows[2][k] for k in ("latitude_deg", "longitude_deg", "speed_kmh")), rows
+PYBREAK
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_26000.bin" > "$tmp/same-tick-break.csv"
+python3 -B - "$tmp/same-tick-break.csv" <<'PYSAMETICK'
+import csv
+import sys
+with open(sys.argv[1], newline="") as file:
+    rows = list(csv.DictReader(file))
+assert [(r["uptime_ms"], r["fix_quality"]) for r in rows] == [
+    ("26001", "1"), ("26002", "0"), ("26004", "1"),
+], rows
+PYSAMETICK

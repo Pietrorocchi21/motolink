@@ -1,0 +1,213 @@
+menu "MotoLink"
+
+config MOTOLINK_GNSS_DEMO_ROUTE
+    bool "Log synthetic route cues from bench GNSS input"
+    depends on MOTOLINK_GNSS_ENABLED && MOTOLINK_GNSS_RX_GUARD && (!MOTOLINK_N16R8_CANDIDATE || MOTOLINK_N16R8_BLE_BENCH)
+    default n
+    help
+        Demo only. Uses a fictional route near the equator, no display.
+
+config MOTOLINK_NAV_RASTER_BENCH
+    bool "Enable on-demand navigation raster bench"
+    depends on MOTOLINK_GNSS_TRIP_ASYNC_BENCH
+    default n
+    help
+        Add NAV_RASTER to render synthetic navigation into one RGB565 band.
+        The diagnostic sink hashes pixels; it does not drive a display.
+
+config MOTOLINK_BENCH_BUILD_ID
+    bool "Enable on-demand bench build identification"
+    default n
+    help
+        Add the BENCH_INFO read-only serial command for private bench profiles.
+        Reports only the running application's embedded ELF SHA-256.
+
+config MOTOLINK_BENCH_INTERNAL_HEAP
+    bool "Include internal heap low watermark in BENCH_STACK"
+    depends on MOTOLINK_BENCH_STACK_STATS && MOTOLINK_BENCH_BUILD_ID && MOTOLINK_GNSS_DEMO_ROUTE && MOTOLINK_IMU_ENABLED
+    default n
+
+config MOTOLINK_BENCH_STACK_STATS
+    bool "Enable on-demand main task stack diagnostics"
+    default n
+    help
+        Add the BENCH_STACK read-only serial command for bench runs.
+        The stack scan is not run periodically.
+
+config MOTOLINK_GNSS_ENABLED
+    bool "Enable external GNSS receiver"
+    default n
+    help
+        Enable only after wiring a 3.3V UART GNSS receiver.
+
+config MOTOLINK_GNSS_RX_GUARD
+    bool "Monitor GNSS UART receive discontinuities"
+    depends on MOTOLINK_GNSS_ENABLED
+    default y if MOTOLINK_GNSS_TRIP_ASYNC_BENCH
+    default n
+    help
+        Ignore buffered data after a receive discontinuity. This option
+        does not enable microSD or recording.
+
+config MOTOLINK_GNSS_RX
+    int "ESP RX pin connected to GNSS TX"
+    range 0 47
+    default 4
+    help
+        When microSD is enabled, UART RX must not share the current
+        board driver's SDMMC CLK, CMD or D0 pins. The build rejects
+        these overlaps without remapping any pins.
+
+config MOTOLINK_GNSS_BAUD
+    int "GNSS UART baud rate"
+    range 9600 115200
+    default 9600
+
+config MOTOLINK_IMU_ENABLED
+    bool "Enable BMI270 IMU (SPI)"
+    default n
+    help
+        Enable only after wiring a 3.3V SPI BMI270 breakout.
+        The original pin map cannot enable microSD at the same time.
+
+config MOTOLINK_IMU_POLL_STATS
+    bool "Enable serial-only IMU polling counters"
+    depends on MOTOLINK_IMU_ENABLED
+    default n
+    help
+        Add the IMU_POLL_STATS console command in the private IMU bench
+        profile. Read-only diagnostics; it does not change sampling or BLE.
+
+config MOTOLINK_IMU_SPI_HOST
+    int "SPI host for IMU"
+    range 1 2
+    default 2
+    help
+        On ESP32-S3: 1 = SPI2_HOST, 2 = SPI3_HOST. SPI1 is reserved.
+
+config MOTOLINK_IMU_CS
+    int "IMU chip select GPIO"
+    range 0 47
+    default 5
+
+config MOTOLINK_IMU_INT
+    int "IMU interrupt GPIO (data ready)"
+    range 0 47
+    default 6
+
+config MOTOLINK_BLE_ENABLED
+    bool "Enable Bluetooth LE"
+    default y
+    help
+        BLE peripheral for app communication.
+
+config MOTOLINK_BLE_DEVICE_NAME
+    string "BLE device name"
+    default "MotoLink"
+    depends on MOTOLINK_BLE_ENABLED
+
+config MOTOLINK_BLE_CLIENT_ENABLED
+    bool "Enable BLE client for MotoCAN Adapter"
+    default y
+    help
+        Connect to MotoCAN Adapter brand-specific module.
+
+config MOTOLINK_BLE_CLIENT_NAME
+    string "MotoCAN Adapter device name prefix"
+    default "MotoCAN"
+    depends on MOTOLINK_BLE_CLIENT_ENABLED
+
+config MOTOLINK_STORAGE_ENABLED
+    bool "Enable microSD card storage"
+    default n
+    help
+        Enable only after wiring a 3.3V SD card (current driver uses SDMMC 1-bit).
+        This board profile cannot enable BMI270 SPI at the same time.
+
+config MOTOLINK_STORAGE_PROBE
+    bool "Enable serial-only synthetic SD probe"
+    depends on MOTOLINK_STORAGE_ENABLED
+    default n
+    help
+        Add the SD_TEST console command. It writes one synthetic event
+        only when explicitly invoked, without overwriting existing logs.
+
+config MOTOLINK_GNSS_STORAGE_PROBE
+    bool "Enable serial-only GNSS snapshot bench probe"
+    depends on MOTOLINK_GNSS_ENABLED && MOTOLINK_STORAGE_ENABLED && !MOTOLINK_IMU_ENABLED
+    default n
+    help
+        Add the GNSS_SD_CAPTURE command to finalize one complete recent
+        position on explicit request. No background position recording.
+        Bench only; the log contains private location data.
+
+config MOTOLINK_N16R8_BLE_BENCH
+    bool "Allow peripheral telemetry on the isolated N16R8 async bench"
+    depends on IDF_TARGET_ESP32S3 && MOTOLINK_BLE_ENABLED && !MOTOLINK_BLE_CLIENT_ENABLED && !MOTOLINK_CAN_ENABLED
+    depends on MOTOLINK_GNSS_ENABLED && MOTOLINK_IMU_ENABLED && MOTOLINK_STORAGE_ENABLED
+    default n
+
+config MOTOLINK_N16R8_CANDIDATE
+    bool "DevKitC-1 v1.1 N16R8 isolated SPI + SDMMC build only"
+    depends on IDF_TARGET_ESP32S3 && MOTOLINK_GNSS_ENABLED && MOTOLINK_IMU_ENABLED && MOTOLINK_STORAGE_ENABLED
+    depends on (!MOTOLINK_BLE_ENABLED || MOTOLINK_N16R8_BLE_BENCH) && !MOTOLINK_BLE_CLIENT_ENABLED && !MOTOLINK_CAN_ENABLED
+    depends on !MOTOLINK_STORAGE_PROBE
+    default n
+    help
+        Compile only with asynchronous trip recording. Unverified hardware.
+
+config MOTOLINK_GNSS_TRIP_BENCH
+    bool "Enable serial-only GNSS trip bench"
+    depends on MOTOLINK_GNSS_ENABLED && MOTOLINK_STORAGE_ENABLED && (!MOTOLINK_IMU_ENABLED || MOTOLINK_N16R8_CANDIDATE)
+    default n
+    help
+        Add explicit GNSS_TRIP_START and GNSS_TRIP_STOP commands.
+        Private location logging, off until requested. Bench only: SD writes
+        run in the main loop, not in a dedicated real-time writer.
+
+config MOTOLINK_GNSS_TRIP_ASYNC_BENCH
+    bool "Use a separate SD task in the GNSS trip bench"
+    depends on MOTOLINK_GNSS_TRIP_BENCH && !MOTOLINK_GNSS_STORAGE_PROBE && !MOTOLINK_STORAGE_PROBE
+    default n
+    help
+        Isolate all post-mount SD access in a worker task. Do not mix
+        with the synchronous storage snapshot or probe commands.
+
+config MOTOLINK_STORAGE_SLOT
+    int "SDMMC slot"
+    range 0 1
+    default 0
+    help
+        Slot 0 = SDMMC_HOST_SLOT_0 (GPIO 40-45 on S3), Slot 1 = SDMMC_HOST_SLOT_1
+
+config MOTOLINK_LED_GPIO
+    int "Status LED GPIO"
+    range 0 47
+    default 2
+
+config MOTOLINK_LED_ACTIVE_HIGH
+    bool "LED active high"
+    default n
+
+config MOTOLINK_BTN_GPIO
+    int "Service button GPIO"
+    range 0 47
+    default 0
+
+config MOTOLINK_BTN_ACTIVE_LOW
+    bool "Button active low"
+    default y
+
+config MOTOLINK_POWER_MONITOR
+    bool "Enable 12V power monitoring via ADC"
+    default n
+    help
+        Monitor motorcycle battery voltage.
+
+config MOTOLINK_POWER_ADC_CHANNEL
+    int "ADC channel for 12V monitoring"
+    range 0 7
+    default 0
+    depends on MOTOLINK_POWER_MONITOR
+
+endmenu

@@ -1,5 +1,26 @@
 # MotoLink — Roadmap basata sul repository
 
+## Prontezza al lancio · baseline del 19 dicembre 2026
+
+I pesi sono su 100. Questa prima ripartizione assegna punti interi solo a prove ripetibili o artefatti ispezionati. I numeri tra parentesi sono i pesi delle tappe. Ogni tappa aperta vale zero finché manca il riscontro. Le percentuali sono arrotondate. Pubblicazione del codice, MotoCAN e abbonamenti non danno punti e non sono requisiti di lancio.
+
+| Area | Punti | % area | Restano | Accettato | Da dimostrare |
+|---|---:|---:|---:|---|---|
+| Design | 2/8 | 25% | 6 | Due viste e continuità grafica su PC (2) | Leggibilità sul display (3), usabilità in strada controllata (3) |
+| Firmware | 10/27 | 37,0% | 17 | Ciclo GNSS e log V1 con interruzioni su PC (4), IMU e riconnessione GATT simulata (3), due build target verificate (3) | Isolamento dopo errore SD integrato (2), banco sensori e SD (5), BLE reale (3), prova su strada (4), aggiornamento e ripristino (3) |
+| Hardware | 2/20 | 10% | 18 | Mappa candidata e controlli conflitto GPIO (2) | Revisione elettrica moduli (4), prototipo alimentato e display (5), involucro e fissaggio (4), prove ambientali e vibrazione (5) |
+| Android | 1/10 | 10% | 9 | Progetto Android presente e test comuni PC (1) | Build installabile (2), pairing e ripresa su telefono (3), viaggio completo (2), distribuzione firmata (2) |
+| iOS | 1/10 | 10% | 9 | Progetto iOS presente e test comuni PC (1) | Build installabile (2), pairing e ripresa su iPhone (3), viaggio completo (2), distribuzione firmata (2) |
+| Backend | 2/8 | 25% | 6 | Health e catalogo testati in locale (2) | Accessi e isolamento dati (2), persistenza e ripristino (2), servizio monitorato (2) |
+| Sito | 1/5 | 20% | 4 | Versione accessibile con permessi configurati (1) | Verifiche mobile e accessibilità (2), percorso pubblico e contatti testati (2) |
+| Validazione e conformità | 1/9 | 11,1% | 8 | Procedura di banco con criteri di esito (1) | Verbali banco e strada (3), privacy e sicurezza (2), conformità applicabile documentata (3) |
+| Commercializzazione | 0/3 | 0% | 3 | Nessuna evidenza accettata | Costi e prezzo verificati (1), fornitura (1), assistenza e resi (1) |
+| **Totale** | **20/100** | **20%** | **80** | **Precedente N/D** | **Delta N/D** |
+
+Precedente e delta sono N/D per tutte le aree. Le stime sul primo prototipo e sulla sola repo pubblica avevano perimetri diversi. Per i prossimi confronti conservare criteri e pesi e annotare la prova di ogni variazione.
+
+Evidenze separate: suite PC del README e build ESP32-S3 con ESP-IDF 5.4.1, app su `codex/motolink-mobile-baseline` (585f681, lint, typecheck e 16 test Jest condivisi), API su `dot/motolink-api-baseline` (6931794, 5 test Node), sito versione 5 ad accesso personalizzato. Nessun punto per installazione mobile, ricezione fisica, banco o strada. La sezione successiva è storica.
+
 **Aggiornata:** 9 dicembre 2026  
 Gli stati descrivono il contenuto ispezionato del branch master, non intenzioni o prototipi esterni.
 

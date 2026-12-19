@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Compile and verify bench profiles; never flashes or accesses a device.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+command -v idf.py >/dev/null || { echo 'Load ESP-IDF 5.4.1 first.' >&2; exit 1; }
+version="$(idf.py --version)"
+[[ "$version" == 'ESP-IDF v5.4.1' ]] || { printf 'Expected ESP-IDF v5.4.1, got %s\n' "$version" >&2; exit 1; }
+gpx=()
+gpx_profile=gnss-demo
+if [[ ${1:-} == n16r8-nav && ${2:-} == --gpx ]]; then
+  gpx_profile=n16r8-nav
+  shift
+fi
+if [[ ${1:-} == --gpx ]]; then
+  shift
+  gpx=("$@")
+  (( ${#gpx[@]} )) || { echo 'Expected GPX file and --turn INDEX:DIRECTION' >&2; exit 2; }
+  set -- "$gpx_profile"
+fi
+if (($# == 0)); then set -- imu sd gnss; fi
+for profile; do
+  case "$profile" in imu|sd|gnss|gnss-demo|gnss-imu-nav|gnss-imu|gnss-sd|gnss-sd-async|gnss-sd-nav|n16r8-async|n16r8-ble|n16r8-nav) ;; *) printf 'Unknown profile: %s\n' "$profile" >&2; exit 2 ;; esac
+done
+
+scratch="$(mktemp -d)"
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir "$scratch/source"
+# Copy only source and pinned inputs; do not carry a previous sdkconfig or build.
+cp -R "$root/include" "$root/src" "$root/third_party" "$scratch/source/"
+if (( ${#gpx[@]} )); then
+  python "$root/tools/gpx_demo.py" "${gpx[@]}" > "$scratch/source/include/motolink/demo_primary.inc"
+fi
+mkdir "$scratch/source/espidf"
+cp -R "$root/espidf/main" "$root/espidf/CMakeLists.txt" "$root/espidf/partitions.csv" \
+      "$root/espidf/"sdkconfig*.defaults "$scratch/source/espidf/"
+cd "$scratch/source/espidf"
+
+for profile; do
+  build="$scratch/build-$profile"
+  config="$scratch/sdkconfig-$profile"
+  log="$scratch/$profile.log"
+  defaults="sdkconfig.defaults;sdkconfig.bench.defaults;sdkconfig.bench.$profile.defaults"
+  if [[ "$profile" == n16r8-async || "$profile" == n16r8-ble || "$profile" == n16r8-nav ]]; then
+    defaults="sdkconfig.defaults;sdkconfig.bench.defaults;sdkconfig.bench.gnss-sd-async.defaults;sdkconfig.bench.n16r8-async.defaults"
+    if [[ "$profile" == n16r8-ble || "$profile" == n16r8-nav ]]; then
+      defaults+=";sdkconfig.bench.n16r8-ble.defaults"
+      if [[ "$profile" == n16r8-nav ]]; then defaults+=";sdkconfig.bench.n16r8-nav.defaults"; fi
+    fi
+  elif [[ "$profile" == gnss-sd-nav ]]; then
+    defaults="sdkconfig.defaults;sdkconfig.bench.defaults;sdkconfig.bench.gnss-sd-async.defaults;sdkconfig.bench.gnss-demo.defaults"
+  fi
+  printf 'Building %s...\n' "$profile" >&2
+  if ! idf.py -B "$build" -D "SDKCONFIG=$config" -D "SDKCONFIG_DEFAULTS=$defaults" build >"$log" 2>&1; then
+    tail -100 "$log" >&2
+    exit 1
+  fi
+  if [[ "$profile" == n16r8-* ]]; then
+    xtensa-esp32s3-elf-size -A "$build/motolink.elf" | awk '$1 ~ /^\.dram0\.(data|bss|noinit)$/ {print $1, $2}' >&2
+  fi
+  python -m esptool --chip esp32s3 image_info --version 2 "$build/motolink.bin" >"$scratch/image"
+  grep -Eq '^Checksum: .+\(valid\)' "$scratch/image"
+  grep -Eq '^Validation hash: .+\(valid\)' "$scratch/image"
+  python "$root/tools/verify_bench_profile.py" "$profile" "$build" >"$scratch/report"
+  python - "$scratch/report" "$scratch/image" "$build/motolink.elf" "$log" <<'PYIDENTITY'
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+report_file, image_info, elf, build_log = map(Path, sys.argv[1:])
+report = json.loads(report_file.read_text())
+# Surface IDF 5.4.1 check_sizes.py output before the temporary log is removed.
+# The check uses the generated partition table, including SDK defaults.
+sizes = re.findall(
+    r"motolink\.bin binary size (0x[0-9a-f]+) bytes\. Smallest app partition is "
+    r"(0x[0-9a-f]+) bytes\. (0x[0-9a-f]+) bytes",
+    build_log.read_text(errors="replace"))
+if len(sizes) != 1:
+    sys.exit(f"{report['profile']}: expected one ESP-IDF app partition size result")
+used, capacity, free = (int(value, 16) for value in sizes[0])
+if used != report["bytes"] or used + free != capacity:
+    sys.exit(f"{report['profile']}: inconsistent application size report")
+report.update(app_partition_bytes=capacity, app_free_bytes=free)
+if report["profile"] in {"imu", "gnss-imu-nav", "gnss-imu", "gnss-sd-async", "gnss-sd-nav", "n16r8-async", "n16r8-ble", "n16r8-nav"}:
+    digest = hashlib.sha256()
+    with elf.open("rb") as source:
+        for chunk in iter(lambda: source.read(65536), b""):
+            digest.update(chunk)
+    expected = digest.hexdigest()
+    found = re.findall(r"^ELF file SHA256: ([0-9a-f]{64})$", image_info.read_text(), re.M)
+    if found != [expected]:
+        sys.exit(f"Embedded ELF digest {found!r} differs from the built motolink.elf ({expected})")
+    report["elf_sha256"] = expected
+print(json.dumps(report, sort_keys=True))
+PYIDENTITY
+  rm -rf -- "$build"
+  rm -f -- "$config" "$config.old"
+done

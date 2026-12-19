@@ -1,0 +1,873 @@
+// Run the ESP-IDF entry point on the host. SDK and hardware calls are fakes;
+// the main loop, command handlers, formatting, and readiness are production code.
+#include <cassert>
+#include <cstdlib>
+#include <cstdio>
+#include <cstring>
+#include "driver/uart.h"
+#include "esp_app_desc.h"
+#include "esp_mac.h"
+#include "motolink/board.hpp"
+#include "freertos/task.h"
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+#include "motolink/gnss_uart.hpp"
+#endif
+
+#ifdef OMNIRIQ_TEST_GNSS_SD
+#include <dirent.h>
+extern bool fail_snapshot_rename;
+#endif
+
+#ifdef TEST_NAV_LINK
+#include "esp_heap_caps.h"
+void subscribe_demo_peer();
+#endif
+#ifdef TEST_SD_BLE
+void reconnect_during_append(uint32_t now);
+void subscribe_demo_peer();
+#endif
+namespace {
+struct Read { const char* bytes; int length; };
+template <std::size_t N>
+constexpr Read bytes(const char (&value)[N]) {
+  return {value, static_cast<int>(N - 1)};
+}
+#ifdef OMNIRIQ_TEST_IMU
+constexpr Read imu_status = bytes("IMU\nIMU_HEALTH\nIMU_POLL_STATS\nIMU_STATS\nIMU_POLL_STATS\n");
+const Read input[] = {
+    bytes("BENCH_INFO\nSTATUS\nDISPLAY_STATUS\nIMU\nIMU_HEALTH\nIMU_NOTIFY_STATS\n"), bytes("STATUS\n"),
+    bytes("STATUS\n"), bytes(""), bytes(""), bytes(""), bytes(""),
+    bytes(""), bytes(""), bytes(""), bytes("IMU_STATS\nIMU_POLL_STATS\n"),
+    bytes("STATUS\nIMU\nIMU_HEALTH\nIMU_STATS\nIMU_POLL_STATS\n"), bytes("STATUS\nDISPLAY_STATUS\n"),
+    bytes("STATUS\n"), bytes("STATUS\nPING\n"),
+    bytes(""), imu_status, bytes(""), imu_status, bytes(""), imu_status,
+    bytes(""), imu_status, bytes(""), imu_status, bytes(""),
+    bytes("IMU\nIMU_HEALTH\nIMU_POLL_STATS\nIMU_STATS\nIMU_POLL_STATS\nIMU_NOTIFY_STATS\n"),
+};
+unsigned sampled = 0;
+#ifndef TEST_NAV_LINK
+unsigned notify_attempts = 0;
+#endif
+#ifdef OMNIRIQ_TEST_GNSS_IMU
+motolink::GnssUart gps_uart{motolink::GnssUart::ResumePolicy::monitor_discontinuities};
+bool joint_fifo_overflow = false;
+bool gps_installed = false;
+std::size_t next_gps_read = 0;
+Read joint_gps(std::size_t tick) {
+#ifdef TEST_NAV_LINK
+  if (tick == 8) return bytes("$GNRMC,120000,A,0000.030,N,00000.000,E,1,0,230324*06\r\n");
+  if (tick == 17) return bytes("$GNRMC,,V,,,,,,,,,,N*4D\r\n");
+  return bytes("");
+#else
+  switch (tick) {
+    case 8: return bytes("$GPRMC,101530,A,1200.000,S,17900.000,E,0,0,131226*0F\r\n");
+    case 9:
+      joint_fifo_overflow = true; // During read: the bytes must not renew the fix.
+      return bytes("$GPRMC,101533,A,1400.000,S,17900.000,E,3,0,131226*09\r\n$GPGGA,101533,1400.000,S,17900.000,E,1,09,1.1,100,M*15\r\n");
+    case 21: return bytes("$GPRMC,101536,A,1300.000,S,17900.000,E,2,0,131226*0A\r\n");
+    case 25: return bytes("$GPGGA,101536,1300.000,S,17900.000,E,1,09,1.1,100,M*17\r\n");
+    default: return bytes("");
+  }
+#endif
+}
+#endif
+#elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
+#ifdef OMNIRIQ_TEST_GNSS_SD
+constexpr Read capture = bytes("GNSS_SD_CAPTURE\n");
+const Read input[] = {
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    bytes("NAV_REPLAY\nNAV_REPLAY ARROW\nNAV_REPLAY MINIMAP\nNAV_REPLAY OTHER\nGNSS_TIME\nGNSS_TRIP_READY\nGNSS_SD_CAPTURE\n"),
+#else
+    capture,
+#endif
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    bytes("BENCH_INFO\nBENCH_STACK\nDTC_REPLAY\nNAV_RASTER\n"), bytes("GNSS_TIME\nGNSS_SD_CAPTURE\n"),
+    bytes("GNSS_TIME\nGNSS_SD_"), bytes("CAPTURE\r\n"), capture,
+    bytes("GNSS_TIME\nGNSS_SD_CAPTURE\n"), capture, capture, capture,
+    bytes("GNSS_TIME\nGNSS_SD_CAPTURE\n"),
+#else
+    bytes(""), capture, bytes("GNSS_SD_"), bytes("CAPTURE\r\n"), capture,
+    capture, capture, capture, capture, capture,
+#endif
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    bytes("GNSS_TRIP_START\nGNSS_TRIP_DISPLAY\nNAV_RASTER\n"),
+    bytes("GNSS_TRIP_READY\nGNSS_TRIP_START\nGNSS_SD_CAPTURE\n"),
+    bytes("GNSS_TRIP_DISPLAY\n"), bytes("GNSS_TRIP_DISPLAY\n"),
+    bytes("GNSS_TRIP_DISPLAY\nGNSS_TRIP_STOP\nGNSS_TRIP_DISPLAY\n"),
+    bytes("GNSS_TRIP_DISPLAY\nGNSS_TRIP_STOP\n"),
+    bytes("GNSS_TRIP_START\nGNSS_TRIP_STOP\n"),
+    bytes("STORAGE_INFO\nSTORAGE_CAPACITY\nGNSS_TRIP_DISPLAY\nBENCH_STACK\n"), bytes(""),
+#else
+    bytes("GNSS_TRIP_START\n"), bytes("GNSS_TRIP_START\nGNSS_SD_CAPTURE\n"),
+    bytes(""), bytes(""), bytes("GNSS_TRIP_STOP\n"), bytes("GNSS_TRIP_STOP\n"),
+    bytes("GNSS_TRIP_START\nGNSS_TRIP_STOP\n"),
+#endif
+};
+const Read gnss_input[] = {
+    bytes(""),
+    bytes("$GPRMC,101530,A,120"),
+    bytes("0.000,S,17900.000,E,20,45.25,131226*25\r\n"),
+    bytes("$GPGGA,101530,1200.000,S,17900.000,E,2,08,0.9,-12.5,M*1F\r\n"),
+    bytes(""), bytes(""), bytes(""),
+    bytes("$GPRMC,101537,A,1200.000,S,17900.000,E,0,45.25,131226*10\r\n" "$GPGGA,101537,1200.000,S,17900.000,E,1,09,1.1,100,M*17\r\n"),
+    bytes(""),
+    bytes("$GPRMC,101539,A,1200.000,S,17900.000,E,0,45.25,131226*1E\r\n" "$GPGGA,101539,1200.000,S,17900.000,E,1,09,1.1,100,M*19\r\n"),
+    bytes("$GNRMC,101540,V,,,,,,,131226,,,N*49\r\n"),
+    bytes("$GPRMC,101541,A,1200.000,S,17900.000,E,1,45.25,131226*10\r\n" "$GPGGA,101541,1200.000,S,17900.000,E,1,09,1.1,100,M*16\r\n"),
+    bytes("$GPRMC,101542,A,1200.000,S,17900.000,E,2,45.25,131226*10\r\n" "$GPGGA,101542,1200.000,S,17900.000,E,1,09,1.1,100,M*15\r\n"),
+    bytes("$GNRMC,101543,V,,,,,,,131226,,,N*4A\r\n"),
+    bytes("$GPRMC,101544,A,1200.000,S,17900.000,E,3,45.25,131226*17\r\n" "$GPGGA,101544,1200.000,S,17900.000,E,1,09,1.1,100,M*13\r\n"),
+    bytes("$GPRMC,101545,A,1200.000,S,17900.000,E,4,45.25,131226*11\r\n" "$GPGGA,101545,1200.000,S,17900.000,E,1,09,1.1,100,M*12\r\n"),
+    bytes(""), bytes(""),
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    bytes(""), bytes(""),
+#endif
+};
+#else
+constexpr Read gnss_query = bytes("GNSS_STATS\nGNSS\nDISPLAY_STATUS\n");
+const Read input[] = {
+    gnss_query, gnss_query, gnss_query, gnss_query,
+    gnss_query, gnss_query, gnss_query, gnss_query,
+};
+const Read gnss_input[] = {
+    bytes("$GPRMC,101530,A,12"),
+    bytes("00.000,S,17900.000,E,0,0,131226*0F\r\n"),
+    bytes("$GNRMC,101530.000,A,1200.010,S,17900.000,E,4,0,131226*0A\r\n"),
+    bytes("$GPRMC,101533,"),
+    {nullptr, -1},
+    bytes(""),
+    bytes("$GNRMC,101535,V,,,,,,,131226,,,N*4B\r\n"),
+    bytes("$GNRMC,101536,A,1300.000,S,17900.000,E,2,0,131226*14\r\n"),
+};
+#endif
+static_assert(sizeof(input) / sizeof(*input) == sizeof(gnss_input) / sizeof(*gnss_input), "one UART script step per loop");
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+motolink::GnssUart gps_uart{motolink::GnssUart::ResumePolicy::monitor_discontinuities};
+#else
+motolink::GnssUart gps_uart;
+#endif
+bool gps_installed = false;
+std::size_t next_gps_read = 0;
+#else
+const Read input[] = {
+    bytes("PI"), bytes(""), bytes("NG\r"), bytes("\nSTATUS\n"),
+    bytes("LED 5"), {nullptr, -1}, bytes("\r\nPING\n"),
+    bytes("LED\0 3\n"), bytes("GNSS_STATS\nDISPLAY_STATUS\nVERSION\nBENCH_STACK\nBENCH_INFO\nIMU_HEALTH\n"),
+    bytes("LED 5"), bytes("\r\nPING\n"),
+};
+#endif
+#ifdef TEST_SOAK
+constexpr unsigned read_count = 120;
+#else
+constexpr auto read_count = sizeof(input) / sizeof(*input);
+#endif
+std::size_t next_read = 0;
+unsigned delays = 0;
+unsigned resets = 0;
+enum class UartSetup { normal, owned, config_error, install_error };
+UartSetup uart_setup = UartSetup::normal;
+unsigned config_calls = 0;
+unsigned install_calls = 0;
+bool test_console_loss = false;
+unsigned console_events = 0;
+uart_event_type_t console_event_type = UART_DATA;
+struct Done {};
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+bool test_restart_guard = false;
+bool test_trip_overflow = false;
+bool test_capacity_age = false;
+bool test_batch_loss = false;
+// Ten complete fixes before the first worker step: eight can queue and
+// two must be refused. Then hold STOP long enough for drain and publication.
+#ifdef TEST_SOAK
+constexpr unsigned overflow_first = 1, overflow_last = 108, overflow_stop = 109;
+#elif defined(TEST_SD_NAV)
+constexpr unsigned overflow_first = 1, overflow_last = 5, overflow_stop = 6;
+#elif defined(TEST_SD_BLE)
+constexpr unsigned overflow_first = 1, overflow_last = 8, overflow_stop = 9;
+#else
+constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
+#endif
+static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
+Read overflow_console(std::size_t tick) {
+#if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+  if (tick == 0) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\nGNSS_TRIP_START\n");
+  if (tick == read_count - 1) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\n");
+#endif
+  switch (tick) {
+    case 0: return bytes("GNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
+    case overflow_last: return bytes("GNSS_TRIP_DISPLAY\n");
+    case overflow_stop: return bytes("GNSS_TRIP_STOP\nGNSS_TRIP_DISPLAY\n");
+#ifdef TEST_SD_BLE
+    case read_count - 2: return bytes("GNSS_TRIP_DISPLAY\nIMU_STATS\n");
+#else
+    case 18: return bytes("GNSS_TRIP_DISPLAY\n");
+#endif
+    case 19: return bytes("GNSS_TRIP_DISPLAY\nPING\n");
+    default: return bytes("");
+  }
+}
+int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
+  if (tick < overflow_first || tick > overflow_last) return 0;
+  auto sentence = [&](const char* body) {
+    unsigned checksum = 0;
+    for (auto c = body; *c; ++c) checksum ^= static_cast<unsigned char>(*c);
+    const int n = std::snprintf(dst, cap, "$%s*%02X\r\n", body, checksum);
+    assert(n > 0 && static_cast<unsigned>(n) < cap);
+    dst += n;
+    cap -= n;
+    return n;
+  };
+#if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+#ifdef TEST_SOAK
+  if (tick == 51) return sentence("GNRMC,101551,V,,,,,,,131226,,,N");
+  if (tick > 51 && tick < 59) return 0;
+#endif
+  if (std::getenv("FAST_FIX")) {
+    if (tick == 6) return sentence("GNRMC,101506,V,,,,,,,131226,,,N");
+    if (tick > 6) return 0;
+  } else if (tick % 2 == 0) return 0; // Two loop iterations per position.
+#endif
+#if defined(TEST_SD_NAV) || defined(TEST_NAV_LINK)
+  if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) return sentence("GNRMC,101503,V,,,,,,,131226,,,N");
+#ifdef TEST_LOCAL_GPX
+  const char* position = tick < 3 ? "4500.015,N,01000.000,E" : "4500.024,N,01000.000,E";
+  if (std::getenv("MAX_GPX")) {
+#ifdef TEST_SOAK
+    position = tick < 29 ? "4500.015,N,01000.000,E" :
+               tick < 59 ? "4500.060,N,01001.536,E" :
+               tick < 85 ? "4458.560,N,01001.566,E" : "4458.542,N,01001.566,E";
+#else
+    position = tick == 1 ? "4500.015,N,01000.000,E" :
+               tick == 3 ? "4500.060,N,01001.536,E" :
+               tick == 5 ? "4458.560,N,01001.566,E" : "4458.542,N,01001.566,E";
+#endif
+  } else if (std::getenv("VERTEX_FIX")) {
+    position = tick == 1 ? "4500.029,N,01000.000,E" :
+               tick == 3 ? "4500.030,N,01000.000,E" : "4500.031,N,01000.000,E";
+  }
+#else
+  const char* position = tick < 3 ? "0000.030,N,00000.000,E" : "0000.040,N,00000.000,E";
+#endif
+#else
+  const char* position = "1200.000,S,17900.000,E";
+#endif
+  char body[80];
+  std::snprintf(body, sizeof body, "GPRMC,10%04u,A,%s,1,0,131226",
+                static_cast<unsigned>(1500 + tick / 60 * 100 + tick % 60), position);
+  const auto rmc = sentence(body);
+  std::snprintf(body, sizeof body, "GPGGA,10%04u,%s,1,09,1.1,100,M",
+                static_cast<unsigned>(1500 + tick / 60 * 100 + tick % 60), position);
+  return rmc + sentence(body);
+}
+bool fail_sd_worker = false;
+unsigned worker_attempts = 0;
+struct Restart {};
+#endif
+}
+
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+extern bool fail_sd_mount;
+#endif
+
+bool uart_is_driver_installed(int port) {
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+  if (port == UART_NUM_1) return gps_installed;
+#endif
+  assert(port == UART_NUM_0);
+  return uart_setup == UartSetup::owned;
+}
+esp_err_t uart_param_config(int port, const uart_config_t* config) {
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+  if (port == UART_NUM_1) {
+    assert(!gps_installed && config->baud_rate == 9600);
+    return ESP_OK;
+  }
+#endif
+  ++config_calls;
+  assert(port == UART_NUM_0 && config->baud_rate == 115200 && uart_setup != UartSetup::owned);
+  return uart_setup == UartSetup::config_error ? ESP_ERR_INVALID_STATE : ESP_OK;
+}
+int xQueueReceive(void* queue, void* event, int ticks) {
+  assert(queue && ticks == 0);
+  if (queue == &console_events) {
+    if (!console_events) return 0;
+    --console_events;
+    static_cast<uart_event_t*>(event)->type = console_event_type;
+    return 1;
+  }
+#ifdef OMNIRIQ_TEST_GNSS_IMU
+  if (joint_fifo_overflow) {
+    joint_fifo_overflow = false;
+    static_cast<uart_event_t*>(event)->type = UART_FIFO_OVF;
+    return 1;
+  }
+#else
+  (void)event;
+#endif
+  return 0;
+}
+
+esp_err_t uart_driver_install(int port, int rx, int tx, int queue, void* handle, int flags) {
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+  if (port == UART_NUM_1) {
+    assert(!gps_installed && rx == 2048 && tx == 0 && flags == 0);
+#if defined(OMNIRIQ_TEST_GNSS_ASYNC) || defined(OMNIRIQ_TEST_GNSS_IMU)
+    assert(queue == 8 && handle);
+    *static_cast<void**>(handle) = &gps_installed;
+#else
+    assert(queue == 0 && !handle);
+#endif
+    gps_installed = true;
+    return ESP_OK;
+  }
+#endif
+  ++install_calls;
+  assert(port == UART_NUM_0 && rx == 2048 && tx == 0 && queue == 8 && handle && flags == 0);
+  *static_cast<void**>(handle) = &console_events;
+  assert(uart_setup == UartSetup::normal || uart_setup == UartSetup::install_error);
+  return uart_setup == UartSetup::install_error ? ESP_ERR_INVALID_STATE : ESP_OK;
+}
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+esp_err_t uart_set_pin(int port, int tx, int rx, int rts, int cts) {
+  assert(port == UART_NUM_1 && gps_installed && rx == CONFIG_MOTOLINK_GNSS_RX);
+  assert(tx == UART_PIN_NO_CHANGE && rts == UART_PIN_NO_CHANGE && cts == UART_PIN_NO_CHANGE);
+  return ESP_OK;
+}
+#endif
+esp_err_t uart_driver_delete(int port) {
+  if (port == UART_NUM_0) return ESP_OK;
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+  assert(port == UART_NUM_1 && gps_installed);
+  gps_installed = false;
+  return ESP_OK;
+#else
+  std::abort();
+#endif
+}
+int uart_read_bytes(int port, void* dst, unsigned cap, int wait) {
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+  if (port == UART_NUM_1) {
+    assert(gps_installed && cap == 128 && wait == 0 && next_gps_read < read_count);
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    if (test_trip_overflow) return overflow_gps(next_gps_read++, static_cast<char*>(dst), cap);
+#endif
+#ifdef OMNIRIQ_TEST_GNSS_IMU
+    const auto read = joint_gps(next_gps_read++);
+#else
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    const auto read = test_batch_loss && next_gps_read == 13 ? bytes("$GNRMC,101543,V,,,,,,,131226,,,N*4A\r\n" "$GPRMC,101543.50,A,1200.000,S,17900.000,E,3,45.25,131226*3B\r\n") :
+        gnss_input[next_gps_read];
+    ++next_gps_read;
+#else
+    const auto& read = gnss_input[next_gps_read++];
+#endif
+#endif
+    if (read.length > 0) {
+      assert(static_cast<unsigned>(read.length) <= cap);
+      std::memcpy(dst, read.bytes, read.length);
+    }
+    return read.length;
+  }
+#endif
+  assert(uart_setup == UartSetup::normal);
+  assert(port == UART_NUM_0 && cap == 128 && wait == 0 && next_read < read_count);
+  if (test_console_loss) {
+    const auto tick = next_read++;
+    if (tick == 1 || tick == 3 || tick == 7) {
+      console_events = tick == 7 ? 8 : 1;
+      console_event_type = tick == 7 ? UART_DATA : UART_FIFO_OVF;
+    }
+    const auto read = tick == 0 ? bytes("PI") : tick == 1 ? bytes("NG\n") :
+        tick == 2 || tick == 4 || tick == 6 || tick == 7 || tick == 9 ? bytes("PING\n") : bytes("");
+    if (read.length) std::memcpy(dst, read.bytes, read.length);
+    return read.length;
+  }
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  const auto failure_fixture = fail_sd_mount || fail_sd_worker;
+  const auto query = bytes("GNSS_TRIP_READY\nGNSS_TRIP_START\nGNSS\nDISPLAY_STATUS\nPING\nSTORAGE_INFO\nSTORAGE_CAPACITY\n");
+  const auto read = test_capacity_age ? (next_read == 3 ? bytes("STORAGE_CAPACITY\nSTORAGE_INFO\nPING\n") :
+      next_read < 6 ? bytes("STORAGE_CAPACITY\n") : bytes("")) :
+      test_trip_overflow ? overflow_console(next_read) :
+      failure_fixture ? (next_read == 3 ? query : bytes("")) : input[next_read];
+  ++next_read;
+#else
+#ifdef OMNIRIQ_TEST_GNSS_IMU
+  const auto tick = next_read++;
+  const bool query_gps = tick == 8 || tick == 9 || tick == 21 || tick == 25;
+  assert(!query_gps || input[tick].length == 0);
+  assert((tick != 3 && tick != 23) || input[tick].length == 0);
+  const auto read = (tick == 3 || tick == 23) ? bytes("BENCH_STACK\n") :
+      query_gps ? bytes("GNSS\n") : input[tick];
+#else
+  const auto& read = input[next_read++];
+#endif
+#endif
+  if (read.length > 0) {
+    assert(static_cast<unsigned>(read.length) <= cap);
+    std::memcpy(dst, read.bytes, read.length);
+  }
+  return read.length;
+}
+const esp_app_desc_t* esp_app_get_description() {
+  static const esp_app_desc_t desc{"fixture", {0x00, 0x01, 0x0f, 0x10, 0x80, 0xff, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f}};
+  return &desc;
+}
+std::uint32_t esp_get_free_heap_size() { return 123; }
+[[noreturn]] void esp_restart() {
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  if (test_restart_guard) throw Restart{};
+#endif
+  std::abort();
+}
+int esp_task_wdt_add(void*) { return 0; }
+int esp_task_wdt_reset() { ++resets; return 0; }
+std::int64_t esp_timer_get_time() {
+#if defined(OMNIRIQ_TEST_IMU)
+  // Keep the first 15 iterations intact, then sample at each 100 ms
+  // boundary and query on the following loop rather than waiting on a PC.
+  if (delays >= 15) return ((200 + (delays - 15) / 2 * 100) + (delays - 15) % 2 * 10) * 1000LL;
+  return delays * 10000LL;
+#elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  if (test_capacity_age) return (UINT32_MAX - 1500LL + delays * 1000LL) * 1000LL;
+#endif
+  return delays * 1000000LL;  // Advance simulated clock without waiting.
+#else
+  return delays * 10000LL + (delays >= 10 ? 5000000LL : 0);
+#endif
+}
+int esp_read_mac(std::uint8_t* mac, int kind) {
+  assert(kind == ESP_MAC_BT);
+  const std::uint8_t value[] = {2, 0, 0, 0, 0, 1};
+  std::memcpy(mac, value, sizeof(value));
+  return 0;
+}
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+static void (*sd_entry)(void*);
+static thread_local bool worker_running;
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+#include <future>
+#include <thread>
+static std::promise<void> blocked, resume;
+static unsigned stalled_samples;
+extern "C" size_t __real_fwrite(const void*, size_t, size_t, FILE*);
+extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* file) {
+  static bool first = true;
+  if (worker_running && size == 22 && first && !std::getenv("MAX_GPX")) {
+    first = false;
+    blocked.set_value();
+    assert(resume.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+  }
+  return __real_fwrite(ptr, size, n, file);
+}
+#endif
+struct WorkerYield {};
+int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* arg,
+                unsigned priority, void* handle) {
+  assert(!sd_entry && std::strcmp(name, "gnss_sd") == 0 && stack >= 4096 &&
+         !arg && priority > 0 && !handle);
+  ++worker_attempts;
+  if (fail_sd_worker) return 0;
+  sd_entry = entry;
+  return 1;
+}
+#endif
+void vTaskDelay(int ticks) {
+  assert(ticks == 10);
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  // Deterministic alternate scheduling; concurrent stalled I/O is tested
+  // separately against the same writer and Storage in storage_host.
+  if (worker_running) throw WorkerYield{};
+  assert(bool(sd_entry) == (!fail_sd_mount && !fail_sd_worker));
+#ifdef TEST_SD_NAV
+  std::fprintf(stderr, "end %u\n", delays);
+  constexpr unsigned resume_writer = overflow_stop;
+#else
+  constexpr unsigned resume_writer = overflow_last;
+#endif
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  static std::thread writer;
+  if (!std::getenv("MAX_GPX") && delays == 1) {
+    writer = std::thread([] {
+      worker_running = true;
+      try { sd_entry(nullptr); std::abort(); } catch (const WorkerYield&) {}
+    });
+    assert(blocked.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+  }
+  if (!std::getenv("MAX_GPX") && delays == 6) {
+    assert(stalled_samples == 5);
+    resume.set_value();
+    writer.join();
+  }
+#endif
+#ifdef TEST_SOAK
+  // Withhold worker scheduling during four bursts, including resubscription.
+  if (delays < 100 && delays % 28 >= 1 && delays % 28 <= 7) {
+    std::fprintf(stderr, "paused %u\n", delays);
+  } else
+#endif
+  if (sd_entry && (!test_capacity_age || delays == 0 || delays >= 4) &&
+      (!test_restart_guard || delays != 15) &&
+      (!test_trip_overflow || std::getenv("MAX_GPX") || delays >= resume_writer)) {
+    worker_running = true;
+    try { sd_entry(nullptr); std::abort(); }
+    catch (const WorkerYield&) { worker_running = false; }
+  }
+#endif
+  if (++delays == read_count) throw Done{};
+}
+
+namespace motolink {
+#ifdef OMNIRIQ_TEST_IMU
+#ifndef TEST_NAV_LINK
+bool Ble::begin(uint32_t, const char*) {
+  state_ = BleState::starting;
+  return true;
+}
+void Ble::process(uint32_t now) {
+  switch (now) {
+    case 20: state_ = BleState::advertising; break;
+    case 100: state_ = BleState::connected; break;
+    case 120: state_ = BleState::starting; break;
+    case 130: state_ = BleState::failed; break;
+    case 140: state_ = BleState::advertising; break; // Force a state to check the fault latch.
+    default: break;
+  }
+}
+#endif
+ImuSample Imu::read(uint32_t now) {
+  ++sampled;
+  assert(now == sampled * 100u);
+  ImuSample sample{};
+  sample.timestamp_ms = now;
+#ifdef TEST_NAV_LINK
+  sample.valid = true;
+  sample.az = 8192;
+  sample.ax = sampled * 1024;
+  last_read_state_ = ReadState::valid;
+  return sample;
+#else
+  switch (now) {
+    case 200: last_read_state_ = ReadState::not_ready; return sample;
+    case 300: last_read_state_ = ReadState::read_failed; return sample;
+    case 400: last_read_state_ = ReadState::temperature_invalid; return sample;
+    case 500: last_read_state_ = ReadState::inactive; return sample;
+    default: break;
+  }
+  sample.valid = true;
+  last_read_state_ = ReadState::valid;
+  sample.az = 8192; // Synthetic 1g in native counts.
+  if (now == 700) sample.gx = 600; // Above the legacy wire field's range.
+  return sample;
+#endif
+}
+#ifndef TEST_NAV_LINK
+ImuNotifyResult Ble::try_notify_imu(const ImuPayload& frame) {
+  ++notify_attempts;
+  assert(frame.az == 1000);
+  if (frame.timestamp_ms == 100) {
+    assert(notify_attempts == 1 && state() == BleState::connected);
+    return ImuNotifyResult::queued; // Accepted locally, not received over radio.
+  }
+  assert(frame.timestamp_ms == 600 && notify_attempts == 2 && state() == BleState::advertising);
+  return ImuNotifyResult::not_connected;
+}
+#endif
+#endif
+
+uint32_t board_init(const BoardConfig& config, uint32_t now, Nmea*, Imu*, Ble* ble, Storage* storage,
+                    Can*, MotoCanClient*, PowerMonitor*, StatusLed*, ServiceButton*) {
+  (void)storage;
+#ifdef OMNIRIQ_TEST_IMU
+  if (!ble->begin(now)) std::abort();
+#ifdef OMNIRIQ_TEST_GNSS_IMU
+  assert(gps_uart.begin(config.gnss_rx, config.gnss_baud) == ESP_OK);
+  return MOD_GNSS | MOD_IMU | MOD_BLE;
+#else
+  (void)config;
+  return MOD_IMU | MOD_BLE;
+#endif
+#elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
+  (void)now;
+  (void)ble;
+  const uint32_t gps = gps_uart.begin(config.gnss_rx, config.gnss_baud) == ESP_OK ? MOD_GNSS : 0u;
+#ifdef OMNIRIQ_TEST_GNSS_SD
+  const bool mounted = storage->begin(now);
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  assert(mounted == !fail_sd_mount);
+#else
+  assert(mounted);
+#endif
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  assert(mounted);
+#ifdef TEST_SD_BLE
+  assert(ble->begin(now));
+  subscribe_demo_peer();
+  return gps | MOD_STORAGE | MOD_IMU | MOD_BLE;
+#else
+  return gps | MOD_STORAGE | MOD_IMU;
+#endif
+#else
+  return gps | (mounted ? MOD_STORAGE : 0u);
+#endif
+#else
+  return gps;
+#endif
+#else
+  (void)config;
+  // Emulate failed GNSS initialization without a receiver or ESP-IDF.
+  (void)now;
+  (void)ble;
+  return 0;
+#endif
+}
+void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
+                  MotoCanClient*, PowerMonitor*, StatusLed*, ServiceButton*) {
+  (void)sd;
+#ifdef OMNIRIQ_TEST_IMU
+#ifdef OMNIRIQ_TEST_GNSS_IMU
+  gps_uart.poll(*nmea, now);
+#ifdef TEST_NAV_LINK
+  if (now == 20) subscribe_demo_peer();
+#else
+  if (now == 100) assert(!nmea->navigation(now).valid);
+#endif
+#else
+  (void)nmea;
+#endif
+  ble->process(now);
+#elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
+#ifdef TEST_SD_BLE
+  reconnect_during_append(now);
+  ble->process(now);
+#else
+  (void)ble;
+#endif
+  gps_uart.poll(*nmea, now);
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  assert(sd == nullptr);
+#endif
+#if defined(OMNIRIQ_TEST_GNSS_SD) && !defined(OMNIRIQ_TEST_GNSS_ASYNC)
+  if (delays == 3) {
+    // Even after a complete fix, nothing is recorded while the command
+    // remains incomplete (the fixture supplies its final bytes next tick).
+    DIR* logs = opendir(MOTOLINK_STORAGE_MOUNT_PATH "/logs");
+    assert(logs);
+    unsigned entries = 0;
+    while (const auto* e = readdir(logs)) {
+      if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0) ++entries;
+    }
+    assert(closedir(logs) == 0 && entries == 0);
+  }
+  if (delays == 7) fail_snapshot_rename = true;
+  if (delays == 8) assert(!fail_snapshot_rename);
+#endif
+#else
+  (void)nmea;
+  (void)now;
+  (void)ble;
+#endif
+}
+#ifndef OMNIRIQ_TEST_IMU
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+ImuSample Imu::read(uint32_t now) {
+  if (delays >= 2 && delays <= 6) {
+    assert(now == (stalled_samples + 2) * 1000u);
+    ++stalled_samples;
+  }
+  ImuSample sample{};
+  sample.timestamp_ms = now;
+  sample.valid = true;
+  sample.ax = (delays % 32) * 1024;
+  return sample;
+}
+#ifndef TEST_SD_BLE
+ImuNotifyResult Ble::try_notify_imu(const ImuPayload&) { return ImuNotifyResult::unavailable; }
+#endif
+#else
+ImuSample Imu::read(uint32_t) { std::abort(); }
+ImuNotifyResult Ble::try_notify_imu(const ImuPayload&) { std::abort(); }
+#endif
+#endif
+#ifndef OMNIRIQ_TEST_GNSS_SD
+uint32_t Storage::free_bytes() const { return 0; }
+uint32_t Storage::total_bytes() const { return 0; }
+bool Storage::is_card_present() const { return false; }
+#endif
+bool Can::set_filter(uint8_t, const CanFilter&) { std::abort(); }
+ButtonEvent ServiceButton::poll(uint32_t) {
+#if defined(OMNIRIQ_TEST_GNSS_ASYNC)
+  if (test_restart_guard && (delays == 12 || delays == 15 ||
+                            delays == 16 || delays == 17 || delays == 19))
+    return ButtonEvent::long_press;
+#elif defined(OMNIRIQ_TEST_IMU)
+#ifdef TEST_NAV_LINK
+  if (delays == 15) return ButtonEvent::short_press;
+#else
+  if (delays == 6 || delays == 13) return ButtonEvent::short_press;
+#endif
+#elif defined(OMNIRIQ_TEST_GNSS_ACTIVE) && !defined(OMNIRIQ_TEST_GNSS_SD)
+  if (delays == 1) return ButtonEvent::short_press;
+#endif
+  return ButtonEvent::none;
+}
+void StatusLed::set_pattern(LedPattern pattern) {
+#ifdef OMNIRIQ_TEST_IMU
+#ifdef TEST_NAV_LINK
+  assert(pattern != LedPattern::fast_blink);
+#else
+  const auto expected = delays >= 13 ? LedPattern::fast_blink
+      : delays >= 6 ? LedPattern::triple_blink : LedPattern::breathing;
+  assert(delays >= 2 && pattern == expected);
+#endif
+#elif defined(OMNIRIQ_TEST_GNSS_SD)
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  if (test_trip_overflow) {
+#if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+#ifdef TEST_SOAK
+    const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
+#else
+    const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :
+                      std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);
+#endif
+#elif defined(TEST_SD_NAV)
+    const bool live = delays >= 1 && delays <= 8 && delays != 3;
+#else
+    const bool live = delays >= overflow_first && delays <= overflow_last + 3;
+#endif
+    assert(pattern == (live ? LedPattern::heartbeat : LedPattern::breathing));
+    return;
+  }
+#endif
+  const bool fix = (delays >= 2 && delays <= 4) || (delays >= 7 && delays <= 9) ||
+                   (delays >= 11 && delays <= 18 && delays != 13)
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+                   || (test_batch_loss && delays == 13)
+#endif
+                   ;
+  assert(pattern == (fix ? LedPattern::heartbeat : LedPattern::breathing));
+#elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
+  const bool fix = (delays >= 1 && delays <= 3) || delays == 7;
+  const auto expected = delays == 1 ? LedPattern::triple_blink
+      : fix ? LedPattern::heartbeat : LedPattern::breathing;
+  assert(pattern == expected);
+#else
+  // A truncated or corrupt LED command must not actuate any other pattern.
+  assert(pattern == LedPattern::fast_blink);
+#endif
+}
+}
+
+#if defined(OMNIRIQ_TEST_GNSS_IMU) || defined(OMNIRIQ_TEST_GNSS_ASYNC)
+#ifdef TEST_NAV_LINK
+static unsigned heap_queries;
+std::size_t heap_caps_get_minimum_free_size(std::uint32_t caps) {
+  assert(caps == (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+#ifdef TEST_SD_BLE
+  assert(next_read == (heap_queries == 0 ? 1u : read_count));
+#else
+  assert(next_read == (heap_queries == 0 ? 4u : 24u));
+#endif
+  ++heap_queries;
+  return heap_queries == 1 ? 98765u : 76543u; // Simulated bytes.
+}
+#endif
+unsigned uxTaskGetStackHighWaterMark(void* handle) {
+  assert(handle == nullptr);
+  return next_read < 10 ? 1203u : 0u; // Faked byte counts, zero is not "unavailable".
+}
+#endif
+
+#ifdef TEST_NAV_LINK
+bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, std::size_t count) {
+  static unsigned tick = 0, calls = 0, expected_row = 0, previous = 0;
+  if (tick != delays) { tick = delays; calls = 0; }
+  assert(++calls <= 8);
+  if (previous != generation) {
+    assert(generation > previous);
+    previous = generation;
+    expected_row = 0;
+  }
+  assert(row == expected_row && count == 240 * 16);
+  if (std::getenv("FAST_FIX") && (delays == 2 || delays == 4 || delays == 6)) {
+    std::fprintf(stderr, "BUSY %u %u %u\n", delays, generation, row);
+    return false;
+  }
+#ifdef TEST_SOAK
+  if ((delays >= 51 && delays < 59) || delays >= 111) {
+#else
+  if (delays >= 17) {
+    assert(generation == 4);
+#endif
+    for (std::size_t i = 0; i < count; ++i)
+      assert(pixels[i] != 0xF79F && pixels[i] != 0xBAFE && pixels[i] != 0xCEBF);
+  }
+  if (std::getenv("TEST_BUSY") && delays >= 15 && delays < 20 &&
+      (delays >= 17 || row >= 64)) {
+    std::fprintf(stderr, "BUSY %u %u %u\n", delays, generation, row);
+    return false;
+  }
+  expected_row += 16;
+  return true;
+}
+#endif
+
+extern "C" void app_main();
+int main(int argc, char** argv) {
+#ifdef TEST_SD_NAV
+  std::setbuf(stdout, nullptr); // Preserve ordering with the simulated writer trace.
+#endif
+  if (argc == 2) {
+    if (std::strcmp(argv[1], "owned") == 0) uart_setup = UartSetup::owned;
+    else if (std::strcmp(argv[1], "config-error") == 0) uart_setup = UartSetup::config_error;
+    else if (std::strcmp(argv[1], "console-loss") == 0) test_console_loss = true;
+    else if (std::strcmp(argv[1], "install-error") == 0) uart_setup = UartSetup::install_error;
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    else if (std::strcmp(argv[1], "batch-loss") == 0) test_batch_loss = true;
+    else if (std::strcmp(argv[1], "capacity-age") == 0) test_capacity_age = true;
+    else if (std::strcmp(argv[1], "trip-rename-error") == 0) {
+      test_trip_overflow = true;
+      fail_snapshot_rename = true;
+    }
+    else if (std::strcmp(argv[1], "trip-overflow") == 0) test_trip_overflow = true;
+    else if (std::strcmp(argv[1], "restart-guard") == 0) test_restart_guard = true;
+    else if (std::strcmp(argv[1], "sd-mount-failure") == 0) fail_sd_mount = true;
+    else if (std::strcmp(argv[1], "sd-worker-failure") == 0) fail_sd_worker = true;
+#endif
+    else return 2;
+  } else if (argc != 1) return 2;
+  try {
+    app_main();
+    return 1;
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+  } catch (const Restart&) {
+    if (delays != 19 || next_read != 19) {
+      std::fprintf(stderr, "unexpected restart on tick %u\n", delays);
+      return 43;
+    }
+    return 0;
+#endif
+  } catch (const Done&) {
+#ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    if (test_restart_guard) return 44;
+    assert(worker_attempts == (fail_sd_mount ? 0u : 1u));
+#endif
+    assert(resets == read_count);
+    assert(next_read == (uart_setup == UartSetup::normal ? read_count : 0));
+    assert(config_calls == (uart_setup == UartSetup::owned ? 0u : 1u));
+    assert(install_calls == (uart_setup == UartSetup::owned || uart_setup == UartSetup::config_error ? 0u : 1u));
+#ifdef OMNIRIQ_TEST_IMU
+#ifdef TEST_NAV_LINK
+    assert(heap_queries == 2);
+    assert(sampled == 7);
+#else
+    assert(sampled == 7 && notify_attempts == 2);
+#endif
+#endif
+#ifdef OMNIRIQ_TEST_GNSS_ACTIVE
+    assert(next_gps_read == read_count);
+    if (gps_uart.end() != ESP_OK || gps_installed) return 1;
+#endif
+  }
+}

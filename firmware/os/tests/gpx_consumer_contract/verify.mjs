@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const [consumer, directory] = process.argv.slice(2);
+const {summarizeGpx, GPX_INPUT_LIMIT} = await import(pathToFileURL(resolve(consumer)));
+const read = name => readFileSync(join(directory, name + '.gpx'), 'utf8');
+const source = read('two-segments');
+assert.ok(!source.includes('<time>'));
+const summary = summarizeGpx(source);
+assert.equal(summary.points, 4);
+assert.equal(summary.segments, 2);
+assert.ok(Math.abs(summary.distanceKm - 0.2223898533) < 1e-8);
+const bridged = summarizeGpx(source.replace(/<\/trkseg>\s*<trkseg>/, ''));
+assert.ok(Math.abs(bridged.distanceKm - 111.30612157) < 1e-7);
+assert.deepEqual(summarizeGpx(read('two-singletons')), {points: 2, segments: 2, distanceKm: 0});
+assert.deepEqual(summarizeGpx(read("console-trip")), {points: 2, segments: 2, distanceKm: 0});
+assert.equal(GPX_INPUT_LIMIT, 500000);
+assert.ok(read('above-preview-limit').length > GPX_INPUT_LIMIT);
+assert.throws(() => summarizeGpx(read('above-preview-limit')), /limite/);
+console.log(JSON.stringify({summary, falseCrossGapKm: bridged.distanceKm, previewLimit: GPX_INPUT_LIMIT}));

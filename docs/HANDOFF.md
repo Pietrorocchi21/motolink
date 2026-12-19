@@ -1,5 +1,13 @@
 # MotoLink — HANDOFF per nuovo account ChatGPT / Codex
 
+## Aggiornamento del 19 dicembre 2026 · ramo di banco
+
+La baseline corrente è in [roadmap](roadmap.md). Le note del 9 dicembre sotto descrivono master. Il banco usa `firmware/os`. App e API sono verificate separatamente sui branch indicati nella roadmap. Nessuna integrazione end-to-end dimostrata.
+
+Per ripetere le prove seguire il README. La suite PC include 120 cicli simulati, 512 punti di rotta, quattro pause del worker SD e quattro riconnessioni BLE. Sono attese 111 notifiche accettate dall’API simulata e due segmenti da 25 punti. L’assenza di ricezione fisica verificata rimane un limite. Con IDF attivo, `bash firmware/os/tests/bench_images.sh` confronta i due profili sul commit HEAD e rifiuta manifest e immagini scambiati. BENCH_INFO riporta il digest ELF, distinto dall’hash del .bin.
+
+Prossimo test PC: saturare la coda SD, provocare un errore di scrittura e avviare esplicitamente un secondo viaggio. Verificare isolamento dei dati e stato USB. Prima del banco confermare revisione e moduli, poi seguire [la procedura USB](OMNIRIQ_USB.md). Tenere tracce, log e immagini contenenti coordinate fuori da Git.
+
 **Ultimo aggiornamento:** 9 dicembre 2026  
 **Repository:** https://github.com/Pietrorocchi21/motolink  
 **Branch:** master

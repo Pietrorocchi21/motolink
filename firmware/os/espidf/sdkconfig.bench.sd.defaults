@@ -1,0 +1,6 @@
+# Build-only storage profile: never combine with sdkconfig.bench.imu.defaults.
+CONFIG_MOTOLINK_STORAGE_ENABLED=y
+CONFIG_MOTOLINK_IMU_ENABLED=n
+# Historic timestamped log filenames exceed the FAT 8.3 limit.
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_MOTOLINK_STORAGE_PROBE=y

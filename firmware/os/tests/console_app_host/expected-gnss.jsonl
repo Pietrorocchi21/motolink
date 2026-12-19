@@ -1,0 +1,13 @@
+{"reply":"PONG","protocol":1}
+{"state":2,"fault":100,"uptime_ms":30,"heap_free":123,"gnss_enabled":true,"fix":false,"imu":"off","ble":"off","storage":"off","can":"off","mac":"020000000001"}
+{"error":"invalid_line"}
+{"reply":"PONG","protocol":1}
+{"error":"invalid_line"}
+{"fix_state":"no_data","rmc_accepted":0,"frames_rejected":0}
+{"screen":"fault","link":"off","fault":100,"speed_kmh":null}
+{"firmware":"MotoLink","version":"fixture","protocol":1}
+{"error":"unknown_command"}
+{"error":"unknown_command"}
+{"error":"unknown_command"}
+{"error":"invalid_line"}
+{"reply":"PONG","protocol":1}

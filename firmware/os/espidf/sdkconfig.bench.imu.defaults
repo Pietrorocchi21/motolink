@@ -1,0 +1,4 @@
+# Build-only BMI270 profile; not a pinout or flash approval.
+CONFIG_MOTOLINK_IMU_ENABLED=y
+CONFIG_MOTOLINK_IMU_POLL_STATS=y
+CONFIG_MOTOLINK_BENCH_BUILD_ID=y

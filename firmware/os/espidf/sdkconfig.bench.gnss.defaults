@@ -1,0 +1,3 @@
+# Build-only GNSS profile. No GNSS hardware/cabling assertion.
+CONFIG_MOTOLINK_GNSS_ENABLED=y
+CONFIG_MOTOLINK_BLE_ENABLED=n
