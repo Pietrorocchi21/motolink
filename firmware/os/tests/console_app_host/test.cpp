@@ -195,6 +195,8 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+  if (std::getenv("IMU_GAP") && (tick == 2 || tick == 4 || tick == 8 || tick == 11))
+    return bytes("STATUS\nIMU\nIMU_STATS\n");
   if (std::getenv("BOOT_IMU_FAIL")) return bytes("BENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
 #ifdef TEST_SOAK
   if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
@@ -725,6 +727,12 @@ ImuSample Imu::read(uint32_t now) {
   ImuSample sample{};
   sample.timestamp_ms = now;
   sample.valid = true;
+  if (std::getenv("IMU_GAP") && delays >= 2 && delays <= 9) {
+    last_read_state_ = ReadState::read_failed;
+    sample.valid = false;
+    return sample;
+  }
+  last_read_state_ = ReadState::valid;
   sample.ax = (delays % 32) * 1024;
   return sample;
 }

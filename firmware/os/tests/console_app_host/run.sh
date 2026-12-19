@@ -105,6 +105,30 @@ print("PASS: N16R8 bands, fix loss, GATT resubscription, SD stall, two GPX segme
 PYINTEGRATED
     # Keep the default route and its saved log intact.
     mv "$tmp/$profile/logs" "$tmp/nav16-logs"
+    IMU_GAP=1 "$tmp/console_app" trip-overflow > "$tmp/gap.out" 2> "$tmp/gap.events" || { cat "$tmp/gap.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/gap-logs"
+    cmp "$tmp/nav16-logs/gnss_0.bin" "$tmp/gap-logs/gnss_0.bin"
+    python3 -B - "$tmp" <<'PYGAP'
+import json
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+events = (root / "gap.events").read_text().splitlines()
+assert [s for s in events if s.startswith("GATT ")] == [
+    f"GATT accepted {i * 1000}" for i in range(1, 20) if not 2 <= i <= 9], events
+assert [s for s in events if s.startswith("DEMO ")] == [
+    s for s in (root / "nav16.events").read_text().splitlines() if s.startswith("DEMO ")]
+rows = list(map(json.loads, (root / "gap.out").read_text().splitlines()))
+status = [r for r in rows if "imu" in r]
+assert len(status) == 4 and all(r["imu"] == "active" and r["ble"] == "connected" for r in status), status
+# USB precedes each poll. At tick 2 the prior valid sample is already 1 s old.
+assert [r for r in rows if "valid" in r] == [{"valid": False}] * 4, rows
+assert [(r["valid_samples"], r["notify_queued"]) for r in rows if "valid_samples" in r] == [
+    (1, 1), (1, 1), (1, 1), (2, 2), (9, 9)], rows
+assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in rows
+print("PASS: eight IMU read failures, continuous GNSS and fresh GATT recovery")
+PYGAP
     cp -R include "$tmp/local-route"
     python3 -B tools/gpx_demo.py tests/demo_track.gpx --turn 3:left > "$tmp/local-route/motolink/demo_primary.inc"
     "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/local-app"
