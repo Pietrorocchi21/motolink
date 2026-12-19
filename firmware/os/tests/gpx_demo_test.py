@@ -87,3 +87,62 @@ int main() {
                     "-o", work / "test"], check=True)
     subprocess.run([work / "test"], check=True)
 print("PASS: V1 to GPX to NMEA demo, explicit right at 84 m")
+
+# A bend without a cue precedes three explicit turns about 45 m apart.
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    track = work / "close.gpx"
+    track.write_text("""<gpx><trk><trkseg>
+      <trkpt lat="0" lon="0"/>
+      <trkpt lat="0.0003" lon="0.0003"/>
+      <trkpt lat="0.0006" lon="0.0003"/>
+      <trkpt lat="0.0006" lon="0.0007"/>
+      <trkpt lat="0.0010" lon="0.0007"/>
+      <trkpt lat="0.0010" lon="0.0011"/>
+    </trkseg></trk></gpx>""")
+    shutil.copytree(root / "include", work / "include")
+    route = subprocess.check_output(cli + [track, "--turn", "3:right", "--turn", "4:left",
+                                           "--turn", "5:right"])
+    (work / "include/motolink/demo_primary.inc").write_bytes(route)
+    source = work / "close.cpp"
+    source.write_text(r"""
+#include "motolink/gnss_demo_route.hpp"
+#include <cassert>
+#include <cstdio>
+using namespace motolink;
+int main() {
+  Nmea rx;
+  GnssDemoRoute demo;
+  uint32_t now = 0;
+  auto sample = [&](const char* position, TurnCue turn, unsigned meters, unsigned vertex) {
+    now += 500;
+    char body[100], line[120];
+    std::snprintf(body, sizeof body, "GNRMC,1200%02u,%s", unsigned(now / 500), position);
+    unsigned sum = 0;
+    for (const char* p = body; *p; ++p) sum ^= *p;
+    std::snprintf(line, sizeof line, "$%s*%02X\r\n", body, sum);
+    for (const char* p = line; *p; ++p) rx.feed(*p, now);
+    const auto a = demo.update(rx, now);
+    demo.toggle_layout();
+    const auto b = demo.update(rx, now);
+    assert(a.layout != b.layout && a.arc_permyriad == b.arc_permyriad);
+    assert(a.cue.turn == b.cue.turn && a.cue.meters == b.cue.meters);
+    assert(a.maneuver == b.maneuver && a.status == b.status);
+    assert(a.cue.turn == turn && a.cue.meters == meters && a.maneuver == vertex);
+    assert(a.sampled_ms == now && demo.geometry().turn_vertex == vertex);
+    MapSlice slice{};
+    assert(make_map_slice(a.layout == NavigationLayout::minimap ? a : b, demo.geometry(), slice));
+  };
+  // 47.23 m diagonal plus 33.4 m north, rounded up, not the 75 m chord.
+  sample("A,0000.000,N,00000.000,E,1,0,230324", TurnCue::right, 81, 2);
+  sample("A,0000.033,N,00000.018,E,1,0,230324", TurnCue::right, 6, 2);
+  sample("A,0000.036,N,00000.024,E,1,0,230324", TurnCue::left, 34, 3);
+  sample("A,0000.036,N,00000.039,E,1,0,230324", TurnCue::left, 6, 3);
+  sample("A,0000.042,N,00000.042,E,1,0,230324", TurnCue::right, 34, 4);
+}
+""")
+    subprocess.run(["c++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
+                    "-I", work / "include", source, root / "src/nmea.cpp",
+                    "-o", work / "close"], check=True)
+    subprocess.run([work / "close"], check=True)
+print("PASS: three close GPX turns through NMEA in both layouts")
