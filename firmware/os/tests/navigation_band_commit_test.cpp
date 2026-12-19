@@ -1,5 +1,6 @@
 #include "motolink/navigation_band_commit.hpp"
 
+#include "motolink/navigation_band_lease.hpp"
 #include <algorithm>
 #include <cassert>
 #include <vector>
@@ -88,6 +89,47 @@ void exercise(unsigned size) {
     return ok;
   }) == Result::interrupted && !output.confirmed() && calls == transfers);
   redraw(waiting, no_gps);
+  // Fake transport reads the borrowed pointer only at completion.
+  NavigationBandLease lease(size, scratch.data() + 1, size * band);
+  static_assert(sizeof(lease) <= 64, "keep only transfer metadata");
+  auto deliver = [&](NavigationBandLease::Band held) {
+    assert(held.ticket && held.pixels == scratch.data() + 1);
+    assert(held.words == size * held.rows && held.row + held.rows <= size);
+    std::copy_n(held.pixels, held.words, panel.data() + held.row * size);
+    assert(lease.complete(held.ticket, true));
+  };
+  // Leave an arrow-bearing band in flight across two new generations.
+  const unsigned stop = (size / 3 / band) * band;
+  for (unsigned row = 0; row < stop; row += band)
+    deliver(lease.acquire(0xfffffffeu, guiding, &map));
+  auto held = lease.acquire(0xfffffffeu, guiding, &map);
+  assert(held.row == stop && held.ticket);
+  const auto frozen = scratch;
+  auto opposite = guiding;
+  opposite.cue.turn = TurnCue::right;
+  assert(!lease.acquire(0xffffffffu, opposite, nullptr).ticket);
+  assert(!lease.complete(held.ticket - 1, true));
+  assert(!lease.acquire(0, waiting, nullptr).ticket);
+  assert(scratch == frozen && lease.pending() && !lease.confirmed());
+  deliver(held);
+  assert(!lease.confirmed() && !lease.pending() && panel != no_gps);
+  assert(!lease.acquire(0xffffffffu, opposite, nullptr).ticket);
+  for (unsigned row = 0; row < size; row += band) {
+    auto latest = lease.acquire(0, waiting, nullptr);
+    assert(latest.row == row && latest.rows == std::min(band, size - row));
+    assert(!lease.complete(held.ticket, true) && lease.pending() && !lease.confirmed());
+    deliver(latest);
+  }
+  assert(lease.confirmed() && panel == no_gps);
+  assert(!lease.acquire(0, waiting, nullptr).ticket);
+  auto failed = lease.acquire(1, opposite, nullptr);
+  assert(failed.ticket && lease.complete(failed.ticket, false) && !lease.confirmed());
+  for (unsigned row = 0; row < size; row += band) {
+    auto retry = lease.acquire(1, opposite, nullptr);
+    assert(retry.row == row);
+    deliver(retry);
+  }
+  assert(lease.confirmed() && panel == expected(opposite, nullptr));
   assert(scratch.front() == 0xDEAD && scratch.back() == 0xDEAD);
 }
 
