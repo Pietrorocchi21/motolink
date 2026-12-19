@@ -54,6 +54,11 @@ void check_map(unsigned size) {
   }
   constexpr uint16_t route_ink = 0x7C39, position_ink = 0xCEBF;
   assert(painted >= 60);
+  if (size == 240) {
+    // Midway along the straight approach, away from the position marker.
+    const auto row = full.begin() + (202 * size / 256) * size;
+    assert(std::count(row, row + size, route_ink) == 5);
+  }
   assert(full[(216 * size / 256) * size + 139 * size / 256] == position_ink);
   assert(std::count(full.begin(), full.end(), position_ink) == (size < 192 ? 13 : 25));
   assert(std::count(full.begin(), full.end(), route_ink) > 40);

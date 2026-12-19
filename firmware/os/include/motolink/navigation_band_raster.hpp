@@ -161,7 +161,10 @@ class NavigationBandRaster {
 
   static void segment(Pixel a, Pixel b, uint16_t color, unsigned size,
                       int first, int end, uint16_t* out) {
-    if ((a.y + 1 < first && b.y + 1 < first) || (a.y - 1 >= end && b.y - 1 >= end)) return;
+    // Widen the route within the existing marker inset on the 240 px dial.
+    const int radius = size == 240 ? 2 : 1;
+    if ((a.y + radius < first && b.y + radius < first) ||
+        (a.y - radius >= end && b.y - radius >= end)) return;
     const int dx = a.x < b.x ? b.x - a.x : a.x - b.x;
     const int dy = a.y < b.y ? a.y - b.y : b.y - a.y;
     const int sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1;
@@ -169,7 +172,7 @@ class NavigationBandRaster {
     // Band clipping is on writes; stepping from the true endpoint makes the
     // pixel path invariant across band heights.
     while (true) {
-      dab(a, 1, color, size, first, end, out);
+      dab(a, radius, color, size, first, end, out);
       if (a.x == b.x && a.y == b.y) return;
       const int e2 = 2 * err;
       if (e2 >= dy) { err += dy; a.x += sx; }

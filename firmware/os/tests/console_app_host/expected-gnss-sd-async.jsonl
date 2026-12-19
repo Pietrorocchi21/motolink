@@ -8,7 +8,7 @@
 {"elf_sha256":"00010f1080ff060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"}
 {"task":"main","min_free_stack_bytes":1203}
 {"dtc_replay":"synthetic","waiting":true,"no_response":true,"complete_without_codes":true,"unassociated_code":"U3FFE","expired":true,"after_invalidate_unavailable":true}
-{"nav_raster":"synthetic","size":240,"band_rows":16,"scratch_bytes":7680,"fnv1a_rgb565le":{"arrow":"2b35d0b3","fade":"79226372","map":"814c0de7","waiting":"751f3d6f","recovered":"a3f80c0c"}}
+{"nav_raster":"synthetic","size":240,"band_rows":16,"scratch_bytes":7680,"fnv1a_rgb565le":{"arrow":"2b35d0b3","fade":"02160cee","map":"e599ee24","waiting":"751f3d6f","recovered":"deefad47"}}
 {"gnss_time":"unavailable"}
 {"error":"unknown_command"}
 {"gnss_time":"receiver_reported","date_ddmmyy":"131226","time_of_day_ms":36930000}
