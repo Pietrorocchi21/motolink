@@ -128,7 +128,7 @@ void replay(bool interrupted) {
   auto sample = [&](const char* position, TurnCue turn, unsigned meters, unsigned vertex) {
     now += 500;
     char body[100], line[120];
-    std::snprintf(body, sizeof body, "GNRMC,1200%02u,%s", unsigned(now / 500), position);
+    std::snprintf(body, sizeof body, "GNRMC,1200%02u.%u,%s", unsigned(now / 1000), unsigned(now % 1000), position);
     unsigned sum = 0;
     for (const char* p = body; *p; ++p) sum ^= *p;
     std::snprintf(line, sizeof line, "$%s*%02X\r\n", body, sum);
@@ -169,8 +169,18 @@ void replay(bool interrupted) {
   // Drift towards the return leg, then recover on the actual approach.
   now += 20000;
   sample("A,0000.042,N,00000.066,E,12,180,230324", TurnCue::left, 34, 6);
-  sample("A,0000.040,N,00000.069,E,12,180,230324", TurnCue::none, 0, 0);
-  sample("A,0000.038,N,00000.0695,E,12,180,230324", TurnCue::none, 0, 0);
+  if (!interrupted) {
+    // Slow approach. Alternate the nearest leg by ~0.93 m on each side
+    // of the midpoint without leaving the existing ambiguity margin.
+    for (int i = 0; i < 4; ++i) {
+      sample("A,0000.040,N,00000.0685,E,0,180,230324", TurnCue::none, 0, 0);
+      sample("A,0000.040,N,00000.0695,E,0,180,230324", TurnCue::none, 0, 0);
+    }
+    sample("A,0000.039,N,00000.066,E,4,180,230324", TurnCue::left, 28, 6);
+  } else {
+    sample("A,0000.040,N,00000.069,E,12,180,230324", TurnCue::none, 0, 0);
+    sample("A,0000.038,N,00000.0695,E,12,180,230324", TurnCue::none, 0, 0);
+  }
   sample("A,0000.036,N,00000.066,E,12,180,230324", TurnCue::left, 23, 6);
   sample("A,0000.032,N,00000.066,E,14,180,230324", TurnCue::left, 15, 6);
   sample("A,0000.028,N,00000.066,E,14,180,230324", TurnCue::left, 8, 6);
