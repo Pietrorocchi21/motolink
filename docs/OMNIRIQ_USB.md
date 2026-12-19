@@ -139,3 +139,9 @@ Per attribuire i mancati invii aggiungere `--require-notify` al comando preceden
 La verifica da checkout pulito con `tests/bench_images.sh` in firmware/os include ora nel manifest di ciascun profilo dimensione e SHA-256 di `bootloader/bootloader.bin` e `partition_table/partition-table.bin`. Per controllare una directory di build già disponibile usare da firmware/os, con ESP-IDF 5.4.1 caricato, `python3 -B tools/check_factory.py n16r8-nav "$SHA" "$MANIFEST" "$BUILD"` con commit completo, manifest originale affidabile e directory di quella stessa compilazione. Per il profilo di confronto usare n16r8-ble e i relativi file.
 
 Il controllo rifiuta file mancanti, contenuti sostituiti e vecchi manifest senza queste voci. File identici tra profili sono indistinguibili. La tabella viene anche confrontata con quella ufficiale rigenerata. Sono controlli sui file locali e non indicano cosa sia presente sulla scheda. Il piano ammesso resta limitato all’applicazione.
+
+### Anteprima GNSS simulata su PC
+
+Dalla radice di un checkout pulito con Python 3, Pillow e un compilatore C++11, eseguire `python3 -B firmware/os/tools/preview_gnss.py ../omniriq.png`. Per il replay animato scegliere invece un nuovo file con estensione .gif fuori dal repository. L’eseguibile viene compilato in una directory temporanea.
+
+Il test UART alimenta il firmware con messaggi NMEA sintetici. Non richiede tracce personali, mappe o accesso alla scheda. Leggere il PNG da sinistra a destra per riga. Nella seconda riga confrontare a 56 m la freccia e l’arco prima e dopo il cambio vista. La minimappa mostra il segmento corrente. Nell’ultima riga si passa da ATTESA GPS alla nuova svolta a sinistra. Il programma verifica i pixel di ciascun riquadro 240×240 dopo la codifica. Le didascalie sono esterne e i tempi della GIF sono scelti per la lettura.

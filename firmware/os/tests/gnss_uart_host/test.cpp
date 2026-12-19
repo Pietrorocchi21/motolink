@@ -340,7 +340,7 @@ static void test_demo_route(bool preview) {
     assert(view.cue.turn == turn && view.cue.meters == meters);
     assert(view.arc_visible == (turn != TurnCue::none));
     draw(view);
-    if (preview && now >= 100 && now <= 300) capture();
+    if (preview && ((now >= 100 && now <= 300) || now == 500)) capture();
     if (now == 200 || now == 750) {
       const auto arrow = pixels;
       assert(view.arc_permyriad && std::count(arrow.begin(), arrow.end(), 0xF79F));
