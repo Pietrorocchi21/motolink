@@ -12,3 +12,17 @@ Aprire la console USB-UART0 a 115200 baud, 8N1. Inviare un comando per riga con 
 6. **Memoria B e integrità** — Ripetere `BENCH_INFO`, `BENCH_STACK` e `GNSS_TRIP_READY`. Verificare identità invariata e registratore libero. Per ogni minimo calcolare A meno B in byte. Zero residuo è un allarme. Sono minimi storici del task principale e somma prudenziale dei minimi delle regioni interne, senza misura dello stack del worker. Dopo arresto sicuro verificare una copia del file con `python3 tools/validate_log_v1.py nomefile.bin` da `firmware/os`. Richiedere CRC valido, tipo gnss e record presenti.
 
 Prova PC ripetibile con `bash tests/console_app_host/run.sh` da `firmware/os`. Le due letture simulate comprendono uno zero deliberato per controllare il formato. Il test copre il ciclo e le risposte console, senza misurare risorse fisiche.
+
+## Confronto offline con il file V1
+
+Conservare una sola riga JSON finale della console asincrona in `esito.json`, fuori dal repository. Attendere dopo `draining`. Su una copia del file indicato, senza rinominarlo, eseguire dalla radice (percorsi di esempio).
+
+```bash
+python3 -B firmware/os/tools/check_trip_usb.py /tmp/banco/gnss_38000.bin < /tmp/banco/esito.json
+```
+
+Con `gnss_trip_write_failed` omettere il percorso del file. Il controllo esce con errore SD e non tenta il recupero. Anche uno stato provvisorio, un nome errato, un CRC non valido o un conteggio incoerente danno esito negativo. Un esito positivo con `saved_with_drops` indica un file verificato con posizioni scartate.
+
+La console riporta gli scarti. Il file fornisce il totale dei record, suddivisi fra posizioni e marcatori di interruzione del fix. Un marcatore non è un errore di scrittura. Solo con un conteggio indipendente delle posizioni eleggibili aggiungere `--expected-fixes N` per verificare posizioni salvate + scarti = N. Non usare il totale RMC cumulativo. Senza questo dato `expected_checked` è falso. Nome e tempo di avvio possono ripetersi dopo il riavvio, quindi tenere separati i file di ogni sessione.
+
+Nella prova PC da 120 cicli il primo viaggio di controllo ha 8 posizioni e 2 scarti su 10. Il viaggio riavviato ha 31 posizioni, 1 interruzione e 0 scarti. Le risposte provengono dalla console simulata.

@@ -245,6 +245,26 @@ for mode in ("full", "fault"):
             (i * 1000, i == 51) for i in range(39, 108, 2) if not 51 < i < 59]
 print("PASS: full queue, failed append, explicit restart, isolated V1, uninterrupted GATT and navigation")
 PYFAULT
+    # Use the serialized console results, including the two different endings.
+    grep '"saved_with_drops"' "$tmp/full.out" > "$tmp/drops.json"
+    grep '"gnss_trip_write_failed"' "$tmp/fault.out" > "$tmp/error.json"
+    grep '"saved"' "$tmp/fault.out" > "$tmp/saved.json"
+    check=(python3 -B tools/check_trip_usb.py)
+    "${check[@]}" "$tmp/full-logs/gnss_0.bin" --expected-fixes 10 < "$tmp/drops.json" > "$tmp/drop-check"
+    "${check[@]}" "$tmp/fault-logs/gnss_38000.bin" --expected-fixes 31 < "$tmp/saved.json" > "$tmp/save-check"
+    grep -Fq '"records": 8, "fixes": 8, "fix_breaks": 0, "usb_dropped": 2' "$tmp/drop-check"
+    grep -Fq '"records": 32, "fixes": 31, "fix_breaks": 1, "usb_dropped": 0' "$tmp/save-check"
+    if "${check[@]}" < "$tmp/error.json" 2>"$tmp/reason"; then exit 1; fi
+    grep -Fq 'SD write or finalization failed' "$tmp/reason"
+    if "${check[@]}" "$tmp/full-logs/gnss_0.bin" --expected-fixes 8 < "$tmp/drops.json" 2>"$tmp/reason"; then exit 1; fi
+    grep -Fq 'differs from expected' "$tmp/reason"
+    if "${check[@]}" "$tmp/full-logs/gnss_0.bin" < "$tmp/saved.json" 2>"$tmp/reason"; then exit 1; fi
+    grep -Fq 'original published' "$tmp/reason"
+    cp "$tmp/full-logs/gnss_0.bin" "$tmp/gnss_0.bin"
+    printf '\377' | dd of="$tmp/gnss_0.bin" bs=1 seek=24 conv=notrunc 2>/dev/null
+    if "${check[@]}" "$tmp/gnss_0.bin" < "$tmp/drops.json" 2>"$tmp/reason"; then exit 1; fi
+    grep -Fq 'CRC32 mismatch' "$tmp/reason"
+    echo "PASS: USB result vs V1, drops, fix break, failed write, wrong file and CRC"
     continue
   fi
   if [[ "$profile" == gnss-sd-n16-ble ]]; then

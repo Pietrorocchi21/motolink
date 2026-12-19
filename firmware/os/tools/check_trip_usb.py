@@ -1,0 +1,46 @@
+"""Compare one asynchronous USB final result with a local V1 GNSS copy."""
+import argparse
+import json
+import re
+from pathlib import Path
+import sys
+
+from gnss_log_timeline import MAX_FORWARD_MS, timeline, validated_gnss
+
+
+def check(row, path, expected):
+    if not isinstance(row, dict):
+        raise ValueError("expected one USB result object")
+    if row == {"error": "gnss_trip_write_failed"}:
+        raise ValueError("SD write or finalization failed, no saved trip confirmed")
+    status = row.get("gnss_trip")
+    if status not in ("saved", "saved_with_drops") or set(row) != {"gnss_trip", "file", "dropped"}:
+        raise ValueError("expected a final asynchronous saved result")
+    drops = row["dropped"]
+    if type(drops) is not int or not 0 <= drops <= 0xffffffff or (drops == 0) != (status == "saved"):
+        raise ValueError("inconsistent USB drop count")
+    if path is None or path.name != row["file"] or path.suffix != ".bin":
+        raise ValueError("expected the original published .bin filename")
+    with path.open("rb") as source, validated_gnss(source) as (info, raw):
+        pattern = rf"gnss_{info['start_ms']}(?:_[1-9][0-9]*)?[.]bin"
+        if not info["records"] or not re.fullmatch(pattern, path.name):
+            raise ValueError("empty trip or mismatched recording start")
+        fixes = sum(point is not None for _, _, point, _ in timeline(info, raw, MAX_FORWARD_MS))
+    if not fixes:
+        raise ValueError("no positions in saved trip")
+    if expected is not None and fixes + drops != expected:
+        raise ValueError(f"{fixes} saved fixes + {drops} USB drops differs from expected {expected}")
+    return dict(status=status, records=info["records"], fixes=fixes,
+                fix_breaks=info["records"] - fixes, usb_dropped=drops,
+                expected_checked=expected is not None)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path, nargs="?")
+    parser.add_argument("--expected-fixes", type=int, help="independent count of eligible position offers")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(check(json.load(sys.stdin), args.log, args.expected_fixes)))
+    except (ValueError, OSError) as exc:
+        parser.exit(1, f"trip check: {exc}\\n")
