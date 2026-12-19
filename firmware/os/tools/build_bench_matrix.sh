@@ -82,6 +82,13 @@ used, capacity, free = (int(value, 16) for value in sizes[0])
 if used != report["bytes"] or used + free != capacity:
     sys.exit(f"{report['profile']}: inconsistent application size report")
 report.update(app_partition_bytes=capacity, app_free_bytes=free)
+if report["profile"] in ("n16r8-nav", "n16r8-ble"):
+    for name, limit in (("bootloader/bootloader.bin", 0x8000),
+                        ("partition_table/partition-table.bin", 0x1000)):
+        artifact = (elf.parent / name).read_bytes()
+        if not 0 < len(artifact) <= limit:
+            sys.exit(f"invalid bench artifact size: {name}")
+        report[name] = {"bytes": len(artifact), "sha256": hashlib.sha256(artifact).hexdigest()}
 if report["profile"] in {"imu", "gnss-imu-nav", "gnss-imu", "gnss-sd-async", "gnss-sd-nav", "n16r8-async", "n16r8-ble", "n16r8-nav"}:
     digest = hashlib.sha256()
     with elf.open("rb") as source:

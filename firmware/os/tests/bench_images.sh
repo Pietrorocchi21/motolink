@@ -9,7 +9,13 @@ git archive "$rev" -- . | tar -x -C "$out"
 git -C ../.. archive "$rev" docs/OMNIRIQ_USB.md docs/OMNIRIQ_GPIO.md | tar -x -C "$out"
 cd "$out"
 # Keep the verified binaries only until the two-way comparison finishes.
-sed -i '/^PYIDENTITY$/a\  mkdir -p "$root/$profile/config" "$root/$profile/partition_table"\; cp "$build/config/sdkconfig.json" "$root/$profile/config/"\; cp "$build/partition_table/partition-table.bin" "$root/$profile/partition_table/"\; cp "$build/motolink.bin" "$build/app-flash_args" "$root/$profile/"' tools/build_bench_matrix.sh
+cat > keep-bench.sh <<'KEEP'
+mkdir -p "$root/$profile"/{bootloader,partition_table,config}
+for file in bootloader/bootloader.bin partition_table/partition-table.bin config/sdkconfig.json motolink.bin app-flash_args; do
+  cp "$build/$file" "$root/$profile/$file"
+done
+KEEP
+sed -i '/^PYIDENTITY$/r keep-bench.sh' tools/build_bench_matrix.sh
 sed -i '/^  python .*verify_bench_profile.py/a\  if [[ $profile == n16r8-nav ]]; then bash "$root/tools/check_n16r8.sh" "$build" "$root/docs"; fi' tools/build_bench_matrix.sh
 bash tools/build_bench_matrix.sh n16r8-nav n16r8-ble > reports
 test "$(wc -l < reports)" -eq 2
@@ -20,6 +26,18 @@ for p in n16r8-nav n16r8-ble; do
 done
 for p in n16r8-nav n16r8-ble; do
   python tools/check_factory.py "$p" "$rev" "$p.json" "$p"
+  for file in bootloader/bootloader.bin partition_table/partition-table.bin; do
+    mv "$p/$file" "$out/held.bin"
+    if python tools/check_factory.py "$p" "$rev" "$p.json" "$p" 2>err; then exit 1; fi
+    grep -Fq "$file" err
+    substitute=bootloader/bootloader.bin
+    if [[ "$file" == "$substitute" ]]; then substitute=partition_table/partition-table.bin; fi
+    cp "$p/$substitute" "$p/$file"
+    if python tools/check_factory.py "$p" "$rev" "$p.json" "$p" 2>err; then exit 1; fi
+    grep -Fq "mismatched manifest entry: $file" err
+    mv "$out/held.bin" "$p/$file"
+    echo "PASS: $p rejects missing and substituted $file"
+  done
   other=n16r8-nav
   if [[ $p == n16r8-nav ]]; then other=n16r8-ble; fi
   verify=(python tools/bench_manifest.py "$p" "$rev")

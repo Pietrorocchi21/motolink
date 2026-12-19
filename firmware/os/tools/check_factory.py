@@ -1,5 +1,6 @@
 """Read-only check of an IDF app-only bench plan. Never open a device."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,13 @@ def main():
         def run(*cmd):
             return subprocess.check_output([sys.executable, *cmd])
 
-        run(HERE / "bench_manifest.py", args.profile, args.commit, args.manifest, "--bin", image)
+        manifest = json.loads(run(HERE / "bench_manifest.py", args.profile, args.commit,
+                                  args.manifest, "--bin", image))
+        for name in ("bootloader/bootloader.bin", "partition_table/partition-table.bin"):
+            artifact = (root / name).read_bytes()
+            if not artifact or manifest.get(name) != {
+                    "bytes": len(artifact), "sha256": hashlib.sha256(artifact).hexdigest()}:
+                raise ValueError(f"missing or mismatched manifest entry: {name}")
         run(HERE / "verify_bench_profile.py", args.profile, root)
         check(json.loads((root / "config/sdkconfig.json").read_text()),
               (root / "app-flash_args").read_text(), image.stat().st_size)

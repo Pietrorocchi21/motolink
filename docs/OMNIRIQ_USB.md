@@ -133,3 +133,9 @@ python3 -B firmware/os/tools/bench_manifest.py n16r8-nav "$(git rev-parse HEAD)"
 Il comando associa il confronto al commit fornito e verifica il digest ELF di entrambe le risposte. Se la revisione del verificatore è successiva usare al posto di HEAD lo SHA completo della build attesa. Il codice zero indica un confronto valido anche se ci sono errori del sensore. Leggere `imu.poll_delta` e `imu.telemetry_delta`. Non usare il risultato per certificare origine fisica, continuità dell’accensione o ricezione radio.
 
 Per attribuire i mancati invii aggiungere `--require-notify` al comando precedente e acquisire cinque risposte per file. Inserire `IMU_NOTIFY_STATS` tra `IMU_STATS` e l’ultimo `IMU_POLL_STATS`. Il confronto rifiuta conteggi mancanti o incoerenti. Distinguere `imu.poll_delta.read_failed` da `imu.notify_delta.stack_rejected`. Le quattro righe standard consentono il confronto aggregato, senza identificare la causa di una mancata consegna. I delta non ricostruiscono l’ordine dei singoli eventi.
+
+### Identità degli artefatti di avvio
+
+La verifica da checkout pulito con `tests/bench_images.sh` in firmware/os include ora nel manifest di ciascun profilo dimensione e SHA-256 di `bootloader/bootloader.bin` e `partition_table/partition-table.bin`. Per controllare una directory di build già disponibile usare da firmware/os, con ESP-IDF 5.4.1 caricato, `python3 -B tools/check_factory.py n16r8-nav "$SHA" "$MANIFEST" "$BUILD"` con commit completo, manifest originale affidabile e directory di quella stessa compilazione. Per il profilo di confronto usare n16r8-ble e i relativi file.
+
+Il controllo rifiuta file mancanti, contenuti sostituiti e vecchi manifest senza queste voci. File identici tra profili sono indistinguibili. La tabella viene anche confrontata con quella ufficiale rigenerata. Sono controlli sui file locali e non indicano cosa sia presente sulla scheda. Il piano ammesso resta limitato all’applicazione.
