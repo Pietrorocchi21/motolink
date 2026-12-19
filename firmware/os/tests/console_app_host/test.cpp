@@ -875,6 +875,10 @@ bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, 
     assert(std::fwrite(header, sizeof(header), 1, trace) == 1);
     assert(std::fwrite(pixels, sizeof(*pixels), count, trace) == count);
     reset_sink = std::getenv("RESET_PANEL") && delays == 51 && row == 64;
+    if (std::getenv("RESET_SERIES")) {
+      reset_sink = ((delays >= 27 && delays <= 30) || (delays >= 49 && delays <= 52) ||
+                    delays == 85 || delays == 86) && row == (delays % 4 + 3) * 16;
+    }
     if (reset_sink) { expected_row = 0; return true; }
   }
 #endif

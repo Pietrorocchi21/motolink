@@ -8,6 +8,9 @@ import sys
 root, logs = map(Path, sys.argv[1:])
 
 
+baseline_bands = {}
+
+
 def run(mode, **flags):
     trace = root / (mode + ".raw")
     env = dict(os.environ, SOAK="1", MAX_GPX="1", VERTEX_FIX="1",
@@ -15,6 +18,15 @@ def run(mode, **flags):
     result = subprocess.run([root / "soak", "trip-overflow"], env=env,
                             capture_output=True, text=True, timeout=15, check=True)
     logs.rename(root / ("panel-" + mode))
+    if mode == "series":
+        events = result.stderr.splitlines()
+        baseline = (root / "soak.events").read_text().splitlines()
+        for prefix in ("GATT ", "paused ", "DEMO route"):
+            assert [s for s in events if s.startswith(prefix)] == [
+                s for s in baseline if s.startswith(prefix)]
+        assert result.stdout == (root / "soak.out").read_text()
+        assert (root / "panel-series/gnss_0.bin").read_bytes() == (
+            root / "soak-logs/gnss_0.bin").read_bytes()
     frames = {}
     rows = {}
     # Host-only panel memory persists across generations.
@@ -24,6 +36,16 @@ def run(mode, **flags):
             tick, row = struct.unpack("=II", header)
             band = source.read(240 * 16 * 2)
             assert len(band) == 7680
+            if mode == "clean":
+                baseline_bands[tick, row] = band
+            if mode == "series":
+                # Resets restart the missing-fix frame while the clean sink is idle.
+                if 51 <= tick <= 54:
+                    assert band == clean[52][row*480:(row+16)*480]
+                elif tick in (28, 30, 50, 86):
+                    assert band == clean[tick][row*480:(row+16)*480]
+                else:
+                    assert band == baseline_bands[tick, row], (tick, row)
             rows.setdefault(tick, []).append(row)
             screen[row*480:(row+16)*480] = band
             if row == 224:
@@ -64,3 +86,12 @@ if os.getenv("PANEL_EXPORT"):
     with Path(os.environ["PANEL_EXPORT"]).open("xb") as output:
         for tick in (26, 30, 34, 52, 86, 90):
             output.write(burst[tick])
+
+series, transfers, reports = run("series", RESET_SERIES="1")
+for tick in (27, 28, 29, 30, 49, 50, 51, 52, 85, 86):
+    assert transfers[tick] == list(range(0, (tick % 4 + 4)*16, 16))
+expected = {t: pixels for t, pixels in clean.items() if t not in (28, 30, 50, 52, 86)}
+expected[54] = clean[52]
+assert series == expected
+assert reports == [h for t, h in zip(clean, hashes) if t not in (28, 30, 50, 86)]
+print("PASS: ten resets, exact bands through maneuver and fix loss, unchanged GATT and V1")
