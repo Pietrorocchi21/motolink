@@ -78,6 +78,7 @@ namespace {
 DMA_ATTR uint16_t lcd_pixels[motolink::EspLcdBandBridge::words];
 motolink::BenchLcd lcd(lcd_pixels);
 bool lcd_active = false;
+TaskHandle_t lcd_handle = nullptr;  // Task remains alive after a rejected draw.
 void lcd_worker(void*) {
   for (;;) {
     lcd.service();
@@ -88,7 +89,8 @@ void init_lcd() {
   esp_lcd_panel_handle_t panel = nullptr;
   esp_lcd_panel_io_handle_t io = nullptr;
   if (motolink_bench_panel(&panel, &io) && lcd.attach(panel, io))
-    lcd_active = xTaskCreate(lcd_worker, "bench_lcd", 4096, nullptr, 3, nullptr) == pdPASS;
+    lcd_active = xTaskCreate(lcd_worker, "bench_lcd", 4096, nullptr, 3, &lcd_handle) == pdPASS;
+  if (!lcd_active) lcd_handle = nullptr;
 }
 }
 extern "C" void motolink_bench_panel_reset() { lcd.reset(); }
@@ -761,6 +763,16 @@ void command(const char* line, uint32_t now, uint32_t modules) {
                 static_cast<unsigned long>(imu_poll_stats.temperature_invalid), static_cast<unsigned long>(imu_poll_stats.inactive));
 #endif
 #if CONFIG_MOTOLINK_BENCH_STACK_STATS
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  } else if (std::strcmp(line, "BENCH_STACK_LCD") == 0) {
+    if (!lcd_handle) {
+      std::puts("{\"task\":\"bench_lcd\",\"min_free_stack_bytes\":null}");
+    } else {
+      const auto minimum = uxTaskGetStackHighWaterMark(lcd_handle) * sizeof(StackType_t);
+      std::printf("{\"task\":\"bench_lcd\",\"min_free_stack_bytes\":%lu}\n",
+                  static_cast<unsigned long>(minimum));
+    }
+#endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   } else if (std::strcmp(line, "BENCH_STACK_SD") == 0) {
     // A null handle would measure main instead of the worker.

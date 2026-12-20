@@ -211,7 +211,11 @@ static_assert(read_count >= 20, "overflow fixture needs time to observe the resu
 Read overflow_console(std::size_t tick) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   switch (tick) {
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+    case 0: case 13: case 27: return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_STACK_SD\nBENCH_STACK_LCD\nBENCH_BOOT\n");
+#else
     case 0: case 13: case 27: return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_STACK_SD\nBENCH_BOOT\n");
+#endif
     case 2: case 12: return bytes("GPX_LOAD 3 LEFT\n");
     case 4: case 6: return bytes("GNSS\n");
     case 10: return bytes("GNSS_TRIP_START\n");
@@ -613,7 +617,8 @@ int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* ar
                 unsigned priority, void* handle) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
   if (!std::strcmp(name, "bench_lcd")) {
-    assert(!lcd_entry && !arg && !handle);
+    assert(!lcd_entry && !arg && handle && stack == 4096);
+    *static_cast<void**>(handle) = &lcd_entry;
     lcd_entry = entry;
     return pdPASS;
   }
@@ -1039,6 +1044,9 @@ std::size_t heap_caps_get_minimum_free_size(std::uint32_t caps) {
 #endif
 unsigned uxTaskGetStackHighWaterMark(void* handle) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  if (handle == &lcd_entry) return next_read < 10 ? 1350u : 0u;
+#endif
   if (handle == &worker_attempts) return next_read < 10 ? 875u : 321u;
 #endif
   assert(handle == nullptr);

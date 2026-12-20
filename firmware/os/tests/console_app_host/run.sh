@@ -176,6 +176,13 @@ assert events.index("DEMO route left 38 m") > events.index("GATT accepted 21000"
 CHECK
     "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 \
       -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/panel"
+    check_lcd_stack() {
+      local log=$1 first=1350 later=0
+      if [[ $log == "$tmp/absent.out" ]]; then first=null; later=null; fi
+      cmp "$tmp/import.out" <(grep -v bench_lcd "$log")
+      printf '{"task":"bench_lcd","min_free_stack_bytes":%s}\n' "$first" "$later" "$later" |
+        cmp - <(grep bench_lcd "$log")
+    }
     for mode in absent reject; do
       cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
       echo '<gpx>' > "$tmp/$profile/bad.gpx"
@@ -183,7 +190,7 @@ CHECK
       if [[ $mode == reject ]]; then flags=(LCD_REJECT=1); fi
       env "${flags[@]}" RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/panel" trip-overflow \
         > "$tmp/$mode.out" 2> "$tmp/$mode.events"
-      cmp "$tmp/import.out" "$tmp/$mode.out"
+      check_lcd_stack "$tmp/$mode.out"
       cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
       cmp <(grep -E '^(GATT|DEMO route)' "$tmp/import.events") <(grep -E '^(GATT|DEMO route)' "$tmp/$mode.events")
       mv "$tmp/$profile/logs" "$tmp/panel-$mode-logs"
@@ -195,7 +202,30 @@ CHECK
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
     SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow > "$tmp/frame.out" 2> "$tmp/frame.events" || { tail "$tmp/frame.events"; exit 1; }
-    cmp "$tmp/import.out" "$tmp/frame.out"
+    check_lcd_stack "$tmp/frame.out"
+    python3 -B - "$tmp/frame.out" "$tmp/absent.out" <<'LCD'
+import json, sys
+from pathlib import Path
+sys.path.insert(0, "tools")
+from bench_memory import compare_memory
+
+def compare(path):
+    rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
+    groups = []
+    for phase, i in zip(("before", "during", "after"),
+                        [j for j, row in enumerate(rows) if "elf_sha256" in row]):
+        groups.extend([dict(session="a"*32, phase=phase)] + rows[i-1:i+5])
+    return compare_memory("\n".join(map(json.dumps, groups)).encode(), groups[2]["elf_sha256"])
+
+result = compare(sys.argv[1])
+assert result["boot_verified"] and result["drop_bytes"]["min_free_lcd_stack_bytes"] == 1350
+try:
+    compare(sys.argv[2])
+except ValueError as exc:
+    assert "bench_lcd unavailable" in str(exc)
+else:
+    raise AssertionError("missing LCD task treated as measured")
+LCD
     cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
     mv "$tmp/$profile/logs" "$tmp/frame-logs"
     # Compare the actual driver words against the no-panel renderer. Reset
