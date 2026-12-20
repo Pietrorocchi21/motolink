@@ -11,6 +11,7 @@ int64_t esp_timer_get_time() { return clock_us; }
 #endif
 static int nvs_result, adv_config_result, adv_start_result, app_result, notify_result;
 static int controller_calls, deinit_calls, config_calls, start_calls, stop_calls, notify_calls;
+static bool trace_sensor;
 static uint16_t last_peer;
 static esp_gatt_status_t last_status;
 static esp_gatt_rsp_t last_response;
@@ -70,6 +71,11 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
   ++notify_calls; last_peer = id;
   assert(iface == profile && handle == imu_value && len == sizeof(last_frame) && !ack);
   std::memcpy(&last_frame, data, len);
+  if (trace_sensor && notify_result == ESP_OK) {
+    std::printf("IMU_HEX %u ", unsigned(id));
+    for (unsigned i = 0; i < len; ++i) std::printf("%02x", unsigned(data[i]));
+    std::putchar('\n');
+  }
 #ifdef TEST_SD_BLE
   if (std::getenv("SOAK")) {
     const auto tick = (last_frame.timestamp_ms + (std::getenv("WRAP_MS") ? 85000u : 0u)) / 1000;
@@ -181,6 +187,7 @@ void set_link_sample(bool ready, bool fail, int16_t acceleration, int16_t gyro);
 
 static void sensor_to_gatt() {
   prepare_link_fixture();
+  trace_sensor = std::getenv("TRACE_SYNTHETIC_IMU") != nullptr;
   motolink::Imu imu;
   motolink::Ble ble;
   motolink::ImuTelemetry telemetry;
@@ -252,6 +259,9 @@ static void sensor_to_gatt() {
   assert(stats.attempts == 9 && stats.valid == 6 && stats.read_failed == 2 && stats.not_ready == 1);
   assert(telemetry.valid_samples == 6 && telemetry.gyro_range_drops == 1 &&
          telemetry.notify_queued == 3);
+  poll(800, true, false, 4096, -16);
+  assert(telemetry.notify_queued == 4 && last_peer == 8);
+  trace_sensor = false;
   ble.end();
   imu.end();
   std::puts("PASS: real firmware BMI270-to-GATT, simulated SPI and Bluetooth transport");

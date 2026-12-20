@@ -263,3 +263,13 @@ in ordine XYZ accelerazione (−1000, 1000, −4000 mg), XYZ velocità angolare
 di grado Celsius). X alterna 0 e −1000 mg in entrambe le coppie.
 Il valore grezzo della caratteristica non contiene un campo tipo.
 La provenienza dalla caratteristica IMU va verificata separatamente.
+
+Lo stesso test confronta i lettori Python e TypeScript sui byte passati
+a esp_ble_gatts_send_indicate con SPI e GATT simulati. Usa due notifiche
+per connessione (300 e 520 ms, poi 700 e 800 ms dopo nuova iscrizione).
+Il controllo offline dei file hex usa --require-axis-change e mantiene
+false sia radio_receipt_verified sia capture_source_verified.
+Il lettore TypeScript è un riferimento host. Prima di certificare il banco
+verificare separatamente il decoder mobile e confrontare due acquisizioni
+sul telefono con IMU_STATS dello stesso avvio. Non dedurre la ricezione
+dalle sole chiamate accettate dallo stack.
