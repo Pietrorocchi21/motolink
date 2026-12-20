@@ -54,3 +54,11 @@ never a firmware image. No panel or transfer is configured by this tool.
 - [ ] Record observed result and anomalies. Stop on mismatch, missing
   completion or uncertain DMA ownership. A timeout never releases memory.
   Confirm a single callback per draw separately before enabling the bridge.
+
+On the display task, read `status()` without consuming completion. The optional
+second constructor argument counts consecutive unanswered polls per ticket.
+Zero disables prolonged classification. A nonzero budget marks the transfer
+prolonged at that count and late when the callback subsequently arrives.
+After poll retires it, last_late_ticket retains its ID (zero until observed).
+This measures task observations only. No elapsed time, reset or DMA release
+is inferred, and a blocked driver call cannot be diagnosed from the same task.

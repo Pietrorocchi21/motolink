@@ -995,7 +995,8 @@ void observe_lcd(uint32_t generation, const motolink::NavigationFrame& frame,
   if (!path || delays < 27 || delays > 111) return;
   alignas(4) static uint16_t pixels[Lcd::words], held[Lcd::words];
   static Panel panel;
-  static Lcd lcd(pixels);
+  static Lcd lcd(pixels, 2);  // Synthetic polling budget, no elapsed-time claim.
+  using State = Lcd::State;
   auto poll = [&] { return lcd.poll(generation, frame, &map); };
   if (!panel.calls) {
     assert(delays == 27 && lcd.attach(&panel, &panel.io));
@@ -1007,13 +1008,20 @@ void observe_lcd(uint32_t generation, const motolink::NavigationFrame& frame,
     std::memcpy(held, pixels, sizeof held);
   }
   assert(poll() == Lcd::Result::pending && !lcd.confirmed());
+  const auto snapshot = lcd.status();
+  assert(snapshot.state == (delays == 27 ? State::in_flight : State::prolonged));
+  assert(snapshot.unanswered_polls == lcd.status().unanswered_polls);
+  assert(!snapshot.last_late_ticket);
   assert(panel.calls == 7 && !std::memcmp(held, pixels, sizeof held));
   if (delays != 111) return;
   auto* out = std::fopen(path, "wb");
   assert(out);
   panel.io.finish();  // Only one late callback for the borrowed row.
+  assert(lcd.status().state == State::late && lcd.status().state == State::late);
   for (int row = 0; row < 240; row += 16) {
     assert(poll() == Lcd::Result::pending && panel.row == row);
+    assert(lcd.status().last_late_ticket == 7 && lcd.status().unanswered_polls == 0);
+    assert(lcd.status().state == State::in_flight);
     assert(std::fwrite(panel.data, sizeof pixels, 1, out) == 1);
     panel.io.finish();
   }

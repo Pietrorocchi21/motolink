@@ -16,8 +16,27 @@ class EspLcdBandBridge {
   static constexpr unsigned words = width * NavigationBandRaster::max_rows;
   enum class Result { idle, pending, rejected, unavailable };
 
-  explicit EspLcdBandBridge(uint16_t (&pixels)[words])
-      : pixels_(pixels), lease_(width, pixels, words) {}
+  enum class State { idle, in_flight, prolonged, completed, late, rejected, unavailable };
+  struct Snapshot {
+    State state;
+    uint32_t unanswered_polls;
+    uint64_t last_late_ticket;
+  };
+
+  // Display task only. Reading never consumes a callback or changes ownership.
+  Snapshot status() const {
+    State state = State::idle;
+    if (!panel_) state = State::unavailable;
+    else if (rejected_) state = State::rejected;
+    else if (lease_.pending()) {
+      if (finished_.load()) state = prolonged() ? State::late : State::completed;
+      else state = prolonged() ? State::prolonged : State::in_flight;
+    }
+    return {state, unanswered_, last_late_};
+  }
+
+  explicit EspLcdBandBridge(uint16_t (&pixels)[words], uint32_t poll_budget = 0)
+      : pixels_(pixels), lease_(width, pixels, words), budget_(poll_budget) {}
 
   bool attach(esp_lcd_panel_handle_t panel, esp_lcd_panel_io_handle_t io) {
     if (panel_ || !panel || !io || (reinterpret_cast<uintptr_t>(pixels_) & 3u) ||
@@ -37,7 +56,12 @@ class EspLcdBandBridge {
     if (rejected_) return Result::rejected;
     if (lease_.pending()) {
       lease_.acquire(generation, frame, map);
-      if (!finished_.exchange(false)) return Result::pending;
+      if (!finished_.exchange(false)) {
+        if (unanswered_ != UINT32_MAX) ++unanswered_;
+        return Result::pending;
+      }
+      if (prolonged()) last_late_ = ticket_;
+      unanswered_ = 0;
       lease_.complete(ticket_, true);
     }
     const auto band = lease_.acquire(generation, frame, map);
@@ -72,7 +96,10 @@ class EspLcdBandBridge {
   NavigationBandLease lease_;
   esp_lcd_panel_handle_t panel_ = nullptr;
   std::atomic<bool> finished_{false};
-  uint64_t ticket_ = 0;
+  bool prolonged() const { return budget_ && unanswered_ >= budget_; }
+  const uint32_t budget_;
+  uint32_t unanswered_ = 0;
+  uint64_t ticket_ = 0, last_late_ = 0;
   bool rejected_ = false;
 };
 
