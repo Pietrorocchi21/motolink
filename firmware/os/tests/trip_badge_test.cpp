@@ -1,9 +1,23 @@
 #include "motolink/trip_badge.hpp"
 #include <cassert>
+#include <initializer_list>
 #include <cstring>
 
 int main() {
   using motolink::TripBadge;
+  TripBadge queried;
+  for (const auto end : {TripBadge::End::failed, TripBadge::End::saved}) {
+    queried.start();
+    assert(!std::strcmp(queried.current(true), "waiting"));
+    queried.accepted();
+    assert(!std::strcmp(queried.current(false), "gps_gap"));
+    queried.stop();
+    assert(!std::strcmp(queried.current(true), "saving"));
+    queried.finish(end, 42);
+    const auto expected = end == TripBadge::End::saved ? "saved" : "failed";
+    assert(!std::strcmp(queried.current(true), expected));
+    assert(!std::strcmp(queried.current(false), expected));
+  }
   TripBadge badge;
   auto at = [&](uint32_t t, bool gps, const char* key) {
     assert(std::strcmp(badge.key(t, gps), key) == 0);

@@ -574,7 +574,12 @@ void command(const char* line, uint32_t now, uint32_t modules) {
     if (reason) std::printf("{\"recorder_ready\":false,\"reason\":\"%s\"}\n", reason);
     else std::printf("{\"recorder_ready\":true}\n");
   } else if (std::strcmp(line, "GNSS_TRIP_DISPLAY") == 0) {
-    std::printf("{\"trip_badge\":\"%s\"}\n", trip_badge.key(now, nav.valid));
+#if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+    const auto badge = trip_badge.current(nav.valid);
+#else
+    const auto badge = trip_badge.key(now, nav.valid);
+#endif
+    std::printf("{\"trip_badge\":\"%s\"}\n", badge);
   } else if (std::strcmp(line, "GNSS_TRIP_START") == 0) {
     if (!(modules & motolink::MOD_GNSS)) {
       std::printf("{\"error\":\"gnss_unavailable\"}\n");

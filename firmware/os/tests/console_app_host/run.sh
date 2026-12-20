@@ -435,6 +435,10 @@ for mode in ("full", "fault"):
     rows = [json.loads(s) for s in (root / (mode + ".out")).read_text().splitlines()]
     events = (root / (mode + ".events")).read_text().splitlines()
     logs = root / (mode + "-logs")
+    # The first outcome is queried again at tick 38, before the next START.
+    badges = [r["trip_badge"] for r in rows if "trip_badge" in r]
+    assert badges == ["recording", "saving", "failed" if mode == "fault" else "incomplete",
+                      "waiting", "recording", "recording", "saving", "saved"], badges
     first = {"gnss_trip": "saved_with_drops", "file": "gnss_0.bin", "dropped": 2}
     if mode == "fault":
         assert [s for s in events if s.startswith("failed append")] == ["failed append 22"]
@@ -456,7 +460,7 @@ PYFAULT
     # Use the serialized console results, including the two different endings.
     grep '"saved_with_drops"' "$tmp/full.out" > "$tmp/drops.json"
     grep '"gnss_trip_write_failed"' "$tmp/fault.out" > "$tmp/error.json"
-    grep '"saved"' "$tmp/fault.out" > "$tmp/saved.json"
+    grep '"gnss_trip":"saved"' "$tmp/fault.out" > "$tmp/saved.json"
     check=(python3 -B tools/check_trip_usb.py)
     "${check[@]}" "$tmp/full-logs/gnss_0.bin" --expected-fixes 10 < "$tmp/drops.json" > "$tmp/drop-check"
     "${check[@]}" "$tmp/fault-logs/gnss_38000.bin" --expected-fixes 31 < "$tmp/saved.json" > "$tmp/save-check"
@@ -511,6 +515,9 @@ failure = {"error": "gnss_trip_write_failed"}
 first = [failure, {"error": "gnss_trip_not_accepting_stop"}] if phase == "append" else [stop, failure]
 assert [r for r in rows if "gnss_trip" in r or "error" in r] == [
     start, *first, start, stop, {"gnss_trip": "saved", "file": "gnss_38000.bin", "dropped": 0}]
+badges = [r["trip_badge"] for r in rows if "trip_badge" in r]
+prefix = ["failed", "failed"] if phase == "append" else ["recording", "saving"]
+assert badges == prefix + ["failed", "waiting", "recording", "recording", "saving", "saved"], badges
 names = {"gnss_0.bin", "gnss_0_1.part", "gnss_38000.bin"}
 if phase == "collision":
     names.add("gnss_0_1.bin")
@@ -586,7 +593,11 @@ assert "DEMO route right 38 m" in cycle(4)
 assert [json.loads(e) for e in cycle(6) if e.startswith("{")] == [
     {"gnss_trip": "draining"}, {"trip_badge": "saving"}]
 assert events.index("end 6") < events.index("published")
-saved = [(i, json.loads(e)) for i, e in enumerate(events) if e.startswith("{") and '"saved' in e]
+responses = [(i, json.loads(e)) for i, e in enumerate(events) if e.startswith("{")]
+saved = [(i, row) for i, row in responses if row.get("gnss_trip", "").startswith("saved")]
+badges = [(i, row["trip_badge"]) for i, row in responses if "trip_badge" in row]
+assert [key for _, key in badges] == ["waiting", "recording", "saving", "saved", "saved"], badges
+assert events.index("published") < saved[0][0] < badges[-2][0]
 assert len(saved) == 1 and saved[0][0] > events.index("published")
 assert saved[0][1] == {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0}
 # The two-second gap is shorter than the export threshold. Only a loss marker splits it.

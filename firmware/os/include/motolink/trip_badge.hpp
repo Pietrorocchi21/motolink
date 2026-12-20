@@ -25,6 +25,12 @@ class TripBadge {
     if (state_ >= State::saved && now - finished_at_ >=
         (state_ == State::saved || state_ == State::empty ? 4000u : 8000u))
       state_ = State::idle;
+    return current(fix_available);
+  }
+
+  // For on-demand queries instead of the timed badge. START replaces the
+  // previous result only after the writer has accepted the next trip.
+  const char* current(bool fix_available) const {
     switch (state_) {
       case State::idle: return "idle";
       case State::waiting: return "waiting";

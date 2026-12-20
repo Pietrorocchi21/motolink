@@ -254,8 +254,9 @@ Read overflow_console(std::size_t tick) {
   if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
   if (tick == 0 && std::getenv("BOOT_START")) return bytes("GNSS_TIME\nBENCH_STACK\nGNSS_TRIP_START\n");
   if (std::getenv("SD_RESTART") || std::getenv("SD_SPACE")) {
-    if (tick == 20) return bytes("GNSS_TRIP_STOP\n");
-    if (tick == 38) return bytes("GNSS_TRIP_START\n");
+    if (tick == 20) return bytes("GNSS_TRIP_STOP\nGNSS_TRIP_DISPLAY\n");
+    if (tick == 38) return bytes("GNSS_TRIP_DISPLAY\nGNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
+    if (tick == 48) return bytes("GNSS_TRIP_DISPLAY\n");
   }
 #endif
   if (tick == 0) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\nGNSS_TRIP_START\n");
