@@ -290,3 +290,17 @@ produce un export V1 con quota e dichiarazione XML. Il rifiuto dell'originale
 lascia invariati i pixel della svolta a 67 m. La copia sostituisce la rotta,
 oscura la freccia e mostra 90 m solo al fix seguente. La prova usa posizioni
 sintetiche e non certifica la guida su strada.
+
+### Deviazione nel banco GNSS locale
+
+La schermata FUORI ROTTA richiede due fix validi distinti e consecutivi
+classificati too_far dal matcher, distanti al massimo 3000 ms tra loro.
+Il primo mantiene VERIFICA POSIZIONE. Un aggiornamento del layout non
+vale come nuovo fix. La perdita GPS, una proiezione ambigua o non valida
+e un cambio di itinerario azzerano la conferma. La distanza è relativa
+alla sola polilinea locale, senza stima della strada percorsa o ricalcolo.
+
+Da firmware/os, python3 -B tests/gpx_demo_test.py confronta le due viste
+RGB565 sullo stesso replay. Dopo il vertice ambiguo, il primo fix confermato
+mostra la successiva sinistra a 34 m, senza riproporre la destra passata.
+Da verificare al banco rumore GNSS, cadenza dei fix e leggibilità fisica.

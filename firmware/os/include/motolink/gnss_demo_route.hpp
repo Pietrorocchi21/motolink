@@ -36,6 +36,7 @@ class GnssDemoRoute {
  private:
   friend class BenchRouteSession;
   void reset_route(uint32_t now) {
+    outside_ = confirmed_outside_ = false;
     geometry_ = {};
     display_ = NavigationPresentation{};
     tracker_.begin_route(++generation_);
@@ -46,12 +47,20 @@ class GnssDemoRoute {
   NavigationFrame update_for(const Nmea& receiver, uint32_t now, const DemoItinerary& route) {
     const auto fix = receiver.navigation(now);
     if (fix.valid && (!current_ || fix.updated_ms != last_sample_)) {
+      // Require two distinct, consecutive distant fixes within GNSS freshness.
+      if (!current_ || fix.updated_ms - last_sample_ > freshness_ms) outside_ = false;
       last_sample_ = fix.updated_ms;
       observe(fix, route);
     }
-    if (!fix.valid) geometry_ = {};
+    if (!fix.valid) {
+      geometry_ = {};
+      outside_ = confirmed_outside_ = false;
+    }
     current_ = fix.valid;
-    return display_.draw(tracker_, current_, now, 3000, true, true);  // Fade only the map on layout changes.
+    auto frame = display_.draw(tracker_, current_, now, freshness_ms, true, true);
+    if (confirmed_outside_ && frame.status == NavigationFrameStatus::matching)
+      frame.status = NavigationFrameStatus::off_route;
+    return frame;
   }
 
   void observe(const Navigation& fix, const DemoItinerary& route) {
@@ -61,11 +70,16 @@ class GnssDemoRoute {
     RoutePosition match{false, 0, 0, fix.updated_ms};
     const double north = (fix.latitude - route.latitude) * 111320000;
     const double east = (fix.longitude - route.longitude) * route.east_scale;
+    bool distant = false;
     if (std::abs(north) <= 100000000 && std::abs(east) <= 100000000) {
       const MapPointMm point{static_cast<int32_t>(std::lround(east)),
                              static_cast<int32_t>(std::lround(north))};
-      match = project_local_route(points, chain, route.count, point, fix.updated_ms, 8000, 3000).position;
+      const auto projection = project_local_route(points, chain, route.count, point, fix.updated_ms, 8000, 3000);
+      match = projection.position;
+      distant = projection.status == LocalProjectionStatus::too_far;
     }
+    confirmed_outside_ = outside_ && distant;
+    outside_ = distant;
     auto vertex = static_cast<uint32_t>(match.segment + 1);
     while (vertex < route.count && route.turns[vertex] == TurnCue::none) ++vertex;
     const auto turn = vertex < route.count ? route.turns[vertex] : TurnCue::none;
@@ -83,6 +97,8 @@ class GnssDemoRoute {
   uint32_t sequence_ = 0, last_sample_ = 0;
   uint32_t generation_ = 1;
   bool west_ = false;
+  static constexpr uint32_t freshness_ms = 3000;
   bool current_ = false;
+  bool outside_ = false, confirmed_outside_ = false;
 };
 }  // namespace motolink

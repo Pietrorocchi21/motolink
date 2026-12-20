@@ -120,11 +120,22 @@ with tempfile.TemporaryDirectory() as directory:
 #include "motolink/gnss_demo_route.hpp"
 #include <cassert>
 #include <cstdio>
+#include "motolink/navigation_band_raster.hpp"
+#include <vector>
 using namespace motolink;
+using Pixels = std::vector<uint16_t>;
+Pixels raster(const NavigationFrame& frame, const MapObservation& geometry) {
+  Pixels pixels(240 * 240);
+  for (unsigned y = 0; y < 240; y += 16)
+    assert(NavigationBandRaster{}.render(frame, 240, y, 16, pixels.data() + y * 240, 16 * 240, &geometry));
+  return pixels;
+}
 void replay(bool interrupted) {
   Nmea rx;
   GnssDemoRoute demo;
   uint32_t now = 0;
+  Pixels gps, checking, outside;
+  bool expect_outside = false;
   auto sample = [&](const char* position, TurnCue turn, unsigned meters, unsigned vertex) {
     now += 500;
     char body[100], line[120];
@@ -144,8 +155,15 @@ void replay(bool interrupted) {
     assert(a.maneuver == b.maneuver && a.status == b.status);
     assert(a.cue.turn == turn && a.cue.meters == meters && a.maneuver == vertex);
     if (turn == TurnCue::none) {
-      assert(a.status == (position[0] == 'V' ? NavigationFrameStatus::gps_missing
-                                             : NavigationFrameStatus::matching));
+      const bool lost = position[0] == 'V';
+      const auto expected = lost ? NavigationFrameStatus::gps_missing :
+          expect_outside ? NavigationFrameStatus::off_route : NavigationFrameStatus::matching;
+      assert(a.status == expected);
+      const auto pixels = raster(a, demo.geometry());
+      assert(pixels == raster(b, demo.geometry()));
+      auto& reference = lost ? gps : expect_outside ? outside : checking;
+      if (reference.empty()) reference = pixels;
+      assert(reference == pixels);
       assert(!a.arc_visible && !b.arc_visible && !a.minimap_opacity && !b.minimap_opacity);
       MapSlice empty{};
       assert(!make_map_slice(a, demo.geometry(), empty));
@@ -165,6 +183,13 @@ void replay(bool interrupted) {
     sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
     // A valid fix well away from the track must not revive the missed right.
     sample("A,0000.180,N,00000.024,E,1,0,230324", TurnCue::none, 0, 0);
+    // Repainting the first distant observation must not count as another fix.
+    expect_outside = true;
+    sample("A,0000.179,N,00000.024,E,1,0,230324", TurnCue::none, 0, 0);
+    expect_outside = false;
+    assert(outside != checking && outside != gps && checking != gps);
+    // At the right-angle vertex the projection is ambiguous again.
+    sample("A,0000.036,N,00000.018,E,1,0,230324", TurnCue::none, 0, 0);
   }
   sample("A,0000.036,N,00000.024,E,1,0,230324", TurnCue::left, 34, 3);
   sample("A,0000.036,N,00000.039,E,1,0,230324", TurnCue::left, 6, 3);
