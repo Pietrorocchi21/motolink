@@ -557,6 +557,9 @@ int esp_read_mac(std::uint8_t* mac, int kind) {
   return 0;
 }
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+static void (*lcd_entry)(void*);
+#endif
 static void (*sd_entry)(void*);
 static thread_local bool worker_running;
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
@@ -603,6 +606,13 @@ extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* fi
 struct WorkerYield {};
 int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* arg,
                 unsigned priority, void* handle) {
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  if (!std::strcmp(name, "bench_lcd")) {
+    assert(!lcd_entry && !arg && !handle);
+    lcd_entry = entry;
+    return pdPASS;
+  }
+#endif
   assert(!sd_entry && std::strcmp(name, "gnss_sd") == 0 && stack >= 4096 &&
          !arg && priority > 0);
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
@@ -623,6 +633,13 @@ void vTaskDelay(int ticks) {
   // Deterministic alternate scheduling; concurrent stalled I/O is tested
   // separately against the same writer and Storage in storage_host.
   if (worker_running) throw WorkerYield{};
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  if (lcd_entry) {
+    worker_running = true;
+    try { lcd_entry(nullptr); std::abort(); }
+    catch (const WorkerYield&) { worker_running = false; }
+  }
+#endif
   assert(bool(sd_entry) == (!fail_sd_mount && !fail_sd_worker));
 #ifdef TEST_SD_NAV
   std::fprintf(stderr, "end %u\n", delays);

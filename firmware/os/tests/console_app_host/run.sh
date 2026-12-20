@@ -174,7 +174,23 @@ assert frames[1] == frames[4] != frames[2] == frames[3]
 assert " minimap " in frames[1] and " arrow " in frames[-1]
 assert events.index("DEMO route left 38 m") > events.index("GATT accepted 21000")
 CHECK
-    echo 'PASS: integrated GPX'
+    "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 \
+      -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/panel"
+    for mode in absent reject; do
+      cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+      echo '<gpx>' > "$tmp/$profile/bad.gpx"
+      flags=()
+      if [[ $mode == reject ]]; then flags=(LCD_REJECT=1); fi
+      env "${flags[@]}" RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/panel" trip-overflow \
+        > "$tmp/$mode.out" 2> "$tmp/$mode.events"
+      cmp "$tmp/import.out" "$tmp/$mode.out"
+      cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
+      cmp <(grep -E '^(GATT|DEMO route)' "$tmp/import.events") <(grep -E '^(GATT|DEMO route)' "$tmp/$mode.events")
+      mv "$tmp/$profile/logs" "$tmp/panel-$mode-logs"
+    done
+    test "$(grep -c '^LCD rejected first band' "$tmp/reject.events")" = 1
+    cmp "$tmp/import.events" "$tmp/absent.events"
+    echo 'PASS: integrated GPX and isolated LCD fallback'
     BOOT_NVS_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/nvs.out" 2> "$tmp/nvs.events"
     grep -Fq 'NVS init failed:' "$tmp/nvs.events"
     grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/nvs.out"

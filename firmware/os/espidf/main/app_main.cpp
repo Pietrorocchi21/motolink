@@ -69,6 +69,31 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #include "motolink/board.hpp"
 #include "motolink/board_readiness.hpp"
 
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+#include "motolink/bench_lcd.hpp"
+#include "esp_attr.h"
+extern "C" __attribute__((weak)) bool motolink_bench_panel(
+    esp_lcd_panel_handle_t*, esp_lcd_panel_io_handle_t*) { return false; }
+namespace {
+DMA_ATTR uint16_t lcd_pixels[motolink::EspLcdBandBridge::words];
+motolink::BenchLcd lcd(lcd_pixels);
+bool lcd_active = false;
+void lcd_worker(void*) {
+  for (;;) {
+    lcd.service();
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+void init_lcd() {
+  esp_lcd_panel_handle_t panel = nullptr;
+  esp_lcd_panel_io_handle_t io = nullptr;
+  if (motolink_bench_panel(&panel, &io) && lcd.attach(panel, io))
+    lcd_active = xTaskCreate(lcd_worker, "bench_lcd", 4096, nullptr, 3, nullptr) == pdPASS;
+}
+}
+extern "C" void motolink_bench_panel_reset() { lcd.reset(); }
+#endif
+
 #ifdef TEST_TRIP_MARK
 void capture_trip_band(unsigned, unsigned, const uint16_t*, bool);
 #endif
@@ -206,6 +231,25 @@ motolink::DisplayCommitResult pump_demo(const motolink::NavigationFrame& frame,
   }
 #ifdef TEST_SOAK
   observe_lcd(generation, frame, obs);
+#endif
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  if (lcd_active) {
+    using Result = motolink::EspLcdBandBridge::Result;
+    const auto state = lcd.poll(generation, frame, obs, [](const auto& band) {
+      motolink::NavigationBandRaster::trip_mark(trip_badge.mark(), band.row, band.rows, lcd_pixels);
+      for (std::size_t i = 0; i < band.words; ++i) {
+        hash = (hash ^ (lcd_pixels[i] & 255u)) * 16777619u;
+        hash = (hash ^ (lcd_pixels[i] >> 8)) * 16777619u;
+      }
+    });
+    if (state == Result::rejected || state == Result::unavailable) {
+      lcd_active = false;  // Quarantine the DMA band. Resume with independent scratch.
+      return motolink::DisplayCommitResult::interrupted;
+    }
+    digest = hash;
+    return lcd.confirmed() ? motolink::DisplayCommitResult::committed
+                           : motolink::DisplayCommitResult::busy;
+  }
 #endif
   // A bounded amount of work per loop, even with an always-ready sink.
   const auto result = output.try_present(generation, frame, &obs, 8,
@@ -860,6 +904,9 @@ extern "C" void app_main() {
   const uint32_t modules = motolink::board_init(board_cfg, boot_time,
                                           &gnss, &imu, &ble, &storage, &can,
                                           &motocan, &power, &status_led, &service_btn);
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  init_lcd();
+#endif
 #ifdef MOTOLINK_USB_BOOT_MARKER
   if (modules & motolink::MOD_BLE) init_boot_marker();
 #endif
@@ -1021,6 +1068,10 @@ extern "C" void app_main() {
 #endif
     static motolink::NavigationFrame last{};
     static bool rendered = false;
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+    const bool panel_reset = lcd_active && lcd.consumeReset();
+    if (panel_reset) rendered = false;
+#endif
 #if CONFIG_MOTOLINK_TRIP_MARK_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     static auto last_mark = motolink::TripBadge::Mark::none;
     const bool mark_changed = last_mark != trip_badge.mark();
@@ -1041,6 +1092,9 @@ extern "C" void app_main() {
       // Finish a bounded transfer across position updates of the same maneuver.
       // A status change (especially loss of fix) supersedes it immediately.
       const bool restart =
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+                           panel_reset ||
+#endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
                            published || mark_changed ||
 #endif

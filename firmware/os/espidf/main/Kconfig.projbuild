@@ -227,4 +227,9 @@ config MOTOLINK_N16R8_GPX_BENCH
     depends on MOTOLINK_IMU_ENABLED && MOTOLINK_BLE_ENABLED && !MOTOLINK_CAN_ENABLED
     default n
 
+config MOTOLINK_N16R8_LCD_BENCH
+    bool "Inject initialized exclusive LCD handles on the N16R8 GPX bench"
+    depends on MOTOLINK_N16R8_GPX_BENCH
+    default n
+
 endmenu

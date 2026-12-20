@@ -52,6 +52,23 @@ class EspLcdBandBridge {
 
   // Display task only. Observe supersession before retiring an old ticket.
   Result poll(uint32_t generation, const NavigationFrame& frame, const MapObservation* map) {
+    return dispatch(generation, frame, map, [this](const NavigationBandLease::Band& band) {
+      return send(band);
+    });
+  }
+
+  // A deferred owner must wait for send() to return before polling again,
+  // even if the completion interrupt ran inside the driver call.
+  bool send(const NavigationBandLease::Band& band) const {
+    return esp_lcd_panel_draw_bitmap(panel_, 0, band.row, width, band.row + band.rows,
+                                     band.pixels) == ESP_OK;
+  }
+  void reject() { rejected_ = true; }
+  void invalidate() { lease_.invalidate(); }
+
+  template<class Submit>
+  Result dispatch(uint32_t generation, const NavigationFrame& frame,
+                  const MapObservation* map, Submit submit) {
     if (!panel_) return Result::unavailable;
     if (rejected_) return Result::rejected;
     if (lease_.pending()) {
@@ -67,8 +84,7 @@ class EspLcdBandBridge {
     const auto band = lease_.acquire(generation, frame, map);
     if (!band.ticket) return Result::idle;
     ticket_ = band.ticket;
-    if (esp_lcd_panel_draw_bitmap(panel_, 0, band.row, width, band.row + band.rows,
-                                  band.pixels) != ESP_OK) {
+    if (!submit(band)) {
       rejected_ = true;  // Earlier chunks might still own the memory.
       return Result::rejected;
     }

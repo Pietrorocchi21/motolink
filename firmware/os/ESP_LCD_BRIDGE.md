@@ -1,6 +1,6 @@
 # Optional ESP32-S3 SPI LCD band bridge
 
-No profile enables this header. An opt-in component needs esp_lcd and
+The bridge is off by default. The opt-in component needs esp_lcd and
 esp_hw_support from ESP-IDF v5.4.1. Use a separate display task because the
 [SPI IO backend](https://github.com/espressif/esp-idf/blob/v5.4.1/components/esp_lcd/spi/esp_lcd_panel_io_spi.c)
 can wait for the bus or queue and split a transfer into chunks. Only the
@@ -29,9 +29,7 @@ last chunk signals completion. Never submit from the acquisition loop.
   array alive through IO teardown, including pending callbacks.
 
 Run bash tests/run_bench_host.sh from firmware/os for the fake IO and
-real NMEA parser. Target compilation was checked separately in an isolated
-ESP-IDF project with a main component including motolink/esp_lcd_band_bridge.hpp
-and calling attach and poll. The standard n16r8-nav build excludes this bridge.
+real NMEA parser. The experimental build also compiles app_main with the bridge. The standard n16r8-nav build excludes this bridge.
 Neither test measures panel timing or verifies physical color order.
 
 ## First panel check before enabling the bridge
@@ -62,3 +60,25 @@ prolonged at that count and late when the callback subsequently arrives.
 After poll retires it, last_late_ticket retains its ID (zero until observed).
 This measures task observations only. No elapsed time, reset or DMA release
 is inferred, and a blocked driver call cannot be diagnosed from the same task.
+
+## N16R8 GPX bench integration
+
+Append a separate defaults file containing only
+`CONFIG_MOTOLINK_N16R8_LCD_BENCH=y` to the experimental GPX build described
+in docs/OMNIRIQ_NAV.md. Supply a strong definition of `motolink_bench_panel`
+from a source linked into main, using the signature in
+`include/motolink/bench_lcd.hpp`. It runs once after board_init. Return true
+with the initialized panel and IO described above, or false for digest-only
+operation. The weak implementation returns false. No hardware is initialized
+by the bridge.
+
+Main renders and decorates one dedicated DMA band. The bench_lcd worker
+alone submits it. The worker returning and the IO completion are both
+required before main can reuse pixels. The original console scratch stays
+independent. A rejected draw quarantines the DMA band until reboot and
+returns to digest-only operation. Report a display reset from task context
+via `motolink_bench_panel_reset()` before resuming the main loop. This
+invalidates confirmation and requests a full redraw without cancelling
+DMA. A lost callback leaves the band reserved. Do not destroy or change
+handles while attached. Verify worker stack, SPI timing, reset sequencing
+and native pixel order on the selected hardware.

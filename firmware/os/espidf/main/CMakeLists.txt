@@ -18,4 +18,7 @@ idf_component_register(
            nvs_flash sdmmc fatfs esp_adc
   PRIV_REQUIRES esp_app_format
 )
+if(CONFIG_MOTOLINK_N16R8_LCD_BENCH)
+  idf_component_optional_requires(PRIVATE esp_lcd esp_hw_support)
+endif()
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_11)
