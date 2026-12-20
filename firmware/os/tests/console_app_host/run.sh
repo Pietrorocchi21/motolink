@@ -72,6 +72,7 @@ assert indices == sorted(indices)
 assert [line for line in lines if line.startswith("DEMO route")] == [
     "DEMO route left 67 m", "DEMO route none 0 m"]
 VERIFY_LOAD
+    python3 -B tests/bench_copy_flow.py "$tmp/local"
     GPX_FAULT=1 "$tmp/local" trip-overflow > "$tmp/fault" 2>&1 || { cat "$tmp/fault"; exit 1; }
     python3 -B tools/export_gnss_log_v1.py "$tmp/$profile"/logs/*.bin > "$tmp/points"
     python3 -B - "$tmp/fault" "$tmp/points" <<'VERIFY_RECOVERY'

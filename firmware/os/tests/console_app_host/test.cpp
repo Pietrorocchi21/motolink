@@ -200,6 +200,8 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (std::getenv("BENCH_COPY"))
+    return tick == 0 || tick == 8 || tick == 12 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
   if (std::getenv("GPX_FAULT")) {
     switch (tick) {
       case 0: case 8: case 10: case 12: case 19: return bytes("GPX_LOAD 3 LEFT\n");
@@ -274,7 +276,7 @@ Read overflow_console(std::size_t tick) {
 }
 int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-  if (tick < overflow_first || tick > (std::getenv("GPX_FAULT") ? 27u : 7u)) return 0;
+  if (tick < overflow_first || tick > ((std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY")) ? 27u : 7u)) return 0;
 #else
   if (tick < overflow_first || tick > overflow_last) return 0;
 #endif
@@ -878,7 +880,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #endif
 #elif defined(TEST_SD_NAV)
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-    const bool live = delays >= 1 && (std::getenv("GPX_FAULT") || delays <= 10) && delays != 3;
+    const bool live = delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY") || delays <= 10) && delays != 3;
 #else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #endif

@@ -30,6 +30,14 @@ int close_source(void* source) {
 }
 
 extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
+  // Simulate three successive card contents at the same read-only path.
+  if (std::getenv("BENCH_COPY") && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX")) {
+    static unsigned opens = 0;
+    assert(!std::strcmp(mode, "rb") && opens < 3);
+    ++opens;
+    if (opens == 2) path = std::getenv("BENCH_ORIGINAL");
+    if (opens == 3) path = std::getenv("BENCH_COPY");
+  }
   FILE* source = __real_fopen(path, mode);
   static unsigned attempt = 0;
   if (std::getenv("GPX_FAULT") && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX")

@@ -258,3 +258,35 @@ Build sperimentale ESP-IDF 5.4.1 con diagnostica distinta, 757440 byte
 di immagine e 110031 di DIRAM statica. Il test simula un errore restituito
 dal filesystem. Non misura la durata di una lettura bloccata, la risposta
 di una scheda rimossa o la memoria minima dei task sul dispositivo.
+
+### Preparare DEMO.GPX su PC
+
+Da `firmware/os`, scegliere un GPX completo e una destinazione nuova.
+Esempio locale con una traccia sintetica, in una directory temporanea:
+
+```sh
+out=$(mktemp -d)
+python3 -B tools/prepare_bench_gpx.py tests/demo_track.gpx "$out/DEMO.GPX" --turn 3:left
+```
+
+Sostituire il percorso di ingresso con l'export GPX completo scelto.
+La traccia da sola non fornisce indicazioni. Usare il comando solo per
+una prova che richieda esplicitamente la sinistra al punto 3 (da 1).
+Il programma non verifica se la svolta corrisponde alla strada. Il profilo
+USB non accetta altre manovre. La copia conserva ordine e coordinate
+senza arrotondare, omette quote, tempi e metadati e non contiene la svolta.
+Sono necessari 4–512 punti in un unico segmento continuo, al massimo
+7 decimali significativi dopo la virgola, entro i limiti geometrici del
+banco. Nessuna sovrascrittura. Conservare l'originale separatamente.
+
+A scheda spenta usare solo la copia come DEMO.GPX nella radice della
+microSD senza sostituire file esistenti. A registratore fermo inviare
+`GPX_LOAD 3 LEFT` sulla console del profilo sperimentale descritto sopra.
+Attendere `loaded` e un nuovo fix. Il preparatore non accede alla scheda.
+
+Verifica senza dispositivo da `firmware/os` con `bash tests/run_bench_host.sh`.
+In una singola sessione simulata di app_main la fixture di tests/bench_copy_flow.py
+produce un export V1 con quota e dichiarazione XML. Il rifiuto dell'originale
+lascia invariati i pixel della svolta a 67 m. La copia sostituisce la rotta,
+oscura la freccia e mostra 90 m solo al fix seguente. La prova usa posizioni
+sintetiche e non certifica la guida su strada.
