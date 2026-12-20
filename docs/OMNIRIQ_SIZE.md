@@ -124,3 +124,5 @@ Prima di decidere servono inventario della flash fisica e dei dati, strategia
 di migrazione e compatibilità, verifica di autenticità, gestione del primo
 avvio e prove di interruzione e ripristino. Il solo risultato qui è la
 compatibilità aritmetica con la capacità nominale. Nessuna modifica al banco.
+
+Per gli stati attesi e le evidenze mancanti consultare la [specifica di primo avvio e ritorno](OMNIRIQ_OTA.md).
