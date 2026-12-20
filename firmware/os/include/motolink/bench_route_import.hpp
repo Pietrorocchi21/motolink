@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdio>
+#include <cerrno>
 #include "motolink/bench_route_session.hpp"
 #include "motolink/gnss_trip_writer.hpp"
 
@@ -14,6 +15,11 @@ class BenchRouteImport {
 
  public:
   enum class Result { stale, reading, failed, ready, display_pending, published };
+
+  enum class Failure { missing, io, invalid };
+
+  // Owner only, meaningful after Result::failed.
+  Failure last_failure() const { return last_failure_; }
 
   BenchRouteImport(Writer& writer, unsigned size, uint16_t* band, size_t words)
       : writer_(writer), session_(size, band, words) {}
@@ -37,17 +43,22 @@ class BenchRouteImport {
     return writer_.service_read_step([&]() -> Step {
       if (!file_) {
         file_ = std::fopen(local_path, "rb");
-        if (!file_) return Step::failed;
+        if (!file_) {
+          worker_failure_ = errno == ENOENT ? Failure::missing : Failure::io;
+          return Step::failed;
+        }
       }
       char chunk[64];
       const auto n = std::fread(chunk, 1, sizeof(chunk), file_);
-      bool ok = !std::ferror(file_) && session_.feed(chunk, n);
+      const bool io_error = std::ferror(file_) || (n < sizeof(chunk) && !std::feof(file_));
+      const bool ok = !io_error && session_.feed(chunk, n);
       if (ok && n == sizeof(chunk)) return Step::more;
-      const bool eof = std::feof(file_);
       const int closed = std::fclose(file_);
       file_ = nullptr;
-      return ok && eof && !closed && session_.turn(vertex_, cue_) && session_.finish()
-                 ? Step::complete : Step::failed;
+      if (io_error || closed) worker_failure_ = Failure::io;
+      else if (!ok || !session_.turn(vertex_, cue_) || !session_.finish()) worker_failure_ = Failure::invalid;
+      else return Step::complete;
+      return Step::failed;
     });
   }
 
@@ -57,6 +68,7 @@ class BenchRouteImport {
       // Acquire the slot only after the worker has finished parsing and closed.
       if (!writer_.take_read_result(ready_)) return Result::reading;
       if (!ready_) {
+        last_failure_ = worker_failure_;  // Synchronized by take_read_result.
         ticket_ = 0;
         return Result::failed;
       }
@@ -82,6 +94,7 @@ class BenchRouteImport {
   bool complete(uint64_t ticket, bool delivered) { return session_.complete(ticket, delivered); }
 
  private:
+  Failure worker_failure_ = Failure::io, last_failure_ = Failure::io;
   Writer& writer_;
   BenchRouteSession session_;
   std::FILE* file_ = nullptr;  // Worker only.

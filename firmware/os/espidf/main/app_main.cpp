@@ -948,7 +948,13 @@ extern "C" void app_main() {
     if (local_request) {
       const auto result = local_route.publish(local_request, now);
       if (result == LocalImport::Result::published || result == LocalImport::Result::failed) {
-        std::puts(result == LocalImport::Result::published ? "{\"gpx\":\"loaded\"}" : "{\"error\":\"gpx_read_or_parse\"}");
+        if (result == LocalImport::Result::published) std::puts("{\"gpx\":\"loaded\"}");
+        else {
+          const auto failure = local_route.last_failure();
+          const char* reason = failure == LocalImport::Failure::missing ? "gpx_missing" :
+                               failure == LocalImport::Failure::io ? "gpx_io" : "gpx_invalid";
+          std::printf("{\"error\":\"%s\"}\n", reason);
+        }
         local_request = 0;
       }
     }

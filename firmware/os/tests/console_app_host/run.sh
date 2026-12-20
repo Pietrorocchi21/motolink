@@ -72,7 +72,7 @@ VERIFY_LOAD
     cmp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     printf '<gpx>' > "$tmp/$profile/DEMO.GPX"
     "$tmp/local" trip-overflow > "$tmp/bad" 2>&1
-    grep -Fxq '{"error":"gpx_read_or_parse"}' "$tmp/bad"
+    grep -Fxq '{"error":"gpx_invalid"}' "$tmp/bad"
     LOAD_BUSY=1 "$tmp/local" trip-overflow > "$tmp/busy" 2>&1
     grep -Fxq '{"error":"gpx_busy"}' "$tmp/busy"
     grep -Fq '"gnss_trip":"saved"' "$tmp/busy"

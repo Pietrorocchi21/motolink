@@ -212,8 +212,15 @@ alla traccia (indice 3 contando da 1), mai dedotta dalla geometria.
 `queued` accetta la richiesta. Il task gnss_sd legge un blocco per ciclo.
 `loaded` conferma la pubblicazione, poi serve un fix nuovo per la guida.
 `gpx_busy` rifiuta richieste sovrapposte o durante la registrazione.
-`gpx_worker_unavailable` indica worker assente. `gpx_read_or_parse`
-conserva la rotta precedente. Il doppio clic torna agli itinerari integrati.
+`gpx_worker_unavailable` indica worker assente.
+Il vecchio errore generico di banco è sostituito da tre esiti USB.
+- `gpx_missing` se l'apertura restituisce ENOENT.
+- `gpx_io` per altri errori di apertura, lettura o chiusura.
+- `gpx_invalid` per dati o manovra non validi.
+
+Tutti conservano la rotta precedente. La richiesta rimane occupata fino
+al ritiro dell'esito dal task principale, anche dopo la chiusura del file.
+Un nuovo tentativo richiede lo stesso comando esplicito. Il doppio clic torna agli itinerari integrati.
 Non rimuovere il supporto durante la lettura. Il worker vive fino al riavvio.
 
 Da firmware/os eseguire `bash tests/console_app_host/run.sh`. La prova
