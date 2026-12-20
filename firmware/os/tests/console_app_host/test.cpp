@@ -197,6 +197,11 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (!tick && std::getenv("LOAD_BUSY")) return bytes("GNSS_TRIP_START\nGPX_LOAD 3 LEFT\n");
+  if (!std::getenv("LOAD_BUSY"))
+    return tick == 0 || tick == 1 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
+#endif
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
   if (std::getenv("MIXED_IMU") && (tick == 2 || tick == 11))
     return bytes("BENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\n");
@@ -258,7 +263,11 @@ Read overflow_console(std::size_t tick) {
   }
 }
 int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (tick < overflow_first || tick > 7) return 0;
+#else
   if (tick < overflow_first || tick > overflow_last) return 0;
+#endif
   auto sentence = [&](const char* body) {
     unsigned checksum = 0;
     for (auto c = body; *c; ++c) checksum ^= static_cast<unsigned char>(*c);
@@ -591,7 +600,11 @@ void vTaskDelay(int ticks) {
 #endif
   if (sd_entry && (!test_capacity_age || delays == 0 || delays >= 4) &&
       (!test_restart_guard || delays != 15) &&
-      (!test_trip_overflow || std::getenv("MAX_GPX") || delays >= resume_writer)) {
+      (!test_trip_overflow || std::getenv("MAX_GPX") ||
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+       !std::getenv("LOAD_BUSY") ||
+#endif
+       delays >= resume_writer)) {
     worker_running = true;
     try { sd_entry(nullptr); std::abort(); }
     catch (const WorkerYield&) { worker_running = false; }
@@ -851,7 +864,11 @@ void StatusLed::set_pattern(LedPattern pattern) {
                       std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);
 #endif
 #elif defined(TEST_SD_NAV)
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+    const bool live = delays >= 1 && delays <= 10 && delays != 3;
+#else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
+#endif
 #else
     const bool live = delays >= overflow_first && delays <= overflow_last + 3;
 #endif

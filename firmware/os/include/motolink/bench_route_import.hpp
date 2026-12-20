@@ -73,6 +73,7 @@ class BenchRouteImport {
     return Result::published;
   }
 
+  void handle_button(ButtonEvent event, uint32_t now) { session_.handle_button(event, now); }
   void toggle_layout() { session_.toggle_layout(); }
   NavigationFrame snapshot(const Nmea& receiver, uint32_t now) {
     return session_.snapshot(receiver, now);

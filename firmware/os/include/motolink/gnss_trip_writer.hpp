@@ -22,7 +22,7 @@ class GnssTripWriter {
 
   explicit GnssTripWriter(Storage& storage) : storage_(storage) {}
 
-  // Optional exclusive read slot. No device caller yet. The single SD
+  // Optional exclusive read slot. The single SD
   // owner supplies one bounded step per turn, retaining its own cursor.
   enum class ReadStep { more, complete, failed };
 

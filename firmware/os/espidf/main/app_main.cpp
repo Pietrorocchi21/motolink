@@ -46,6 +46,12 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #include "motolink/gnss_storage_probe.hpp"
 #endif
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#include "motolink/bench_route_import.hpp"
+#ifndef MOTOLINK_STORAGE_MOUNT_PATH
+#define MOTOLINK_STORAGE_MOUNT_PATH "/sdcard"
+#endif
+#endif
 #include <mutex>
 #include "motolink/gnss_trip_writer.hpp"
 #include "motolink/trip_badge.hpp"
@@ -138,6 +144,30 @@ constexpr unsigned raster_band_rows = motolink::NavigationBandRaster::max_rows;
 // One static band, no full framebuffer, not DMA memory. Only the main task
 // uses this buffer, on request or when the demo frame changes.
 uint16_t raster_scratch[raster_size * raster_band_rows];
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+using LocalImport = motolink::BenchRouteImport<8>;
+LocalImport local_route(async_trip, raster_size, raster_scratch, raster_size * raster_band_rows);
+uint64_t local_request = 0;  // Main task only.
+
+bool local_digest(uint32_t& hash) {
+  hash = 2166136261u;
+  for (unsigned row = 0; row < raster_size;) {
+    const auto band = local_route.acquire();
+    if (!band.ticket) return false;
+    const bool valid = band.row == row && band.rows && band.rows <= raster_band_rows &&
+                       band.words == band.rows * raster_size;
+    if (valid) {
+      for (size_t i = 0; i < band.words; ++i) {
+        hash = (hash ^ (band.pixels[i] & 255u)) * 16777619u;
+        hash = (hash ^ (band.pixels[i] >> 8)) * 16777619u;
+      }
+    }
+    if (!local_route.complete(band.ticket, valid) || !valid) return false;
+    row += band.rows;
+  }
+  return true;
+}
+#endif
 
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE && CONFIG_MOTOLINK_IMU_ENABLED
 motolink::DisplayCommitResult pump_demo(const motolink::NavigationFrame& frame,
@@ -211,7 +241,10 @@ void sd_task(void*) {
       last_sync = now;
       if (!async_trip.sync_open_log()) ESP_LOGE(tag, "Storage flush failed");
     }
-    const bool operated = async_trip.service_one();
+    bool operated = async_trip.service_one();
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+    if (!operated) operated = local_route.service(MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX");
+#endif
     // Refresh space in idle windows, not between queued writes.
     if (!operated && now - last_cache >= 1000) {
       last_cache = now;
@@ -507,6 +540,13 @@ void command(const char* line, uint32_t now, uint32_t modules) {
   } else if (std::strcmp(line, "NAV_RASTER") == 0) {
     if (async_trip.busy()) std::puts("{\"error\":\"nav_raster_trip_busy\"}");
     else print_navigation_replay(now, motolink::NavigationLayout::minimap, true, true);
+#endif
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  } else if (std::strcmp(line, "GPX_LOAD 3 LEFT") == 0) {
+    if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
+    else if (local_request || !(local_request = local_route.request(3, motolink::TurnCue::left)))
+      std::puts("{\"error\":\"gpx_busy\"}");
+    else std::puts("{\"gpx\":\"queued\"}");
 #endif
   } else if (std::strcmp(line, "NAV_REPLAY") == 0) {
     print_navigation_replay(now, motolink::NavigationLayout::minimap);
@@ -904,9 +944,21 @@ extern "C" void app_main() {
     }
 
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+    if (local_request) {
+      const auto result = local_route.publish(local_request, now);
+      if (result == LocalImport::Result::published || result == LocalImport::Result::failed) {
+        std::puts(result == LocalImport::Result::published ? "{\"gpx\":\"loaded\"}" : "{\"error\":\"gpx_read_or_parse\"}");
+        local_request = 0;
+      }
+    }
+    local_route.handle_button(evt, now);
+    const auto frame = local_route.snapshot(gnss, now);
+#else
     static motolink::GnssDemoRoute demo;
     demo.handle_button(evt, now);
     const auto frame = demo.update(gnss, now);
+#endif
     static motolink::NavigationFrame last{};
     static bool rendered = false;
     const bool changed = frame.status != last.status || frame.layout != last.layout ||
@@ -938,7 +990,11 @@ extern "C" void app_main() {
       rendered = result == motolink::DisplayCommitResult::committed;
       const bool pending = result == motolink::DisplayCommitResult::busy;
 #else
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+      rendered = local_digest(digest);
+#else
       rendered = raster_digest(frame, demo.geometry(), digest);
+#endif
       const bool pending = false;
 #endif
       if (rendered) {

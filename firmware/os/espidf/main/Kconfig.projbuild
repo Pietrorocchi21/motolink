@@ -7,6 +7,11 @@ config MOTOLINK_GNSS_DEMO_ROUTE
     help
         Demo only. Uses a fictional route near the equator, no display.
 
+config MOTOLINK_LOCAL_GPX_BENCH
+    bool "USB-triggered local GPX read (GNSS SD navigation bench only)"
+    depends on MOTOLINK_GNSS_DEMO_ROUTE && MOTOLINK_GNSS_TRIP_ASYNC_BENCH && !MOTOLINK_IMU_ENABLED && !MOTOLINK_BLE_ENABLED
+    default n
+
 config MOTOLINK_NAV_RASTER_BENCH
     bool "Enable on-demand navigation raster bench"
     depends on MOTOLINK_GNSS_TRIP_ASYNC_BENCH

@@ -169,7 +169,7 @@ Mai invocare la sessione simultaneamente dai due task.
 ### Passaggio dal worker alla sessione
 
 BenchRouteImport collega GnssTripWriter e BenchRouteSession nel banco
-sperimentale C++. Non è istanziato in app_main. Il proprietario del
+sperimentale C++. In app_main richiede MOTOLINK_LOCAL_GPX_BENCH. Il proprietario del
 renderer chiama request con un vertice interno e una svolta esplicita.
 Zero indica rifiuto. Una sola richiesta può essere pendente e un solo
 importatore usa le API di lettura del writer. Nessun annullamento implicito.
@@ -194,8 +194,44 @@ registrazione e STOP e controlla il viaggio finalizzato senza scarti.
 La compilazione separata con tests/bench_gpx_size.sh e toolchain ESP32-S3
 di ESP-IDF 5.4.1 misura 17088 byte incluso il gestore di navigazione,
 24768 con la banda esterna. Restano esclusi writer, stack, stdio e FAT.
-La build n16r8-nav ordinaria non include l'importatore. Prima di abilitarlo
-servono una sorgente locale e un comando esplicito nel profilo opt-in,
-il collegamento ai task con gestione della chiusura, misure di stack,
-heap e tempi sul supporto fisico. La prova copre una sola svolta fornita
-dal chiamante e non deduce manovre dal GPX.
+La build n16r8-nav ordinaria non include l'importatore. La misura del solo
+oggetto non equivale al costo netto nella build.
+
+### Import USB sperimentale su gnss-sd-nav
+
+Solo nel profilo GNSS con registrazione asincrona, IMU e BLE spenti.
+Aggiungere localmente ai defaults di gnss-sd-nav un ultimo file contenente
+`CONFIG_MOTOLINK_LOCAL_GPX_BENCH=y`. L'opzione è spenta di default.
+Usare una copia sintetica di `firmware/os/tests/demo_track.gpx` già presente
+come `/sdcard/DEMO.GPX`. Nessuna scansione. Il parser accetta il sottoinsieme
+canonico di una traccia continua entro 65536 byte e 512 punti.
+
+A registratore fermo inviare sulla console USB UART0 a 115200 la sola riga
+`GPX_LOAD 3 LEFT`. La manovra dimostrativa è imposta al terzo punto, interno
+alla traccia (indice 3 contando da 1), mai dedotta dalla geometria.
+`queued` accetta la richiesta. Il task gnss_sd legge un blocco per ciclo.
+`loaded` conferma la pubblicazione, poi serve un fix nuovo per la guida.
+`gpx_busy` rifiuta richieste sovrapposte o durante la registrazione.
+`gpx_worker_unavailable` indica worker assente. `gpx_read_or_parse`
+conserva la rotta precedente. Il doppio clic torna agli itinerari integrati.
+Non rimuovere il supporto durante la lettura. Il worker vive fino al riavvio.
+
+Da firmware/os eseguire `bash tests/console_app_host/run.sh`. La prova
+attraversa app_main con UART e scheduling simulati, confronta la banda
+RGB565 tramite il digest dell'intero quadro e controlla la prima svolta
+a 67 m dopo il fix nuovo. Copre anche file troncato e registrazione attiva.
+Restano da misurare stack di entrambi i task, heap minimo e tempi FAT
+su scheda. Nessun pannello fisico coinvolto.
+
+Confronto ESP32-S3 con ESP-IDF v5.4.1, due directory di build e due
+sdkconfig nuovi, stessi defaults in ordine di tools/build_bench_matrix.sh
+per gnss-sd-nav. Unica differenza nella configurazione effettiva,
+MOTOLINK_LOCAL_GPX_BENCH. Valori in byte da idf.py build size.
+
+| Opzione | motolink.bin | Liberi su 1048576 | DIRAM usata | DIRAM residua |
+|---|---:|---:|---:|---:|
+| Spenta | 751824 | 296752 | 93071 | 248689 |
+| Attiva | 757296 | 291280 | 110023 | 231737 |
+
+Il delta netto comprende il riuso della banda. La DIRAM residua del
+linker non misura la memoria libera a runtime.

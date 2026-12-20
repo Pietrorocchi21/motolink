@@ -30,6 +30,11 @@ class BenchRouteSession {
     return true;
   }
 
+  void handle_button(ButtonEvent event, uint32_t now) {
+    // The existing double click explicitly selects a built-in itinerary.
+    if (event == ButtonEvent::double_click) active_ = false;
+    demo_.handle_button(event, now);
+  }
   void toggle_layout() { demo_.toggle_layout(); }
 
   // Snapshot once per requested redraw, not once per band.

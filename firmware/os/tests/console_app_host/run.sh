@@ -54,6 +54,32 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
   fi
   compile=(c++ "${sanitize[@]}" -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
+  if [[ "$profile" == gnss-sd-nav ]]; then
+    "${compile[@]}" -DCONFIG_MOTOLINK_LOCAL_GPX_BENCH=1 -DTEST_LOCAL_GPX -o "$tmp/local"
+    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    "$tmp/local" trip-overflow > "$tmp/load" 2>&1 || { cat "$tmp/load"; exit 1; }
+    python3 -B - "$tmp/load" <<'VERIFY_LOAD'
+import sys
+from pathlib import Path
+lines = Path(sys.argv[1]).read_text().splitlines()
+expected = ['{"gpx":"queued"}', '{"error":"gpx_busy"}', '{"gpx":"loaded"}',
+            'end 6', 'DEMO RGB565 arrow 04617b2f', 'DEMO route left 67 m', 'end 7']
+indices = [lines.index(item) for item in expected]
+assert indices == sorted(indices)
+assert [line for line in lines if line.startswith("DEMO route")] == [
+    "DEMO route left 67 m", "DEMO route none 0 m"]
+VERIFY_LOAD
+    cmp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    printf '<gpx>' > "$tmp/$profile/DEMO.GPX"
+    "$tmp/local" trip-overflow > "$tmp/bad" 2>&1
+    grep -Fxq '{"error":"gpx_read_or_parse"}' "$tmp/bad"
+    LOAD_BUSY=1 "$tmp/local" trip-overflow > "$tmp/busy" 2>&1
+    grep -Fxq '{"error":"gpx_busy"}' "$tmp/busy"
+    grep -Fq '"gnss_trip":"saved"' "$tmp/busy"
+    if grep -Fq '"gpx":"loaded"' "$tmp/bad" "$tmp/busy" || grep -Fq '"gpx":"queued"' "$tmp/busy"; then exit 1; fi
+    mv "$tmp/$profile/logs" "$tmp/load-logs"
+    echo 'PASS: USB GPX worker, fresh GNSS to RGB565, invalid file and recording exclusion'
+  fi
   "${compile[@]}" -o "$tmp/console_app"
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
     BOOT_NVS_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/nvs.out" 2> "$tmp/nvs.events"
