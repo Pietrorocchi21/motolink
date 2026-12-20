@@ -242,3 +242,19 @@ MOTOLINK_LOCAL_GPX_BENCH. Valori in byte da idf.py build size.
 
 Il delta netto comprende il riuso della banda. La DIRAM residua del
 linker non misura la memoria libera a runtime.
+
+### Errore di lettura e nuovo tentativo nello stesso avvio
+
+La prova Linux in `tests/console_app_host/run.sh` usa il comando reale di
+app_main e lo stream di test gpx_fault.cpp. Prima verifica il file assente.
+In un unico avvio carica la fixture, poi interrompe la seconda lettura con
+EIO dopo 192 byte. Due richieste vengono rifiutate, durante la lettura e
+dopo fclose prima del ritiro. Il digest resta invariato a posizione uguale.
+La rotta precedente segue il fix successivo da 67 a 62 m. L'export V1
+verifica tre punti a 14, 15 e 16 secondi di uptime senza scarti. Dopo STOP
+un nuovo comando ricarica la fixture e la freccia attende il fix seguente.
+
+Build sperimentale ESP-IDF 5.4.1 con diagnostica distinta, 757440 byte
+di immagine e 110031 di DIRAM statica. Il test simula un errore restituito
+dal filesystem. Non misura la durata di una lettura bloccata, la risposta
+di una scheda rimossa o la memoria minima dei task sul dispositivo.

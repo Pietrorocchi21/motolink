@@ -1,0 +1,46 @@
+// Host only. Fail the second import after three real 64-byte worker reads.
+#include <cassert>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+extern "C" FILE* __real_fopen(const char*, const char*);
+
+namespace {
+size_t remaining = 192;
+ssize_t read_chunk(void* source, char* dst, size_t n) {
+  if (!remaining) {
+    std::fprintf(stderr, "GPX injected EIO\n");
+    errno = EIO;
+    return -1;
+  }
+  if (n > remaining) n = remaining;
+  assert(std::fread(dst, 1, n, static_cast<FILE*>(source)) == n);
+  remaining -= n;
+  return n;
+}
+int close_source(void* source) {
+  assert(!remaining);
+  const int rc = std::fclose(static_cast<FILE*>(source));
+  assert(!rc);
+  std::fprintf(stderr, "GPX reader closed\n");
+  return rc;
+}
+}
+
+extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
+  FILE* source = __real_fopen(path, mode);
+  static unsigned attempt = 0;
+  if (std::getenv("GPX_FAULT") && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX")
+      && ++attempt == 2) {
+    assert(source && !std::strcmp(mode, "rb"));
+    cookie_io_functions_t ops{};
+    ops.read = read_chunk;
+    ops.close = close_source;
+    FILE* stream = fopencookie(source, "r", ops);
+    assert(stream);
+    return stream;
+  }
+  return source;
+}

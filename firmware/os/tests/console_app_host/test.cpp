@@ -165,6 +165,8 @@ const Read input[] = {
 #endif
 #ifdef TEST_SOAK
 constexpr unsigned read_count = 120;
+#elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+constexpr unsigned read_count = 28;
 #else
 constexpr auto read_count = sizeof(input) / sizeof(*input);
 #endif
@@ -198,6 +200,14 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (std::getenv("GPX_FAULT")) {
+    switch (tick) {
+      case 0: case 8: case 10: case 12: case 19: return bytes("GPX_LOAD 3 LEFT\n");
+      case 13: return bytes("GNSS_TRIP_START\n");
+      case 17: return bytes("GNSS_TRIP_STOP\n");
+      default: return bytes("");
+    }
+  }
   if (!tick && std::getenv("LOAD_BUSY")) return bytes("GNSS_TRIP_START\nGPX_LOAD 3 LEFT\n");
   if (!std::getenv("LOAD_BUSY"))
     return tick == 0 || tick == 1 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
@@ -264,7 +274,7 @@ Read overflow_console(std::size_t tick) {
 }
 int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-  if (tick < overflow_first || tick > 7) return 0;
+  if (tick < overflow_first || tick > (std::getenv("GPX_FAULT") ? 27u : 7u)) return 0;
 #else
   if (tick < overflow_first || tick > overflow_last) return 0;
 #endif
@@ -310,6 +320,9 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #endif
 #else
   const char* position = "1200.000,S,17900.000,E";
+#endif
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (std::getenv("GPX_FAULT") && tick >= 13) position = "4500.027,N,01000.000,E";
 #endif
   char body[80];
   std::snprintf(body, sizeof body, "GPRMC,10%04u,A,%s,1,0,131226",
@@ -865,7 +878,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #endif
 #elif defined(TEST_SD_NAV)
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-    const bool live = delays >= 1 && delays <= 10 && delays != 3;
+    const bool live = delays >= 1 && (std::getenv("GPX_FAULT") || delays <= 10) && delays != 3;
 #else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #endif

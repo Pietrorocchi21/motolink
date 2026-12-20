@@ -55,7 +55,10 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
   compile=(c++ "${sanitize[@]}" -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
   if [[ "$profile" == gnss-sd-nav ]]; then
-    "${compile[@]}" -DCONFIG_MOTOLINK_LOCAL_GPX_BENCH=1 -DTEST_LOCAL_GPX -o "$tmp/local"
+    "${compile[@]}" -DCONFIG_MOTOLINK_LOCAL_GPX_BENCH=1 -DTEST_LOCAL_GPX tests/console_app_host/gpx_fault.cpp -Wl,--wrap=fopen -o "$tmp/local"
+    "$tmp/local" trip-overflow > "$tmp/missing" 2>&1
+    grep -Fxq '{"error":"gpx_missing"}' "$tmp/missing"
+    if grep -Fq '"gpx":"loaded"' "$tmp/missing"; then exit 1; fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     "$tmp/local" trip-overflow > "$tmp/load" 2>&1 || { cat "$tmp/load"; exit 1; }
     python3 -B - "$tmp/load" <<'VERIFY_LOAD'
@@ -69,6 +72,33 @@ assert indices == sorted(indices)
 assert [line for line in lines if line.startswith("DEMO route")] == [
     "DEMO route left 67 m", "DEMO route none 0 m"]
 VERIFY_LOAD
+    GPX_FAULT=1 "$tmp/local" trip-overflow > "$tmp/fault" 2>&1 || { cat "$tmp/fault"; exit 1; }
+    python3 -B tools/export_gnss_log_v1.py "$tmp/$profile"/logs/*.bin > "$tmp/points"
+    python3 -B - "$tmp/fault" "$tmp/points" <<'VERIFY_RECOVERY'
+import csv
+import sys
+from pathlib import Path
+lines = Path(sys.argv[1]).read_text().splitlines()
+events = [line for line in lines if line.startswith(('{', 'GPX ', 'DEMO route'))]
+queued, loaded, busy = '{"gpx":"queued"}', '{"gpx":"loaded"}', '{"error":"gpx_busy"}'
+assert events == [
+    queued, loaded, 'DEMO route left 67 m', queued, busy,
+    'GPX injected EIO', 'GPX reader closed', busy, '{"error":"gpx_io"}',
+    '{"gnss_trip":"waiting_for_new_fix"}', 'DEMO route left 62 m',
+    '{"gnss_trip":"draining"}', '{"gnss_trip":"saved","file":"gnss_13000.bin","dropped":0}',
+    queued, loaded, 'DEMO route none 0 m', 'DEMO route left 62 m',
+], events
+# Same pixels until the next position, even across the failed import.
+for tick in range(8, 13):
+    assert lines[lines.index(f'end {tick}') - 1] == 'DEMO RGB565 arrow 04617b2f'
+assert lines.index('DEMO route none 0 m') < lines.index('end 25') < lines.index('DEMO RGB565 arrow 67cb9e77')
+points = list(csv.DictReader(Path(sys.argv[2]).read_text().splitlines()))
+assert [int(p['uptime_ms']) for p in points] == [14000, 15000, 16000]
+assert all(p['fix_quality'] == '1' and float(p['latitude_deg']) == 45.00045 and
+           float(p['longitude_deg']) == 10 for p in points)
+VERIFY_RECOVERY
+    echo 'PASS: GPX missing, mid-read EIO, close, retained route, V1 points and same-boot retry'
+    mv "$tmp/$profile/logs" "$tmp/gpx-fault-logs"
     cmp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     printf '<gpx>' > "$tmp/$profile/DEMO.GPX"
     "$tmp/local" trip-overflow > "$tmp/bad" 2>&1
