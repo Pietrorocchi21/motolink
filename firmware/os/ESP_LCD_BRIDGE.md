@@ -163,3 +163,25 @@ revision and schematic before use. Do not substitute a touch or MCU board.
   linked above can split transfers. Verify the effective maximum, last-chunk
   callback and IMU service under load before considering sharing. A separate
   host also needs routing review. No pins or driver selected.
+
+## IMU cadence with LCD traffic (n16r8-lcd only)
+
+Over USB capture `BENCH_BOOT`, `IMU_TIMING`, `IMU_POLL_STATS`,
+`IMU_NOTIFY_STATS`, `BENCH_BOOT` before and after each interval of interest.
+Compare idle and sustained drawing with the same build and boot markers.
+Check that a panel task exists and independently confirm actual traffic.
+These sequential queries are read-only, not an atomic snapshot.
+
+- `poll_gaps` counts intervals between consecutive app_main IMU read starts.
+  The first poll establishes the baseline. `gap_total_us` and `gap_max_us`
+  use the 64-bit monotonic timer, independent of millisecond rollover.
+- `spi_reads`, `spi_total_us` and `spi_max_us` cover individual synchronous
+  SPI read calls inside those polls, including errors, waiting and scheduling.
+  Initialization is excluded. One poll can involve multiple transfers.
+- Divide the difference in totals by the difference in counts for a window
+  mean in microseconds. A zero count gives no measurement. Maxima are since
+  boot and cannot be subtracted to recover a window maximum. A gap can
+  straddle a window boundary. Neither metric timestamps sensor conversions.
+- Use poll outcomes for valid samples and notification outcomes for GATT
+  acceptance. Phone receipt needs independent evidence. Nominal sensor rate
+  and simulated host timings cannot establish physical cadence.

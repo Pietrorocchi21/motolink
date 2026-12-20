@@ -2,6 +2,13 @@
 #include "bmi270.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+#include "motolink/bench_imu_timing.hpp"
+#include "esp_timer.h"
+#endif
 #include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -29,7 +36,13 @@ BMI2_INTF_RETURN_TYPE read_spi(uint8_t reg, uint8_t* data, uint32_t len, void* c
   trans.rxlength = trans.length;
   trans.tx_buffer = tx;
   trans.rx_buffer = rx;
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  if (bench_imu_timing().read(esp_timer_get_time, [&] {
+        return spi_device_polling_transmit(static_cast<spi_device_handle_t>(context), &trans);
+      }) != ESP_OK) {
+#else
   if (spi_device_polling_transmit(static_cast<spi_device_handle_t>(context), &trans) != ESP_OK) {
+#endif
     return BMI2_E_COM_FAIL;
   }
   // Drop only the response clocked with the address. Bosch handles its own dummy byte.

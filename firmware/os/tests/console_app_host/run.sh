@@ -179,7 +179,7 @@ CHECK
     check_lcd_stack() {
       local log=$1 first=1350 later=0
       if [[ $log == "$tmp/absent.out" || $log == "$tmp/conflict.out" || $log == "$tmp/unknown.out" ]]; then first=null; later=null; fi
-      cmp "$tmp/import.out" <(grep -v bench_lcd "$log")
+      cmp "$tmp/import.out" <(grep -Ev 'bench_lcd|poll_gaps' "$log")
       printf '{"task":"bench_lcd","min_free_stack_bytes":%s}\n' "$first" "$later" "$later" |
         cmp - <(grep bench_lcd "$log")
     }
@@ -238,15 +238,28 @@ LCD
     printf 'LCD callback 2 %s\nLCD callback 3 %s\nDEMO RGB565 arrow %s\n' \
       "$expected" "$expected" "$expected" | cmp - "$tmp/completions"
     echo 'PASS: retained RGB565 bands, last-band reset and complete redraw'
-    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
-    echo '<gpx>' > "$tmp/$profile/bad.gpx"
-    LCD_LAG=1 SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow \
-      > "$tmp/lag.out" 2> "$tmp/lag.events" || { tail "$tmp/lag.events"; exit 1; }
-    cmp "$tmp/frame.out" "$tmp/lag.out"
-    cmp "$tmp/frame-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
-    mv "$tmp/$profile/logs" "$tmp/lag-logs"
-    cmp <(grep '^GATT ' "$tmp/frame.events") <(grep '^GATT ' "$tmp/lag.events")
-    grep -Fxq 'LCD latest GPS missing frame' "$tmp/lag.events"
+    for lag in queued held; do
+      flags=()
+      if [[ $lag == held ]]; then flags=(LCD_HOLD=1); fi
+      cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+      echo '<gpx>' > "$tmp/$profile/bad.gpx"
+      env "${flags[@]}" LCD_LAG=1 SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow \
+        > "$tmp/lag.out" 2> "$tmp/lag.events" || { tail "$tmp/lag.events"; exit 1; }
+      cmp "$tmp/frame.out" "$tmp/lag.out"
+      python3 -B - "$tmp/lag.out" <<'TIMING'
+import json, sys
+with open(sys.argv[1]) as stream:
+    a, b = [json.loads(line) for line in stream if "poll_gaps" in line]
+assert b["poll_gaps"] - a["poll_gaps"] == 12
+assert b["gap_total_us"] - a["gap_total_us"] == 12000000 and b["gap_max_us"] == 1000000
+assert b["spi_reads"] - a["spi_reads"] == 12
+assert b["spi_total_us"] - a["spi_total_us"] == 480 and b["spi_max_us"] == 40
+TIMING
+      cmp "$tmp/frame-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
+      mv "$tmp/$profile/logs" "$tmp/$lag-logs"
+      cmp <(grep '^GATT ' "$tmp/frame.events") <(grep '^GATT ' "$tmp/lag.events")
+      grep -Fxq 'LCD latest GPS missing frame' "$tmp/lag.events"
+    done
     echo 'PASS: integrated GPX and isolated LCD fallback'
     BOOT_NVS_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/nvs.out" 2> "$tmp/nvs.events"
     grep -Fq 'NVS init failed:' "$tmp/nvs.events"

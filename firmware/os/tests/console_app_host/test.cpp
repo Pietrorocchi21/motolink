@@ -1,6 +1,9 @@
 // Run the ESP-IDF entry point on the host. SDK and hardware calls are fakes;
 // the main loop, command handlers, formatting, and readiness are production code.
 #include <cassert>
+#ifdef TEST_PANEL_FRAME
+#include "motolink/bench_imu_timing.hpp"
+#endif
 #include <cerrno>
 #ifdef TEST_SOAK
 #include <unistd.h>
@@ -212,6 +215,9 @@ Read overflow_console(std::size_t tick) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   switch (tick) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+#ifdef TEST_PANEL_FRAME
+    case 14: case 26: return bytes("IMU_TIMING\n");
+#endif
     case 0: case 13: case 27: return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_STACK_SD\nBENCH_STACK_LCD\nBENCH_BOOT\n");
 #else
     case 0: case 13: case 27: return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_STACK_SD\nBENCH_BOOT\n");
@@ -648,9 +654,9 @@ void vTaskDelay(int ticks) {
   // separately against the same writer and Storage in storage_host.
   if (worker_running) throw WorkerYield{};
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
-  // Deschedule just the display worker across recording, a layout change
-  // and loss of fix. GNSS and SD keep their original schedule.
-  if (lcd_entry && !(std::getenv("LCD_LAG") && delays >= 12 && delays < 30)) {
+  // Test a descheduled worker separately from a held transfer.
+  if (lcd_entry && !(std::getenv("LCD_LAG") && !std::getenv("LCD_HOLD") &&
+                     delays >= 12 && delays < 30)) {
 #ifdef TEST_PANEL_FRAME
     finish_panel_band(delays);
 #endif
@@ -888,6 +894,10 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
 ImuSample Imu::read(uint32_t now) {
   assert(!std::getenv("BOOT_IMU_FAIL"));
+#ifdef TEST_PANEL_FRAME
+  uint64_t us = esp_timer_get_time();
+  assert(bench_imu_timing().read([&] { return us; }, [&] { us += 40; return 0; }) == 0);
+#endif
   if (delays >= 2 && delays <= 6) {
     assert(now + (std::getenv("WRAP_MS") ? 85000u : 0u) == (stalled_samples + 2) * 1000u);
     ++stalled_samples;

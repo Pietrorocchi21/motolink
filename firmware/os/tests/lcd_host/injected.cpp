@@ -32,6 +32,8 @@ static unsigned frames;
 static uint32_t digest;
 static unsigned tick;
 extern "C" void finish_panel_band(unsigned now) {
+  if (std::getenv("LCD_HOLD") && now >= 12 && now < 30 && held) return;
+  if (now == 30 && std::getenv("LCD_HOLD")) assert(held && tick <= 13);
   tick = now;
   if (!held) return;
   // One main loop ran while the simulated driver retained these pixels.

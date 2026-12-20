@@ -71,6 +71,7 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
 #include "motolink/bench_lcd.hpp"
+#include "motolink/bench_imu_timing.hpp"
 #include "hal/spi_types.h"
 extern "C" __attribute__((weak)) int motolink_bench_panel_spi_host() { return -1; }
 #include "esp_attr.h"
@@ -769,6 +770,13 @@ void command(const char* line, uint32_t now, uint32_t modules) {
 #endif
 #if CONFIG_MOTOLINK_BENCH_STACK_STATS
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  } else if (std::strcmp(line, "IMU_TIMING") == 0) {
+    const auto& t = motolink::bench_imu_timing();
+    std::printf("{\"poll_gaps\":%llu,\"gap_total_us\":%llu,\"gap_max_us\":%llu,"
+                "\"spi_reads\":%llu,\"spi_total_us\":%llu,\"spi_max_us\":%llu}\n",
+                (unsigned long long)t.gaps.count, (unsigned long long)t.gaps.total,
+                (unsigned long long)t.gaps.maximum, (unsigned long long)t.reads.count,
+                (unsigned long long)t.reads.total, (unsigned long long)t.reads.maximum);
   } else if (std::strcmp(line, "BENCH_STACK_LCD") == 0) {
     if (!lcd_handle) {
       std::puts("{\"task\":\"bench_lcd\",\"min_free_stack_bytes\":null}");
@@ -1046,7 +1054,13 @@ extern "C" void app_main() {
     // Periodic module updates
     if (now - last_module_update >= motolink::imu_bench_poll_ms) {
       if (imu_online) {
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+        motolink::bench_imu_timing().begin(esp_timer_get_time());
+#endif
         last_imu_sample = imu.read(now);
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+        motolink::bench_imu_timing().end();
+#endif
 #if CONFIG_MOTOLINK_IMU_POLL_STATS
         imu_poll_seen = true;
         imu_poll_stats.count(imu.last_read_state());
