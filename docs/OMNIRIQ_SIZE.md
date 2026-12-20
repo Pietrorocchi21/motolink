@@ -60,3 +60,67 @@ in components/bt/CMakeLists.txt di ESP-IDF 5.4.1. Togliere la dichiarazione
 diretta dal progetto lascerebbe la dipendenza transitiva. Il delta di 5 824
 byte fra i file include 4 298 byte aggiuntivi attribuiti a libmain.a.
 Nessuna funzione è stata rimossa per ottenere questi valori.
+
+## Capacità per un futuro aggiornamento a due slot
+
+### Fatti disponibili
+
+Il riferimento aggiornato include BENCH_BOOT. Le ultime build ESP32-S3
+con ESP-IDF 5.4.1 del blocco 5bdeeae hanno prodotto i seguenti file.
+I sorgenti e le configurazioni di build sono invariati fino a 17781e8.
+I valori precedenti in questa pagina restano il confronto storico.
+
+| Profilo | File in byte | Margine nella factory attuale |
+|---|---:|---:|
+| n16r8-nav | 942 192 | 106 384 |
+| n16r8-ble | 935 952 | 112 624 |
+
+La configurazione in `firmware/os/espidf/sdkconfig.defaults` seleziona
+16 MB, ossia 16 777 216 byte. Il [modello candidato N16R8](OMNIRIQ_GPIO.md)
+dichiara la stessa capacità nominale. La PSRAM non entra nel calcolo.
+La capacità della singola scheda resta da leggere e confermare.
+
+La [tabella effettiva del banco](OMNIRIQ_USB.md) usa 65 536 byte iniziali
+per regioni riservate, bootloader, tabella, NVS e PHY, poi una factory da
+1 048 576 byte. Il controllo check_factory.py richiede single app e rollback
+disabilitato. Il file espidf/partitions.csv rimane escluso. La sua ultima
+regione termina a 0x1512000 + 0xAEE000 = 0x2000000, cioè 32 MiB.
+Non è una base valida per la candidata.
+
+### Ipotesi di ingombro, senza piano di installazione
+
+Secondo [Espressif, partizioni](https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32s3/api-guides/partition-tables.html)
+e [OTA](https://docs.espressif.com/projects/esp-idf/en/v5.4.1/esp32s3/api-reference/system/ota.html),
+considerare due slot applicativi, inizi allineati a 64 KiB e 8 KiB per
+otadata. Qui si arrotonda anche la dimensione di ogni slot a 64 KiB
+per tenere contigui i due slot, con otadata conteggiata dopo entrambi.
+Si dimensiona ogni slot per la maggiore delle due immagini, in modo
+da poter contenere due versioni dello stesso profilo.
+
+| Ipotesi | Slot singolo | Totale in byte | Differenza rispetto a 16 MiB |
+|---|---:|---:|---:|
+| Due slot, senza factory | 983 040 | 2 039 808 | 14 737 408 |
+| Due slot più factory attuale | 983 040 | 3 088 384 | 13 688 832 |
+| Due slot da 1 MiB più factory attuale | 1 048 576 | 3 219 456 | 13 557 760 |
+
+Ricalcolo offline con le dimensioni misurate. Per nuove build sostituire
+i due valori con i campi bytes del rapporto JSONL descritto sopra.
+
+```python
+images = [942192, 935952]
+aligned = ((max(images) + 65535) // 65536) * 65536
+for factory, slot in [(0, aligned), (1048576, aligned), (1048576, 1048576)]:
+    used = 65536 + factory + 2 * slot + 8192
+    print(slot, used, 16777216 - used)
+```
+
+Lo slot arrotondato lascia solo 40 848 byte oltre l’immagine nav attuale.
+Restano da misurare il codice di aggiornamento, eventuali firme e padding,
+la crescita delle immagini e le esigenze dei dati persistenti. La differenza
+indicata non è spazio autorizzato alla scrittura. Omettere factory escluderebbe
+quel percorso di recupero. Mantenerla non prova che il ritorno funzioni.
+
+Prima di decidere servono inventario della flash fisica e dei dati, strategia
+di migrazione e compatibilità, verifica di autenticità, gestione del primo
+avvio e prove di interruzione e ripristino. Il solo risultato qui è la
+compatibilità aritmetica con la capacità nominale. Nessuna modifica al banco.
