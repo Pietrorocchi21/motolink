@@ -62,6 +62,7 @@ c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/nmea_test.cpp src/nmea.cpp 
 "$tmp/nmea"
 c++ -std=c++11 -Wall -Wextra -Wformat=2 -Werror -Iinclude tests/gnss_v1_bridge_test.cpp src/nmea.cpp src/storage_log_writer.cpp -o "$tmp/gnss_v1_bridge"
 "$tmp/gnss_v1_bridge" "$tmp/gnss-bridge.bin"
+python3 -B tests/historical_v1_test.py "$tmp/gnss-bridge.bin"
 python3 -B tools/export_gnss_log_v1.py "$tmp/gnss-bridge.bin" > "$tmp/gnss-bridge.csv"
 printf 'uptime_ms,fix_quality,latitude_deg,longitude_deg,speed_kmh,satellites\n100,2,-12.0000000,179.0000000,37.0,8\n' > "$tmp/gnss-bridge.expected"
 diff -u "$tmp/gnss-bridge.expected" "$tmp/gnss-bridge.csv"
