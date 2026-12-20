@@ -83,6 +83,8 @@ c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/navigation_band_raster_test
 "$tmp/navigation_band_raster"
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/navigation_band_commit_test.cpp -o "$tmp/navigation_band_commit"
 "$tmp/navigation_band_commit"
+c++ -std=c++11 -Wall -Wextra -Werror -Itests/lcd_host -Iinclude tests/lcd_host/test.cpp src/nmea.cpp -o "$tmp/lcd_bridge"
+"$tmp/lcd_bridge"
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/route_distance_test.cpp -o "$tmp/route_distance"
 "$tmp/route_distance"
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/local_route_replay_test.cpp -o "$tmp/local_route_replay"
