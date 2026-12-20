@@ -328,3 +328,27 @@ la perdita GPS prima e dopo il termine e il passaggio ambiguo sul vertice.
 Con la stessa build gnss-sd-nav sopra indicata, immagine di 752208 byte
 e 296368 liberi. Restano da misurare sul banco l'effetto della cadenza
 e degli errori GNSS sull'ultima proiezione e la resa sul pannello.
+
+### Indicatore di registrazione sul banco GNSS e SD
+
+Opzione locale `CONFIG_MOTOLINK_TRIP_MARK_BENCH=y` in aggiunta ai
+defaults di `gnss-sd-nav`, spenta di norma. Solo renderer sincrono 240×240
+senza IMU. L'indicatore usa la banda RGB565 esistente, senza timer,
+lampeggio, gesto o LED. Rimane separato dalle indicazioni di navigazione.
+
+- REC compare al primo punto accettato e resta durante una pausa GPS.
+  Indica acquisizione attiva, senza garanzia di scrittura o continuità.
+- NO FILE indica viaggio vuoto o salvataggio fallito. Può restare un .part.
+- PARZIALE indica file pubblicato con scarti del registratore.
+
+Nessun testo durante l'attesa del primo punto, dopo STOP mentre il worker
+finalizza e dopo un salvataggio senza scarti. L'assenza di testo non
+conferma il salvataggio. L'avviso sparisce al successivo START accettato.
+Consultare GNSS_TRIP_DISPLAY per il dettaglio.
+
+Da firmware/os eseguire `bash tests/console_app_host/run.sh`. La prova
+confronta le bande prima e dopo il testo in entrambe le viste, compresi
+perdita GPS, coda piena, rinomina fallita e nuovo viaggio. Il rettangolo
+di verifica è x=75..164 e y=30..43, con origine zero. I due cambi di stato
+a errore e riavvio del viaggio avvengono senza un nuovo fix. Restano da
+verificare leggibilità sul pannello e comportamento della microSD reale.

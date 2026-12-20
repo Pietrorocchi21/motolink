@@ -1,0 +1,67 @@
+"""Compare the actual synchronous RGB565 sink before and after the trip mark."""
+import json
+import os
+import zlib
+from pathlib import Path
+import subprocess
+import sys
+
+binary, mount = sys.argv[1], Path(sys.argv[2])
+for layout in ("arrow", "minimap"):
+    for case in ("trip-rename-error", "trip-overflow"):
+        key = layout + case
+        capture = mount.parent / key
+        env = dict(os.environ, MARK_FILE=str(capture))
+        if layout == "minimap":
+            env["MARK_MAP"] = "1"
+        result = subprocess.run([binary, case], env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+        assert result.returncode == 0, result.stdout
+        lines = result.stdout.splitlines()
+        responses = [json.loads(line) for line in lines if line.startswith("{")]
+        failed = case == "trip-rename-error"
+        assert {"trip_badge": "failed" if failed else "incomplete"} in responses
+        assert responses[-2:] == [
+            {"gnss_trip": "saved", "file": "gnss_24000.bin", "dropped": 0},
+            {"trip_badge": "saved"}]
+        assert "DEMO route right 38 m" in lines
+        assert any(line.startswith("DEMO RGB565 " + layout) for line in lines)
+        data = capture.read_bytes()
+        # One tick byte plus fifteen pairs of native RGB565 bands.
+        stride = 1 + 240 * 240 * 4
+        assert len(data) % stride == 0
+        seen = set()
+        for offset in range(0, len(data), stride):
+            tick = data[offset]
+            seen.add(tick)
+            bands = data[offset + 1:offset + stride]
+
+            def frame(start):
+                return b"".join(bands[i + start:i + start + 7680]
+                                for i in range(0, len(bands), 15360))
+
+            before, after = frame(0), frame(7680)
+            # Compare every pixel outside the centered 90 x 14 rectangle.
+            # Arc pixels on the same rows must remain identical, too.
+            restored = bytearray(after)
+            pixels = bytearray()
+            for y in range(30, 44):
+                span = slice(y * 480 + 150, y * 480 + 330)
+                assert before[span] == (0x0822).to_bytes(2, sys.byteorder) * 90
+                restored[span] = before[span]
+                pixels.extend(after[span])
+            assert restored == before
+            # Golden strips checked visually at native resolution.
+            if 1 <= tick < 12 or 25 <= tick < 28:
+                expected = 0x78369807  # REC
+            elif 21 <= tick < 24:
+                expected = 0x45edfde1 if failed else 0x80dec485
+            else:
+                assert before == after, tick
+                continue
+            if sys.byteorder == "big":
+                pixels = b"".join(pixels[i:i+2][::-1] for i in range(0, len(pixels), 2))
+            assert zlib.crc32(pixels) == expected, tick
+        assert {1, 3, 5, 12, 21, 22, 24, 25, 28, 29} <= seen
+        (mount / "logs").rename(mount.parent / (key + "-logs"))
+print("PASS: trip mark, rename failure, incomplete trip, fresh START and clean save in both layouts")

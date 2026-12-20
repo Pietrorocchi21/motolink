@@ -55,6 +55,8 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
   compile=(c++ "${sanitize[@]}" -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
   if [[ "$profile" == gnss-sd-nav ]]; then
+    "${compile[@]}" -DCONFIG_MOTOLINK_TRIP_MARK_BENCH=1 -DTEST_TRIP_MARK -o "$tmp/mark"
+    python3 -B tests/console_app_host/mark.py "$tmp/mark" "$tmp/$profile"
     "${compile[@]}" -DCONFIG_MOTOLINK_LOCAL_GPX_BENCH=1 -DTEST_LOCAL_GPX tests/console_app_host/gpx_fault.cpp -Wl,--wrap=fopen -o "$tmp/local"
     "$tmp/local" trip-overflow > "$tmp/missing" 2>&1
     grep -Fxq '{"error":"gpx_missing"}' "$tmp/missing"

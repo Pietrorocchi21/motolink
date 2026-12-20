@@ -163,7 +163,9 @@ const Read input[] = {
     bytes("LED 5"), bytes("\r\nPING\n"),
 };
 #endif
-#ifdef TEST_SOAK
+#ifdef TEST_TRIP_MARK
+constexpr unsigned read_count = 34;
+#elif defined(TEST_SOAK)
 constexpr unsigned read_count = 120;
 #elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
 constexpr unsigned read_count = 28;
@@ -188,7 +190,9 @@ bool test_capacity_age = false;
 bool test_batch_loss = false;
 // Ten complete fixes before the first worker step: eight can queue and
 // two must be refused. Then hold STOP long enough for drain and publication.
-#ifdef TEST_SOAK
+#ifdef TEST_TRIP_MARK
+constexpr unsigned overflow_first = 1, overflow_last = 33, overflow_stop = 12;
+#elif defined(TEST_SOAK)
 constexpr unsigned overflow_first = 1, overflow_last = 108, overflow_stop = 109;
 #elif defined(TEST_SD_NAV)
 constexpr unsigned overflow_first = 1, overflow_last = 5, overflow_stop = 6;
@@ -199,6 +203,11 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
+#ifdef TEST_TRIP_MARK
+  if (tick == 24) return bytes("GNSS_TRIP_DISPLAY\nGNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
+  if (tick == 28) return bytes("GNSS_TRIP_STOP\n");
+  if (tick == 33) return bytes("GNSS_TRIP_DISPLAY\n");
+#endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
   if (std::getenv("BENCH_COPY"))
     return tick == 0 || tick == 8 || tick == 12 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
@@ -276,6 +285,10 @@ Read overflow_console(std::size_t tick) {
   }
 }
 int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
+#ifdef TEST_TRIP_MARK
+  // No new navigation frame to trigger the failure or restart redraw.
+  if (tick == 21 || tick == 24) return 0;
+#endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
   if (tick < overflow_first || tick > ((std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY")) ? 27u : 7u)) return 0;
 #else
@@ -629,6 +642,17 @@ void vTaskDelay(int ticks) {
   if (++delays == read_count) throw Done{};
 }
 
+#ifdef TEST_TRIP_MARK
+void capture_trip_band(unsigned row, unsigned rows, const uint16_t* pixels, bool marked) {
+  assert(rows == 16);
+  static FILE* file = std::fopen(std::getenv("MARK_FILE"), "wb");
+  assert(file);
+  if (!row && !marked) std::fputc(delays, file);
+  const auto written = std::fwrite(pixels, sizeof(uint16_t), rows * 240, file);
+  assert(written == rows * 240);
+}
+#endif
+
 namespace motolink {
 #ifdef OMNIRIQ_TEST_IMU
 #ifndef TEST_NAV_LINK
@@ -837,6 +861,9 @@ static bool view_press() {
 }
 #endif
 ButtonEvent ServiceButton::poll(uint32_t) {
+#ifdef TEST_TRIP_MARK
+  if (!delays && std::getenv("MARK_MAP")) return ButtonEvent::short_press;
+#endif
 #ifdef TEST_SOAK
   if (view_press()) return ButtonEvent::short_press;
 #endif
@@ -880,7 +907,10 @@ void StatusLed::set_pattern(LedPattern pattern) {
                       std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);
 #endif
 #elif defined(TEST_SD_NAV)
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#ifdef TEST_TRIP_MARK
+    if (!delays && std::getenv("MARK_MAP")) { assert(pattern == LedPattern::triple_blink); return; }
+    const bool live = delays >= 1 && delays != 3;
+#elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
     const bool live = delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY") || delays <= 10) && delays != 3;
 #else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
