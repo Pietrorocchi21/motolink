@@ -1,5 +1,6 @@
 #pragma once
 
+#include "motolink/trip_badge.hpp"
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +13,23 @@ namespace motolink {
 class NavigationBandRaster {
  public:
   static constexpr unsigned max_rows = 16;
+
+  // Synchronous 240 px bench only. The logical strip y=32..46 is
+  // above all arrows (y>=62), inside the arc and away from the map.
+  static void trip_mark(TripBadge::Mark mark, unsigned first, unsigned rows,
+                        uint16_t* pixels) {
+    using Mark = TripBadge::Mark;
+    if (mark == Mark::none || first >= 48 || first + rows <= 29) return;
+    const auto label = mark == Mark::recording ? literal("REC") :
+                       mark == Mark::partial ? literal("PARZIALE") : literal("NO FILE");
+    for (unsigned y = first; y < first + rows; ++y) {
+      const int py = coordinate(y, 240);
+      if (py < 32 || py >= 47) continue;
+      for (unsigned x = 0; x < 240; ++x)
+        if (label_pixel(label, coordinate(x, 240), py, 32, 3))
+          pixels[(y - first) * 240 + x] = mark == Mark::recording ? status_text : 0xFDC0;
+    }
+  }
 
   bool render(const NavigationFrame& frame, unsigned size, unsigned first_row,
               unsigned rows, uint16_t* out, std::size_t capacity,
@@ -233,6 +251,7 @@ class NavigationBandRaster {
       case 'E': return 0x79A7;
       case 'F': return 0x79A4;
       case 'G': return 0x796F;
+      case 'L': return 0x4927;
       case 'I': return 0x7497;
       case 'N': return 0x5FFD;
       case 'P': return 0x6BA4;

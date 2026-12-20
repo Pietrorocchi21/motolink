@@ -69,6 +69,9 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #include "motolink/board.hpp"
 #include "motolink/board_readiness.hpp"
 
+#ifdef TEST_TRIP_MARK
+void capture_trip_band(unsigned, unsigned, const uint16_t*, bool);
+#endif
 namespace {
 #ifdef MOTOLINK_USB_BOOT_MARKER
 // Generated once while the BLE controller supplies entropy. RAM only.
@@ -144,6 +147,19 @@ constexpr unsigned raster_band_rows = motolink::NavigationBandRaster::max_rows;
 // One static band, no full framebuffer, not DMA memory. Only the main task
 // uses this buffer, on request or when the demo frame changes.
 uint16_t raster_scratch[raster_size * raster_band_rows];
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+// Both digest sinks consume the main task's scratch synchronously.
+void mark_trip_band(unsigned row, unsigned rows) {
+  static_assert(raster_size == 240, "Recorder strip requires the bench dial");
+#ifdef TEST_TRIP_MARK
+  capture_trip_band(row, rows, raster_scratch, false);
+#endif
+  motolink::NavigationBandRaster::trip_mark(trip_badge.mark(), row, rows, raster_scratch);
+#ifdef TEST_TRIP_MARK
+  capture_trip_band(row, rows, raster_scratch, true);
+#endif
+}
+#endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
 using LocalImport = motolink::BenchRouteImport<8>;
 LocalImport local_route(async_trip, raster_size, raster_scratch, raster_size * raster_band_rows);
@@ -157,6 +173,9 @@ bool local_digest(uint32_t& hash) {
     const bool valid = band.row == row && band.rows && band.rows <= raster_band_rows &&
                        band.words == band.rows * raster_size;
     if (valid) {
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+      mark_trip_band(row, band.rows);
+#endif
       for (size_t i = 0; i < band.words; ++i) {
         hash = (hash ^ (band.pixels[i] & 255u)) * 16777619u;
         hash = (hash ^ (band.pixels[i] >> 8)) * 16777619u;
@@ -207,7 +226,8 @@ motolink::DisplayCommitResult pump_demo(const motolink::NavigationFrame& frame,
 
 #if CONFIG_MOTOLINK_NAV_RASTER_BENCH || !CONFIG_MOTOLINK_IMU_ENABLED
 bool raster_digest(const motolink::NavigationFrame& frame,
-                   const motolink::MapObservation& obs, uint32_t& digest) {
+                   const motolink::MapObservation& obs, uint32_t& digest, bool live = false) {
+  (void)live;
   motolink::NavigationBandCommit render(raster_size, raster_scratch,
                                         raster_size * raster_band_rows);
   unsigned next_row = 0;
@@ -216,6 +236,9 @@ bool raster_digest(const motolink::NavigationFrame& frame,
       const uint16_t* pixels, std::size_t count) {
     if (row != next_row || rows == 0 || rows > raster_band_rows ||
         count != rows * raster_size) return false;
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+    if (live) mark_trip_band(row, rows);
+#endif
     for (std::size_t i = 0; i < count; ++i) {
       hash = (hash ^ (pixels[i] & 0xffu)) * 16777619u;
       hash = (hash ^ (pixels[i] >> 8)) * 16777619u;
@@ -972,6 +995,11 @@ extern "C" void app_main() {
 #endif
     static motolink::NavigationFrame last{};
     static bool rendered = false;
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+    static auto last_mark = motolink::TripBadge::Mark::none;
+    if (last_mark != trip_badge.mark()) rendered = false;
+    last_mark = trip_badge.mark();
+#endif
     const bool changed = frame.status != last.status || frame.layout != last.layout ||
                          frame.route != last.route || frame.sequence != last.sequence;
     // Opacity advances between fixes. Finish a partial frame before refreshing it.
@@ -1004,7 +1032,7 @@ extern "C" void app_main() {
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
       rendered = local_digest(digest);
 #else
-      rendered = raster_digest(frame, demo.geometry(), digest);
+      rendered = raster_digest(frame, demo.geometry(), digest, true);
 #endif
       const bool pending = false;
 #endif
