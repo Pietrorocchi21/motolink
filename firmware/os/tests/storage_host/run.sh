@@ -12,6 +12,7 @@ c++ -pthread -std=c++11 -Wall -Wextra -Werror -Wno-unused-parameter -I"$tmp" -I"
   "-DMOTOLINK_STORAGE_MOUNT_PATH=\"$tmp/mount\"" "$root/src/storage.cpp" "$root/src/storage_log_writer.cpp" "$root/src/storage_probe.cpp" "$root/src/nmea.cpp" \
   "$t/test.cpp" -Wl,--wrap=fwrite,--wrap=fflush,--wrap=fsync,--wrap=fclose,--wrap=rename -o "$tmp/storage_bridge"
 "$tmp/storage_bridge"
+python3 -B "$t/read_gpx.py" "$tmp/storage_bridge"
 for expected in evt:events gnss:gnss imu:imu; do
   prefix=${expected%:*}; type=${expected#*:}
   python3 -B "$root/tools/validate_log_v1.py" "$tmp/mount/logs/${prefix}_10.bin" > "$tmp/info.json"

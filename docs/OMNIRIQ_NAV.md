@@ -91,3 +91,30 @@ su SD. Inoltre le bande prendono in prestito array statici. Prima di un
 import su scheda servono lettura a passi limitati sul worker, sospensione
 durante la registrazione e gestione della vita degli array fino al termine
 delle bande. Misurare il margine RAM prima di riservare una seconda rotta.
+
+### Prenotazione esclusiva del worker (solo prova host)
+
+GnssTripWriter usa lo stesso mutex per start e request_read. Accetta una
+lettura solo a riposo, anche un risultato di viaggio da ritirare la blocca.
+Dalla prenotazione fino a take_read_result, start e ulteriori richieste
+sono rifiutati. Il solo proprietario dello storage può eseguire
+service_read_step, con il mutex rilasciato durante la chiamata. Il lettore
+deve limitare il lavoro per passo, gestire gli errori e chiudere la sorgente
+prima di segnalare l'esito. Il gestore non impone tempi massimi di I/O.
+Una lettura conclusa non autorizza da sola l'attivazione della rotta.
+
+Eseguire `bash tests/storage_host/run.sh` da firmware/os. La prova ferma
+un passo in un thread mentre il chiamante elabora un fix e una svolta.
+Verifica il rifiuto anche in senso opposto durante una scrittura bloccata,
+la chiusura e l'attesa dell'esito. Il test di trasferimento usa un file
+locale aperto in rb, passi da 64 byte e un buffer di 1024 byte più una
+sentinella di overflow. Questi valori appartengono alla fixture.
+Solo i byte completi passano al parser Python e al renderer host.
+File mancante, troppo lungo, troncato o con ultimo punto errato lasciano
+invariata la svolta a sinistra a 84 m. Una nuova rotta con svolta esplicita
+a destra richiede un nuovo fix.
+
+Nessun comando o lettore è attivato sul dispositivo. Il parser Python e
+l'attivazione sincrona del banco PC non sono disponibili su ESP32-S3.
+Prima del collegamento servono validazione a memoria limitata sul target,
+gestione degli array ancora in uso dal renderer e prove di latenza e RAM.

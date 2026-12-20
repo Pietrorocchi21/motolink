@@ -430,9 +430,43 @@ static void test_exclusive_read(motolink::Storage& storage) {
   assert(writer.request_stop() && writer.service_one() && writer.take_result(unused));
 }
 
-int main() {
+// Test transport only. The device never accepts a filename or reads a GPX.
+// Stage at most 1 KiB plus one overflow byte for the small synthetic fixture.
+static int read_fixture(motolink::Storage& storage, const char* path) {
+  using Writer = motolink::GnssTripWriter<8>;
+  using Step = Writer::ReadStep;
+  Writer writer(storage);
+  std::array<unsigned char, 1025> bytes{};
+  size_t used = 0;
+  assert(writer.request_read());
+  std::thread owner([&] {
+    std::FILE* source = nullptr;
+    auto read_step = [&] {
+      if (!source) source = std::fopen(path, "rb");
+      if (!source) return Step::failed;
+      const size_t remaining = bytes.size() - used;
+      const size_t chunk = remaining < 64 ? remaining : 64;
+      const size_t received = std::fread(bytes.data() + used, 1, chunk, source);
+      used += received;
+      if (received == chunk && used < bytes.size()) return Step::more;
+      const bool intact = used < bytes.size() && std::feof(source) && !std::ferror(source);
+      return std::fclose(source) == 0 && intact ? Step::complete : Step::failed;
+    };
+    while (writer.service_read_step(read_step)) {
+      assert(!writer.start(100) && !writer.request_read());
+    }
+  });
+  owner.join();
+  bool complete = false;
+  assert(writer.take_read_result(complete) && !writer.busy());
+  if (!complete) return 2;
+  return std::fwrite(bytes.data(), 1, used, stdout) == used ? 0 : 3;
+}
+
+int main(int argc, char** argv) {
   using namespace motolink;
   Storage storage;
+  if (argc == 2) return read_fixture(storage, argv[1]);
   assert(!storage.create_log(LogType::events, 10));
   assert(std::strcmp(write_storage_probe(storage, 25), "storage_not_mounted") == 0);
   mount_error = 1;
