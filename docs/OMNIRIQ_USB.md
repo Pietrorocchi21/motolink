@@ -105,6 +105,22 @@ Conservare il log dal reset e leggere nell’ordine `BENCH_INFO`, `STATUS`, `IMU
 - `fault=100` riguarda il GNSS. Il primo guasto resta memorizzato e può mascherare un secondo errore. `fault=102` riguarda il BLE richiesto. Controllare anche il campo imu.
 - Con `imu="active"` e `valid=false` ripetere la lettura e confrontare valid_samples. Il singolo campione non valido non dimostra un guasto di avvio. Il digest identifica il software in esecuzione senza garantirne il corretto funzionamento.
 
+Se la fase è `sensor_initialize`, leggere anche la riga precedente
+`BMI270 initialization failed`. Nel driver Bosch incluso, `-2` indica
+un errore di comunicazione e `-3` un ID diverso da quello atteso. Un ID
+inatteso può anche dipendere dal collegamento. Il codice da solo non
+stabilisce se il problema sia temporaneo. Annotare separatamente
+`IMU SPI cleanup also failed` se presente.
+
+Il test PC `bash tests/gap_host/run.sh` da `firmware/os` verifica il
+rilascio dopo entrambi gli errori e una sola riapertura esplicita da
+parte del proprietario SPI dopo il guasto transitorio. La console non
+espone un comando di ripresa. Il firmware mantiene la maschera dei
+moduli stabilita all'avvio. Il test separato di app_main simula questa
+maschera con IMU esclusa e verifica navigazione e file V1 fino a STOP.
+Il riavvio a caldo durante la registrazione resta da valutare, inclusi
+i tempi di inizializzazione Bosch e la gestione dello stato di guasto.
+
 ### Interruzione IMU durante la marcia simulata
 
 Nel profilo n16r8-nav confrontare letture ripetute di STATUS, IMU e IMU_STATS. Il campo imu attivo descrive l’avvio. IMU restituisce valid=false anche quando il campione precedente ha almeno 200 ms. Se valid_samples resta fermo con BLE connesso, mancano nuove misure valide. Se cresce, verificare anche gyro_range_drops e notify_queued. Il solo silenzio delle notifiche non prova una disconnessione.

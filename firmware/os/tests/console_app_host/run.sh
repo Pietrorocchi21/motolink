@@ -250,16 +250,20 @@ LCD
     grep -Fq 'NVS init failed:' "$tmp/nvs.events"
     grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/nvs.out"
     mv "$tmp/$profile/logs" "$tmp/nvs-logs"
-    BOOT_IMU_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/imu-init.out"
+    BOOT_IMU_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/imu-init.out" 2> "$tmp/imu-init.events" || { cat "$tmp/imu-init.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/imu-init-logs"
+    if grep -q '^GATT ' "$tmp/imu-init.events"; then exit 1; fi
     FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/fast-logs"
     python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
     RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/nav16.out" 2> "$tmp/nav16.events" || { cat "$tmp/nav16.events"; exit 1; }
     cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
-    for scenario in nvs nav16; do
+    cmp "$tmp/imu-init-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+    for scenario in nvs nav16 imu-init; do
       grep '^DEMO route ' "$tmp/$scenario.events" > "$tmp/$scenario.routes"
     done
     cmp "$tmp/nvs.routes" "$tmp/nav16.routes"
+    cmp "$tmp/imu-init.routes" "$tmp/nav16.routes"
     echo "PASS: NVS failure leaves integrated route transitions and V1 trip intact"
     python3 -B tools/export_gnss_gpx_v1.py "$tmp/$profile/logs/gnss_0.bin" --gap-ms 5000 > "$tmp/nav16.gpx"
     python3 -B - "$tmp" <<'PYINTEGRATED'
@@ -295,7 +299,12 @@ assert [e for e in events if e.startswith("GATT")] == [
 rows = [json.loads(s) for s in (root / "nav16.out").read_text().splitlines()]
 # Synthetic USB snapshots on the same simulated boot.
 identity = {"elf_sha256": "00010f1080ff060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"}
-build, status, sample, counts = map(json.loads, (root / "imu-init.out").read_text().splitlines())
+offline = list(map(json.loads, (root / "imu-init.out").read_text().splitlines()))
+i = next(i for i, row in enumerate(offline) if "fault" in row)
+build, status, sample, counts = offline[i-1:i+3]
+assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in offline
+assert [row for row in offline if "valid_samples" in row] == [counts, counts]
+print("PASS: disabled IMU after startup failure, no GATT attempts, identical route and trip")
 assert build == identity and status["fault"] == 101 and status["imu"] == "off", status
 assert sample == {"valid": False} and counts == dict(valid_samples=0, gyro_range_drops=0, notify_queued=0)
 ready = {"recorder_ready": True}

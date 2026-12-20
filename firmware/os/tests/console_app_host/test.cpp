@@ -253,7 +253,7 @@ Read overflow_console(std::size_t tick) {
     return bytes("BENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\n");
   if (std::getenv("IMU_GAP") && (tick == 2 || tick == 4 || tick == 8 || tick == 11))
     return bytes("STATUS\nIMU\nIMU_POLL_STATS\nIMU_STATS\nIMU_POLL_STATS\nIMU_HEALTH\n");
-  if (std::getenv("BOOT_IMU_FAIL")) return bytes("BENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
+  if (std::getenv("BOOT_IMU_FAIL") && tick == 2) return bytes("BENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
 #ifdef TEST_SOAK
 #ifdef MEMORY_CYCLES
   if (std::getenv("MULTI_TRIP")) {
@@ -667,8 +667,6 @@ void vTaskDelay(int ticks) {
   constexpr unsigned resume_writer = overflow_last;
 #endif
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
-  // End the startup probe before scheduling any SD work.
-  if (std::getenv("BOOT_IMU_FAIL")) std::exit(0);
   static std::thread writer;
   if (!schedule_each_tick() && delays == 1) {
     writer = std::thread([] {
@@ -678,7 +676,7 @@ void vTaskDelay(int ticks) {
     assert(blocked.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
   }
   if (!schedule_each_tick() && delays == 6) {
-    assert(stalled_samples == 5);
+    assert(stalled_samples == (std::getenv("BOOT_IMU_FAIL") ? 0u : 5u));
     resume.set_value();
     writer.join();
   }
@@ -889,6 +887,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
 #ifndef OMNIRIQ_TEST_IMU
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
 ImuSample Imu::read(uint32_t now) {
+  assert(!std::getenv("BOOT_IMU_FAIL"));
   if (delays >= 2 && delays <= 6) {
     assert(now + (std::getenv("WRAP_MS") ? 85000u : 0u) == (stalled_samples + 2) * 1000u);
     ++stalled_samples;
