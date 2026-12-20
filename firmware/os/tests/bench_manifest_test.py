@@ -25,6 +25,17 @@ with tempfile.TemporaryDirectory() as folder:
         return result.stdout
 
     create = [commit, report, "--create", "ESP-IDF v5.4.1"]
+    for capacity, free, error in (
+            (3, 0, None), (4, 1, None), (2, -1, "exceeds app partition, excess bytes 1"),
+            (4, 0, "inconsistent"), (4, True, "invalid application"),
+            (None, 1, "invalid application"), (4, None, "invalid application")):
+        fields = dict(app_partition_bytes=capacity, app_free_bytes=free)
+        report.write_text(json.dumps(dict(data, **{k: v for k, v in fields.items() if v is not None})))
+        run("n16r8-nav", *create, "--bin", image, error=error)
+        manifest.write_text(json.dumps(dict(json.loads(report.read_text()), commit=commit,
+                                            idf="ESP-IDF v5.4.1")))
+        run("n16r8-nav", commit, manifest, "--bin", image, error=error)
+    report.write_text(json.dumps(data))
     run("n16r8-ble", *create, error="wrong profile")
     manifest.write_text(run("n16r8-nav", *create))
     check = [manifest, "--bin", image, "--bench-info", usb]

@@ -38,6 +38,17 @@ def main():
                 raise ValueError(f"missing or invalid {field}")
         if type(data.get("bytes")) is not int or data["bytes"] <= 0:
             raise ValueError("invalid image size")
+        # Older reports lack both fields. Preserve that distinction from zero free bytes.
+        if "app_partition_bytes" in data or "app_free_bytes" in data:
+            capacity = data.get("app_partition_bytes")
+            free = data.get("app_free_bytes")
+            if type(capacity) is not int or capacity <= 0 or type(free) is not int:
+                raise ValueError("invalid application partition fields")
+            if data["bytes"] > capacity:
+                raise ValueError(f"{args.profile}: image exceeds app partition, excess bytes "
+                                 f"{data['bytes'] - capacity}")
+            if free != capacity - data["bytes"]:
+                raise ValueError("inconsistent application partition margin")
         if args.bin:
             image = args.bin.read_bytes()
             if len(image) != data["bytes"] or hashlib.sha256(image).hexdigest() != data["sha256"]:
