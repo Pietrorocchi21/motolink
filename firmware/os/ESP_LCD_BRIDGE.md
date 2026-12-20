@@ -112,3 +112,30 @@ The host replay pauses worker scheduling across recording and fix loss.
 It compares all 15 resumed bands to the GPS-missing reference and checks
 GATT events and V1 bytes against the uninterrupted run. This does not
 establish hardware latency or when a physical panel clears old pixels.
+
+## Candidate only — Waveshare 1.28inch LCD Module
+
+The [module wiki](https://www.waveshare.com/wiki/1.28inch_LCD_Module)
+describes the standalone GC9A01 240 × 240 module. Verify the actual PCB
+revision and schematic before use. Do not substitute a touch or MCU board.
+
+- Supply VCC (vendor lists 3.3 V or 5 V) and common ground. Confirm 3.3 V
+  logic compatibility, supply headroom including backlight and SD peaks,
+  and BL polarity/current with the exact module. Supply options do not
+  establish GPIO tolerance. BL controls illumination separately. A dedicated
+  dimming output is optional only with a verified fixed backlight arrangement.
+- Four-wire SPI mode 0 uses clock, DIN (MOSI), active-low CS and D/C.
+  Provide active-low reset at startup. No display MISO is required.
+  RGB565 is supported. MSB-first serial bits alone do not establish how
+  a driver consumes two bytes in memory. No clock ceiling or refresh rate
+  is qualified here. One full frame needs 921600 payload clocks at one bit
+  per clock, plus commands and bus contention.
+- The [DevKitC-1 v1.1 map and Espressif sources](../../docs/OMNIRIQ_GPIO.md)
+  reserve SPI3 for BMI270 (clock 9, MISO 10, MOSI 11, CS 5, INT 6)
+  and SDMMC for storage (12–14). Neither provides a spare LCD interface.
+  Sharing clock and MOSI would require distinct select lines and common
+  bus ownership. Today src/imu_spi.cpp initializes and frees that bus.
+  Its 4096-byte transfer setting is below a 7680-byte band. The IDF backend
+  linked above can split transfers. Verify the effective maximum, last-chunk
+  callback and IMU service under load before considering sharing. A separate
+  host also needs routing review. No pins or driver selected.
