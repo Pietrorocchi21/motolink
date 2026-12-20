@@ -127,7 +127,34 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 usb = [json.loads(line) for line in (root / "import.out").read_text().splitlines()]
-queued, first, second, loaded, start, busy, stop, saved, retry, failed = usb
+memory = [row for row in usb if "task" in row]
+assert memory == [row for main, heap, worker in [(1203,98765,875), (0,76543,321), (0,76543,321)]
+                  for row in ({"task":"main", "min_free_stack_bytes":main,
+                               "min_free_internal_heap_bytes":heap},
+                              {"task":"gnss_sd", "min_free_stack_bytes":worker})]
+sys.path.insert(0, "tools")
+from bench_memory import compare_memory
+
+groups = []
+for phase, i in zip(("before", "during", "after"), [i for i, row in enumerate(usb) if "elf_sha256" in row]):
+    groups.extend([dict(session="a"*32, phase=phase)] + usb[i-1:i+4])
+
+def compare(rows):
+    return compare_memory("\n".join(map(json.dumps, rows)).encode(), groups[2]["elf_sha256"])
+
+report = compare(groups)
+assert report["boot_verified"] and report["drop_bytes"]["min_free_sd_stack_bytes"] == 554
+for index, field, value in [(7, "boot_id", "b"*32), (10, "min_free_stack_bytes", None),
+                            (16, "min_free_stack_bytes", 322)]:
+    bad = list(groups)
+    bad[index] = dict(bad[index], **{field: value})
+    try:
+        compare(bad)
+    except ValueError:
+        continue
+    raise AssertionError(field)
+queued, first, second, loaded, start, busy, stop, saved, retry, failed = [
+    row for row in usb if not {"task", "boot_id", "elf_sha256"}.intersection(row)]
 assert retry == queued and failed == {"error": "gpx_invalid"}
 assert queued == {"gpx": "queued"} and loaded == {"gpx": "loaded"}
 assert first["fix"] and second["fix"] and first["lat"] < second["lat"]

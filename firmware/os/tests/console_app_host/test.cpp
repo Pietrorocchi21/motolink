@@ -209,6 +209,7 @@ static_assert(read_count >= 20, "overflow fixture needs time to observe the resu
 Read overflow_console(std::size_t tick) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   switch (tick) {
+    case 0: case 13: case 27: return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_STACK_SD\nBENCH_BOOT\n");
     case 2: case 12: return bytes("GPX_LOAD 3 LEFT\n");
     case 4: case 6: return bytes("GNSS\n");
     case 10: return bytes("GNSS_TRIP_START\n");
@@ -603,7 +604,13 @@ struct WorkerYield {};
 int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* arg,
                 unsigned priority, void* handle) {
   assert(!sd_entry && std::strcmp(name, "gnss_sd") == 0 && stack >= 4096 &&
-         !arg && priority > 0 && !handle);
+         !arg && priority > 0);
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  assert(handle);
+  *static_cast<void**>(handle) = &worker_attempts;
+#else
+  assert(!handle);
+#endif
   ++worker_attempts;
   if (fail_sd_worker) return 0;
   sd_entry = entry;
@@ -989,11 +996,15 @@ static unsigned heap_queries;
 std::size_t heap_caps_get_minimum_free_size(std::uint32_t caps) {
   assert(caps == (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 #ifdef TEST_SD_BLE
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 14u : read_count));
+#else
   if (std::getenv("CAPTURE_MEMORY")) {
     assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 41u : read_count));
   } else {
     assert(next_read == (heap_queries == 0 ? 1u : read_count));
   }
+#endif
 #else
   assert(next_read == (heap_queries == 0 ? 4u : 24u));
 #endif
@@ -1002,6 +1013,9 @@ std::size_t heap_caps_get_minimum_free_size(std::uint32_t caps) {
 }
 #endif
 unsigned uxTaskGetStackHighWaterMark(void* handle) {
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (handle == &worker_attempts) return next_read < 10 ? 875u : 321u;
+#endif
   assert(handle == nullptr);
   return next_read < 10 ? 1203u : 0u; // Faked byte counts, zero is not "unavailable".
 }

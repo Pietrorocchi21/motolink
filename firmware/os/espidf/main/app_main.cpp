@@ -123,6 +123,9 @@ CachedCapacity sd_capacity_snapshot() {
 unsigned long legacy_capacity(uint64_t bytes) {
   return static_cast<unsigned long>(bytes > UINT32_MAX ? UINT32_MAX : bytes);
 }
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+TaskHandle_t sd_worker_handle = nullptr;  // Worker lives until reboot.
+#endif
 bool sd_worker_ready = false;  // Console task only.
 #else
 #if CONFIG_MOTOLINK_GNSS_TRIP_BENCH
@@ -714,6 +717,17 @@ void command(const char* line, uint32_t now, uint32_t modules) {
                 static_cast<unsigned long>(imu_poll_stats.temperature_invalid), static_cast<unsigned long>(imu_poll_stats.inactive));
 #endif
 #if CONFIG_MOTOLINK_BENCH_STACK_STATS
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  } else if (std::strcmp(line, "BENCH_STACK_SD") == 0) {
+    // A null handle would measure main instead of the worker.
+    if (!sd_worker_ready || !sd_worker_handle) {
+      std::puts("{\"task\":\"gnss_sd\",\"min_free_stack_bytes\":null}");
+    } else {
+      const auto minimum = uxTaskGetStackHighWaterMark(sd_worker_handle) * sizeof(StackType_t);
+      std::printf("{\"task\":\"gnss_sd\",\"min_free_stack_bytes\":%lu}\n",
+                  static_cast<unsigned long>(minimum));
+    }
+#endif
   } else if (std::strcmp(line, "BENCH_STACK") == 0) {
     // Measured on the calling task (the main loop), not on the writer.
     // The pinned ESP32-S3 port uses byte-sized StackType_t.
@@ -852,7 +866,12 @@ extern "C" void app_main() {
 
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
   if (modules & motolink::MOD_STORAGE) {
-    sd_worker_ready = xTaskCreate(sd_task, "gnss_sd", 4096, nullptr, 4, nullptr) == pdPASS;
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    auto* handle = &sd_worker_handle;
+#else
+    constexpr auto handle = nullptr;
+#endif
+    sd_worker_ready = xTaskCreate(sd_task, "gnss_sd", 4096, nullptr, 4, handle) == pdPASS;
     if (!sd_worker_ready) ESP_LOGE(tag, "GNSS SD worker unavailable");
   }
   auto* loop_storage = static_cast<motolink::Storage*>(nullptr);

@@ -392,3 +392,16 @@ i digest RGB565 prima, durante e dopo l'indicatore sulla minimappa.
 Dopo un secondo file invalido e il ritorno a Solo freccia, la svolta
 rimane a sinistra e la distanza scende a 38 m. Il renderer usa al massimo
 otto bande per ciclo e consumo sincrono. Nessun pannello fisico coinvolto.
+
+Nel solo overlay GPX, per ciascuna fase del ciclo di memoria USB
+(prima dell'import, durante la registrazione, dopo la chiusura), usare
+il marcatore di fase esistente seguito dalle risposte a `BENCH_BOOT`,
+`BENCH_INFO`, `BENCH_STACK`, `BENCH_STACK_SD`, `BENCH_BOOT` in quest'ordine.
+Usare lo stesso avvio e il digest ELF della build effettiva.
+Il confronto offline `tools/bench_memory.py` accetta questi gruppi
+di sei righe e conserva il supporto per le acquisizioni precedenti.
+`min_free_sd_stack_bytes` è il minimo storico di stack libero del task
+gnss_sd che legge e registra. Un worker assente restituisce null e
+impedisce il confronto. Senza conferma dell'avvio il risultato rimane
+inconcludente. I minimi di main, worker e heap interno possono riferirsi
+a istanti diversi. I task interni dello stack Bluetooth restano esclusi.

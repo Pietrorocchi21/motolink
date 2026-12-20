@@ -8,10 +8,10 @@ from compare_imu_snapshots import unique_keys
 def compare_memory(raw, elf):
     lines = raw.decode("utf-8").splitlines()
     phases = ("before", "during", "after")
-    if len(lines) not in (12, 15):
+    if len(lines) not in (12, 15, 18):
         raise ValueError("expected three complete memory groups")
-    modern = len(lines) == 15
-    width = 5 if modern else 4
+    width = len(lines) // len(phases)
+    modern = width >= 5
     boot = BootContinuity()
     samples = {}
     previous = None
@@ -21,6 +21,11 @@ def compare_memory(raw, elf):
         if not all(isinstance(row, dict) for row in group):
             raise ValueError("expected JSON objects")
         if modern:
+            if width == 6:
+                worker = group.pop(4)
+                if (set(worker) != {"task", "min_free_stack_bytes"} or
+                        worker["task"] != "gnss_sd"):
+                    raise ValueError("expected SD worker stack minimum")
             marker, status, identity, stack, end = group
             boot.observe(status, end)
             device_id = status["boot_id"]
@@ -42,6 +47,12 @@ def compare_memory(raw, elf):
             raise ValueError("expected main stack and internal heap minima")
         uptime = status.get("uptime_ms")
         values = (stack["min_free_stack_bytes"], stack["min_free_internal_heap_bytes"])
+        if width == 6:
+            sd = worker["min_free_stack_bytes"]
+            if sd is None:
+                raise ValueError("SD worker unavailable, memory comparison inconclusive")
+            stack["min_free_sd_stack_bytes"] = sd
+            values += (sd,)
         if any(type(n) is not int or not 0 <= n <= 0xffffffff for n in (uptime, *values)):
             raise ValueError("invalid memory or uptime value")
         if previous:
