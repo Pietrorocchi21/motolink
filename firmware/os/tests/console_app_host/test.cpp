@@ -968,3 +968,56 @@ int main(int argc, char** argv) {
 #endif
   }
 }
+
+#ifdef TEST_SOAK
+#include "motolink/esp_lcd_band_bridge.hpp"
+
+using Lcd = motolink::EspLcdBandBridge;
+struct Panel {
+  Io io{};
+  unsigned calls = 0;
+  int row = -1;
+  const void* data = nullptr;
+};
+
+int esp_lcd_panel_draw_bitmap(Panel* panel, int x, int y, int end, int bottom, const void* data) {
+  assert(x == 0 && end == 240 && bottom == y + 16);
+  panel->row = y;
+  panel->data = data;
+  ++panel->calls;
+  return ESP_OK;
+}
+
+// Shadow the synchronous reference sink with an independent display task step.
+void observe_lcd(uint32_t generation, const motolink::NavigationFrame& frame,
+                 const motolink::MapObservation& map) {
+  const char* path = std::getenv("LATE_LCD_TRACE");
+  if (!path || delays < 27 || delays > 111) return;
+  alignas(4) static uint16_t pixels[Lcd::words], held[Lcd::words];
+  static Panel panel;
+  static Lcd lcd(pixels);
+  auto poll = [&] { return lcd.poll(generation, frame, &map); };
+  if (!panel.calls) {
+    assert(delays == 27 && lcd.attach(&panel, &panel.io));
+    for (int row = 0; row <= 96; row += 16) {
+      if (row) panel.io.finish();
+      assert(poll() == Lcd::Result::pending && panel.row == row);
+    }
+    assert(panel.data == pixels);
+    std::memcpy(held, pixels, sizeof held);
+  }
+  assert(poll() == Lcd::Result::pending && !lcd.confirmed());
+  assert(panel.calls == 7 && !std::memcmp(held, pixels, sizeof held));
+  if (delays != 111) return;
+  auto* out = std::fopen(path, "wb");
+  assert(out);
+  panel.io.finish();  // Only one late callback for the borrowed row.
+  for (int row = 0; row < 240; row += 16) {
+    assert(poll() == Lcd::Result::pending && panel.row == row);
+    assert(std::fwrite(panel.data, sizeof pixels, 1, out) == 1);
+    panel.io.finish();
+  }
+  assert(poll() == Lcd::Result::idle && lcd.confirmed() && panel.calls == 22);
+  assert(std::fclose(out) == 0);
+}
+#endif

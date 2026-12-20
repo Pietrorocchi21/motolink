@@ -210,7 +210,7 @@ assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in rows
 print("PASS: 512 points, 4 x 511 segment visits, 19 GATT accepts, 4 V1 records")
 PYMAX
     mv "$tmp/$profile/logs" "$tmp/max-logs"
-    "${compile[0]}" -DTEST_SOAK -DTEST_LOCAL_GPX -I"$tmp/local-route" -include cstdio "${compile[@]:1}" -o "$tmp/soak"
+    "${compile[0]}" -DTEST_SOAK -Itests/lcd_host -DTEST_LOCAL_GPX -I"$tmp/local-route" -include cstdio "${compile[@]:1}" -o "$tmp/soak"
     SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/soak.out" 2> "$tmp/soak.events" || { tail "$tmp/soak.events"; exit 1; }
     log="$tmp/$profile/logs/gnss_0.bin"
     python3 -B tools/validate_log_v1.py "$log" > "$tmp/soak.log"

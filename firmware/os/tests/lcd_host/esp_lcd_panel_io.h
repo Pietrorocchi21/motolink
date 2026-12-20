@@ -10,7 +10,7 @@ struct Io {
   void* context;
   void finish() { callbacks.on_color_trans_done(this, nullptr, context); }
 };
-constexpr int ESP_OK = 0;
+#include "../gnss_uart_host/esp_err.h"
 inline int esp_lcd_panel_io_register_event_callbacks(Io* io,
     const esp_lcd_panel_io_callbacks_t* callbacks, void* context) {
   *io = {*callbacks, context};

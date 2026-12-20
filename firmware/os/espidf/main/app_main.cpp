@@ -25,6 +25,7 @@
 #ifdef TEST_NAV_LINK
 #ifdef TEST_SOAK
 bool demo_reset();
+void observe_lcd(uint32_t, const motolink::NavigationFrame&, const motolink::MapObservation&);
 #endif
 bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #endif
@@ -129,6 +130,9 @@ motolink::DisplayCommitResult pump_demo(const motolink::NavigationFrame& frame,
     ++generation;
     hash = 2166136261u;
   }
+#ifdef TEST_SOAK
+  observe_lcd(generation, frame, obs);
+#endif
   // A bounded amount of work per loop, even with an always-ready sink.
   const auto result = output.try_present(generation, frame, &obs, 8,
       [&](unsigned row, unsigned, const uint16_t* pixels, std::size_t count) {

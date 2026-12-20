@@ -18,14 +18,14 @@ def run(mode, **flags):
     result = subprocess.run([root / "soak", "trip-overflow"], env=env,
                             capture_output=True, text=True, timeout=15, check=True)
     logs.rename(root / ("panel-" + mode))
-    if mode == "series":
+    if mode in ("series", "late"):
         events = result.stderr.splitlines()
         baseline = (root / "soak.events").read_text().splitlines()
         for prefix in ("GATT ", "paused ", "DEMO route"):
             assert [s for s in events if s.startswith(prefix)] == [
                 s for s in baseline if s.startswith(prefix)]
         assert result.stdout == (root / "soak.out").read_text()
-        assert (root / "panel-series/gnss_0.bin").read_bytes() == (
+        assert (root / ("panel-" + mode) / "gnss_0.bin").read_bytes() == (
             root / "soak-logs/gnss_0.bin").read_bytes()
     frames = {}
     rows = {}
@@ -95,3 +95,8 @@ expected[54] = clean[52]
 assert series == expected
 assert reports == [h for t, h in zip(clean, hashes) if t not in (28, 30, 50, 86)]
 print("PASS: ten resets, exact bands through maneuver and fix loss, unchanged GATT and V1")
+
+late = root / "late.rgb565"
+run("late", LATE_LCD_TRACE=str(late))
+assert late.read_bytes() == clean[112] != clean[50]
+print("PASS: held LCD band, unchanged GATT and V1, late completion redraw after fix loss")
