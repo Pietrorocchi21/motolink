@@ -99,10 +99,11 @@ void check_map(unsigned size) {
   assert(render(f, size, 16, &obs) == render(f, size, 1, &obs));
 }
 
-void check_states(unsigned size) {
+void check_states(unsigned size, NavigationLayout layout) {
   constexpr uint16_t status_ink = 0xB63A, arc_track = 0x29A7;
   using Status = NavigationFrameStatus;
   ManeuverTracker tracker;
+  tracker.select(layout);
   NavigationPresentation ui;
   auto frame_at = [&](bool fix, uint32_t t) { return ui.draw(tracker, fix, t, 500, true); };
   auto state_raster = [&](const NavigationFrame& f, Status expected) {
@@ -115,7 +116,7 @@ void check_states(unsigned size) {
     return std::count(pixels.begin(), pixels.end(), color);
   };
   const auto idle = state_raster(frame_at(false, 20), Status::idle);
-  assert(!count(idle, status_ink));
+  assert(count(idle, status_ink) > 40);
   assert(tracker.begin_route(0));
   assert(tracker.update(0, 0, 1, {TurnCue::left, 180, 50}));
   assert(tracker.update(0, 1, 1, {TurnCue::left, 90, 60}));
@@ -132,13 +133,15 @@ void check_states(unsigned size) {
   assert(tracker.end_route(0));
   assert(state_raster(frame_at(true, 581), Status::idle) == idle);
   assert(no_gps != matching && no_gps != unavailable && matching != unavailable);
-  for (const auto* p : {&no_gps, &matching, &unavailable}) {
+  const auto blank = render(NavigationFrame{}, size, 16);  // No valid cue.
+  assert(idle != no_gps && idle != matching && idle != unavailable);
+  for (const auto* p : {&idle, &no_gps, &matching, &unavailable}) {
     assert(count(*p, status_ink) > 40);
     assert(!count(*p, text) && !count(*p, accent) && !count(*p, arc_track));
     for (unsigned y = 0; y < size; ++y) {
       for (unsigned x = 0; x < size; ++x) {
         const auto i = y * size + x;
-        if ((*p)[i] != idle[i]) {
+        if ((*p)[i] != blank[i]) {
           assert((*p)[i] == status_ink);
           assert(y >= 103 * size / 256 && y < (160 * size + 255) / 256);
         }
@@ -206,6 +209,7 @@ int main() {
   check(256);
   for (auto size : {128u, 240u, 256u}) {
     check_map(size);
-    check_states(size);
+    check_states(size, NavigationLayout::arrow);
+    check_states(size, NavigationLayout::minimap);
   }
 }

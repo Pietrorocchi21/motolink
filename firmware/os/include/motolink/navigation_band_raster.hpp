@@ -36,6 +36,9 @@ class NavigationBandRaster {
       label = distance(frame.cue.meters);
     } else {
       switch (frame.status) {
+        case NavigationFrameStatus::idle:
+          label = literal("NESSUNA"); detail = literal("ROTTA");
+          break;
         case NavigationFrameStatus::gps_missing:
           label = literal("ATTESA"); detail = literal("GPS");
           break;
@@ -45,7 +48,7 @@ class NavigationBandRaster {
         case NavigationFrameStatus::unavailable:
           label = literal("GUIDA"); detail = literal("NON DISP.");
           break;
-        default: break;  // Idle and malformed instructions supply no direction.
+        default: break;  // Malformed instructions supply no direction.
       }
     }
     auto* const band = out;
