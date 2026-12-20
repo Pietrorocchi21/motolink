@@ -1,9 +1,12 @@
+#include <vector>
+#include <algorithm>
 #include "fake_idf.hpp"
 #include "motolink/storage.hpp"
 #include "motolink/storage_probe.hpp"
 #include "motolink/gnss_storage_probe.hpp"
 #include "motolink/gnss_trip_session.hpp"
 #include "motolink/gnss_trip_writer.hpp"
+#include "motolink/bench_route_import.hpp"
 #include "motolink/gnss_demo_route.hpp"
 #include <chrono>
 #include <future>
@@ -236,9 +239,12 @@ static void test_gnss_trip(motolink::Storage& storage) {
 static void test_async_gnss_trip(motolink::Storage& storage) {
   using namespace motolink;
   using Writer = GnssTripWriter<2>;
+  using Import = BenchRouteImport<2>;
   using Offer = Writer::Offer;
   using Outcome = Writer::Outcome;
   Writer writer(storage);
+  uint16_t scratch[240 * 16];
+  Import importer(writer, 240, scratch, 240 * 16);
   Writer::Result result{};
   Nmea receiver;
   const auto fix = [&](const char* utc, uint32_t at, const char* knots) {
@@ -251,6 +257,7 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   assert(!writer.busy());
   assert(writer.start(20000) && writer.busy() && !writer.service_one());
   assert(!writer.request_read());
+  assert(!importer.request(3, TurnCue::left));
   assert(fix("101701", 20001, "1") == Offer::queued);
   std::promise<void> blocked, release;
   auto entered = blocked.get_future();
@@ -261,6 +268,7 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   assert(entered.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
 
   assert(!writer.request_read());
+  assert(!importer.request(3, TurnCue::left));
   // The actual Storage writer is blocked inside fwrite. Capture and STOP
   // must return before we let it continue; enough pressure fills the queue.
   assert(writer.busy());  // The writer is stalled in file I/O.
@@ -296,12 +304,16 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   send(after_restart, "GPRMC,101701,A,1200.000,S,17900.000,E,21,45.25,141226", 20001);
   send(after_restart, "GPGGA,101701,1200.000,S,17900.000,E,1,09,1.1,100,M", 20001);
   assert(later.offer(after_restart, 20001) == Offer::queued && later.service_one());
+  Import while_recording(later, 240, scratch, 240 * 16);
+  assert(!while_recording.request(3, TurnCue::left));
+  assert(!while_recording.service(MOTOLINK_STORAGE_MOUNT_PATH "/config/demo.gpx"));
   assert(later.request_stop());
+  assert(!while_recording.request(3, TurnCue::right));
   ms = 20002;
   assert(later.service_one() && later.take_result(result) && result.outcome == Outcome::saved);
 
 
-  assert(std::strcmp(result.file.name, "gnss_20000_2.bin") == 0);
+  assert(result.dropped == 0 && std::strcmp(result.file.name, "gnss_20000_2.bin") == 0);
   assert(exists("gnss_20000.bin") && exists("gnss_20000_2.bin") && !exists("gnss_20000_2.part"));
   leftover = std::fopen(pending.c_str(), "rb");
   assert(leftover && std::fgetc(leftover) == 'o' && std::fgetc(leftover) == 'l' &&
@@ -388,6 +400,86 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   assert(writer.take_result(result) && result.outcome == Outcome::saved_with_drops && result.dropped == 1);
 
 
+}
+
+static void test_route_import(motolink::Storage& storage) {
+  using namespace motolink;
+  using Import = BenchRouteImport<8>;
+  using Result = Import::Result;
+  GnssTripWriter<8> writer(storage);
+  uint16_t scratch[240 * 16];
+  Import importer(writer, 240, scratch, 240 * 16);
+  importer.toggle_layout();
+  Nmea receiver;
+  const char* path = MOTOLINK_STORAGE_MOUNT_PATH "/config/demo.gpx";
+  const auto ticket = importer.request(3, TurnCue::left);
+  assert(ticket && !importer.request(3, TurnCue::right));
+  assert(!writer.start(1));
+  std::promise<void> partial, resume;
+  auto go = resume.get_future();
+  std::thread worker([&] {
+    assert(importer.service(path));
+    partial.set_value();
+    go.wait();
+    while (importer.service(path)) {}
+  });
+  partial.get_future().wait();
+  assert(importer.publish(ticket, 10) == Result::reading);
+  send(receiver, "GNRMC,120000,A,0000.030,N,00000.000,E,1,0,230324", 20);
+  assert(importer.snapshot(receiver, 20).cue.turn == TurnCue::right);
+  auto held = importer.acquire();
+  while (held.row < 176) {
+    assert(importer.complete(held.ticket, true));
+    held = importer.acquire();
+  }
+  const std::vector<uint16_t> frozen(held.pixels, held.pixels + held.words);
+  resume.set_value();
+  // Observe completion via the writer, without using join as the handoff.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (importer.poll(ticket) == Result::reading) {
+    assert(std::chrono::steady_clock::now() < deadline);
+    std::this_thread::yield();
+  }
+  assert(importer.poll(ticket) == Result::ready);
+  assert(importer.publish(ticket, 30) == Result::display_pending);
+  assert(!importer.request(3, TurnCue::right));
+  assert(!importer.complete(held.ticket + 1, true));
+  assert(std::equal(frozen.begin(), frozen.end(), held.pixels));
+  assert(importer.complete(held.ticket, true));
+  assert(importer.snapshot(receiver, 31).cue.turn == TurnCue::right);
+  send(receiver, "GNRMC,120001,A,4500.015,N,01000.000,E,1,0,230324", 40);
+  assert(importer.publish(ticket, 40) == Result::published);
+  worker.join();
+  assert(importer.publish(ticket, 41) == Result::stale);
+  assert(importer.snapshot(receiver, 41).cue.turn == TurnCue::none);
+  send(receiver, "GNRMC,120002,A,4500.015,N,01000.000,E,1,0,230324", 50);
+  auto frame = importer.snapshot(receiver, 50);
+  assert(frame.cue.turn == TurnCue::left && frame.cue.meters == 84);
+  auto redraw = [&]() {
+    std::vector<uint16_t> pixels;
+    for (unsigned row = 0; row < 240; row += 16) {
+      auto band = importer.acquire();
+      assert(band.ticket && band.row == row);
+      pixels.insert(pixels.end(), band.pixels, band.pixels + band.words);
+      assert(importer.complete(band.ticket, true));
+    }
+    return pixels;
+  };
+  const auto reference = redraw();
+  assert(std::count(reference.begin(), reference.end(), 0xF79F));
+  for (auto name : {"/config/bad.gpx", "/config/missing.gpx"}) {
+    auto bad = importer.request(3, TurnCue::right);
+    assert(bad && bad != ticket && importer.poll(ticket) == Result::stale);
+    std::thread failed([&] {
+      std::string file = std::string(MOTOLINK_STORAGE_MOUNT_PATH) + name;
+      while (importer.service(file.c_str())) {}
+    });
+    failed.join();
+    assert(importer.publish(bad, 60) == Result::failed && !writer.busy());
+    assert(importer.snapshot(receiver, 61).cue.turn == TurnCue::left);
+    assert(redraw() == reference);
+  }
+  std::puts("PASS: SD handoff, blocked display, fresh fix and rejected replacement");
 }
 
 static void test_exclusive_read(motolink::Storage& storage) {
@@ -626,6 +718,7 @@ int main(int argc, char** argv) {
   assert(exists("imu_81.bin") && exists("evt_80.bin") && exists("imu_80.part"));
   test_gnss_snapshot(storage);
   test_gnss_trip(storage);
+  test_route_import(storage);
   test_exclusive_read(storage);
   test_async_gnss_trip(storage);
   unmount_error = 1;

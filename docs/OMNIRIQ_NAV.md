@@ -165,3 +165,37 @@ Prossimo passo prima dell'attivazione sul dispositivo: definire il
 passaggio esclusivo dello slot dal worker SD al task di rendering,
 verificare le manovre associate e misurare heap e stack sul banco.
 Mai invocare la sessione simultaneamente dai due task.
+
+### Passaggio dal worker alla sessione
+
+BenchRouteImport collega GnssTripWriter e BenchRouteSession nel banco
+sperimentale C++. Non è istanziato in app_main. Il proprietario del
+renderer chiama request con un vertice interno e una svolta esplicita.
+Zero indica rifiuto. Una sola richiesta può essere pendente e un solo
+importatore usa le API di lettura del writer. Nessun annullamento implicito.
+
+Il worker SD è l'unico chiamante di service. Apre in rb il file locale
+scelto dal banco e alimenta il parser nello slot inattivo a passi di 64 byte.
+La chiusura e la validazione devono entrambe riuscire. Il mutex del writer
+sincronizza richiesta ed esito senza racchiudere l'I/O. Il renderer legge
+solo lo slot attivo. poll ritira l'esito e libera la prenotazione SD.
+Una rotta pronta resta privata fino a publish con lo stesso identificativo.
+Una banda pendente impone di riprovare esplicitamente dopo complete.
+Il prossimo quadro richiede un fix successivo. I ticket scaduti sono
+rifiutati. Mantenere gli oggetti in vita fino a fine lettura e trasferimento.
+
+Da firmware/os eseguire `bash tests/storage_host/run.sh`. La fixture usa
+due thread, una pausa dopo il primo blocco e il file sintetico demo_track.
+Verifica la guida precedente durante il parsing, il ticket display errato,
+la conferma tardiva, la svolta a sinistra a 84 m e il confronto dei pixel
+dopo file mancante o malformato. La prova V1 rifiuta l'import durante
+registrazione e STOP e controlla il viaggio finalizzato senza scarti.
+
+La compilazione separata con tests/bench_gpx_size.sh e toolchain ESP32-S3
+di ESP-IDF 5.4.1 misura 17088 byte incluso il gestore di navigazione,
+24768 con la banda esterna. Restano esclusi writer, stack, stdio e FAT.
+La build n16r8-nav ordinaria non include l'importatore. Prima di abilitarlo
+servono una sorgente locale e un comando esplicito nel profilo opt-in,
+il collegamento ai task con gestione della chiusura, misure di stack,
+heap e tempi sul supporto fisico. La prova copre una sola svolta fornita
+dal chiamante e non deduce manovre dal GPX.
