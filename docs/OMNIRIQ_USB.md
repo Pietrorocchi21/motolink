@@ -250,3 +250,16 @@ IMU_NOTIFY_STATS. Per entrambi i comandi i gruppi storici senza marcatori
 o con identificativi tutti null danno `boot_verified=false`. In questi
 casi il ciclo restituisce `reconnect_pattern=null`. Gruppi misti,
 identificativi discordi e tempi regressivi interrompono il confronto.
+
+## Vettore IMU sintetico di riferimento
+
+Da firmware/os, con Node e tsc disponibili, eseguire
+`bash tests/imu_consumer_contract/run.sh`. Il quarto campione generato
+da make_imu_payload è `0e00000018fce80360f0d1032ffccb7f9808`.
+I 18 byte sono little-endian. I primi quattro rappresentano 14 ms di
+uptime (uint32 dopo il rollover simulato). Seguono sette int16 con segno
+in ordine XYZ accelerazione (−1000, 1000, −4000 mg), XYZ velocità angolare
+(977, −977, 32715 millesimi di grado/s) e temperatura (2200 centesimi
+di grado Celsius). X alterna 0 e −1000 mg in entrambe le coppie.
+Il valore grezzo della caratteristica non contiene un campo tipo.
+La provenienza dalla caratteristica IMU va verificata separatamente.
