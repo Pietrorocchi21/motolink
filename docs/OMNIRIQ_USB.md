@@ -273,3 +273,35 @@ Il lettore TypeScript è un riferimento host. Prima di certificare il banco
 verificare separatamente il decoder mobile e confrontare due acquisizioni
 sul telefono con IMU_STATS dello stesso avvio. Non dedurre la ricezione
 dalle sole chiamate accettate dallo stack.
+
+### Consulta l'esito dopo STOP
+
+Nei banchi di navigazione con registratore asincrono (`gnss-sd-nav`
+e `n16r8-nav`), interrogare `GNSS_TRIP_DISPLAY` dalla console locale.
+La risposta `trip_badge` conserva l'esito fino al prossimo START accettato
+o al riavvio. Gli altri profili mantengono la visualizzazione temporanea.
+
+| Stato | Interpretazione |
+|---|---|
+| idle | Nessun viaggio in questa sessione |
+| waiting | START accettato, in attesa del primo punto |
+| recording / gps_gap | Acquisizione attiva / posizione mancante |
+| saving | STOP accettato, attendere la chiusura |
+| saved | File pubblicato senza scarti segnalati |
+| incomplete | File pubblicato con scarti |
+| failed | Errore SD, nessun salvataggio confermato |
+| empty | Nessun punto da salvare |
+
+La consultazione legge lo stato in RAM. Per il controllo V1 conservare
+la singola risposta finale `gnss_trip` con nome e scarti oppure l'errore.
+Non usare una riga `trip_badge` come ricevuta. Un file pubblicato può
+contenere interruzioni GPS anche con zero scarti.
+
+Prova da firmware/os con `bash tests/run_bench_host.sh`. Nel replay integrato
+il controllo interroga lo stato allo STOP, prima e dopo il nuovo START e
+dopo la finalizzazione successiva. Confronta le tracce di navigazione e
+GATT simulate con il riferimento e verifica nel V1 31 fix e una pausa GPS.
+Per ripetere la verifica target con ESP-IDF 5.4.1 usare
+`bash tools/build_bench_matrix.sh gnss-sd-nav n16r8-nav gnss-sd-async`.
+La prova fisica deve verificare anche che il collegamento USB rimanga
+nello stesso avvio e che il file sia leggibile dalla microSD reale.
