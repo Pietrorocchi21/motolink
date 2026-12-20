@@ -1,0 +1,92 @@
+#pragma once
+#include <cstdio>
+#include "motolink/bench_route_session.hpp"
+#include "motolink/gnss_trip_writer.hpp"
+
+namespace motolink {
+// Experimental. One owner issues requests, polls, publishes and renders.
+// One SD worker calls service() only. Reserve the writer's read API for
+// this object exclusively. Keep both objects alive until the worker drains.
+template <size_t Capacity>
+class BenchRouteImport {
+  using Writer = GnssTripWriter<Capacity>;
+  using Step = typename Writer::ReadStep;
+
+ public:
+  enum class Result { stale, reading, failed, ready, display_pending, published };
+
+  BenchRouteImport(Writer& writer, unsigned size, uint16_t* band, size_t words)
+      : writer_(writer), session_(size, band, words) {}
+
+  // A single explicit maneuver for the first bench. Zero means refused.
+  uint64_t request(size_t vertex, TurnCue cue) {
+    if (ticket_ || serial_ == UINT64_MAX || vertex < 2 || vertex >= route_distance_max_vertices ||
+        (cue != TurnCue::left && cue != TurnCue::right && cue != TurnCue::straight)) return 0;
+    session_.begin();
+    vertex_ = vertex;
+    cue_ = cue;
+    // Unlock in request_read publishes the inactive slot and request values.
+    if (!writer_.request_read()) return 0;
+    ticket_ = ++serial_;
+    return ticket_;
+  }
+
+  // Worker-only. Path is local to the worker and never retained. At most
+  // one 64-byte read per turn. No storage operation holds the writer lock.
+  bool service(const char* local_path) {
+    return writer_.service_read_step([&]() -> Step {
+      if (!file_) {
+        file_ = std::fopen(local_path, "rb");
+        if (!file_) return Step::failed;
+      }
+      char chunk[64];
+      const auto n = std::fread(chunk, 1, sizeof(chunk), file_);
+      bool ok = !std::ferror(file_) && session_.feed(chunk, n);
+      if (ok && n == sizeof(chunk)) return Step::more;
+      const bool eof = std::feof(file_);
+      const int closed = std::fclose(file_);
+      file_ = nullptr;
+      return ok && eof && !closed && session_.turn(vertex_, cue_) && session_.finish()
+                 ? Step::complete : Step::failed;
+    });
+  }
+
+  Result poll(uint64_t ticket) {
+    if (!ticket || ticket != ticket_) return Result::stale;
+    if (!ready_) {
+      // Acquire the slot only after the worker has finished parsing and closed.
+      if (!writer_.take_read_result(ready_)) return Result::reading;
+      if (!ready_) {
+        ticket_ = 0;
+        return Result::failed;
+      }
+    }
+    return Result::ready;
+  }
+
+  Result publish(uint64_t ticket, uint32_t now) {
+    const auto state = poll(ticket);
+    if (state != Result::ready) return state;
+    if (!session_.publish(now)) return Result::display_pending;
+    ready_ = false;
+    ticket_ = 0;
+    return Result::published;
+  }
+
+  void toggle_layout() { session_.toggle_layout(); }
+  NavigationFrame snapshot(const Nmea& receiver, uint32_t now) {
+    return session_.snapshot(receiver, now);
+  }
+  NavigationBandLease::Band acquire() { return session_.acquire(); }
+  bool complete(uint64_t ticket, bool delivered) { return session_.complete(ticket, delivered); }
+
+ private:
+  Writer& writer_;
+  BenchRouteSession session_;
+  std::FILE* file_ = nullptr;  // Worker only.
+  size_t vertex_ = 0;
+  TurnCue cue_ = TurnCue::none;
+  uint64_t serial_ = 0, ticket_ = 0;
+  bool ready_ = false;
+};
+}  // namespace motolink

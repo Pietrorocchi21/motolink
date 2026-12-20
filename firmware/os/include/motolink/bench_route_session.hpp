@@ -4,7 +4,9 @@
 #include "motolink/navigation_band_lease.hpp"
 
 namespace motolink {
-// Bench proof only. Serialize all calls on one owner. No route pointers escape.
+// By default serialize on one owner. BenchRouteImport delegates only feed,
+// turn and finish on the inactive slot while begin and publish are excluded.
+// Snapshot and acquire use only the active slot. No route pointers escape.
 // Keep the session and its caller-owned band alive through transport completion.
 class BenchRouteSession {
  public:
