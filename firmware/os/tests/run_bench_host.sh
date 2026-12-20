@@ -118,6 +118,8 @@ c++ -std=c++11 -Wall -Wextra -Werror -Itests/status_host -Iinclude tests/status_
 touch "$tmp/sdkconfig.h"
 c++ -std=c++11 -Wall -Wextra -Werror -I"$tmp" -Iinclude tests/board_readiness_test.cpp src/core.cpp -o "$tmp/board_readiness"
 "$tmp/board_readiness"
+c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/bench_gpx_test.cpp -o "$tmp/bench_gpx"
+"$tmp/bench_gpx"
 python3 -B tests/gpx_demo_test.py
 python3 -B tests/gpx_limit_test.py
 python3 -B tests/bench_profile_test.py
