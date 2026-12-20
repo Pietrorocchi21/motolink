@@ -153,12 +153,13 @@ Il test UART alimenta il firmware con messaggi NMEA sintetici. Non richiede trac
 Tenere aperta una sola console e conservare i dati fuori dalla repo.
 Generare una volta un ID di acquisizione con
 `python3 -c 'import uuid; print(uuid.uuid4().hex)'`. In un nuovo file
-privato ciclo.jsonl salvare tre gruppi di quattro righe ciascuno.
+privato ciclo.jsonl salvare tre gruppi di cinque righe ciascuno.
 
 1. Prima di avviare il viaggio inserire una riga di metadati
    `{"session":"ID","phase":"before"}` sostituendo ID con le 32 cifre
-   esadecimali. Inviare alla console soltanto i tre comandi `BENCH_INFO`,
-   `STATUS`, `BENCH_STACK` e copiare le tre risposte JSON in ordine.
+   esadecimali. Inviare alla console nell’ordine `BENCH_BOOT`,
+   `BENCH_INFO`, `BENCH_STACK`, `BENCH_BOOT` e copiare le quattro risposte
+   JSON senza prompt. Non occorre STATUS.
 2. Durante la registrazione con navigazione e telemetria attive, ripetere
    il gruppo con lo stesso ID e fase `during`. Annotare separatamente
    l’attività dei moduli e la riconnessione BLE.
@@ -173,11 +174,32 @@ python3 -B firmware/os/tools/bench_manifest.py n16r8-nav "$SHA" \
   "$DIR/manifest.json" --memory-cycle "$DIR/ciclo.jsonl"
 ```
 
-Il file contiene il MAC e va tenuto privato. Il risultato omette il MAC.
 Controllare `memory.samples` e `memory.drop_bytes` (prima meno dopo).
 `zero_minimum` segnala un allarme anche se il formato è valido. Sono
 minimi storici in byte del task main e delle regioni interne. Il calo
-non dimostra una perdita. Il validatore confronta digest ELF, ID dichiarato,
-MAC, uptime crescente e minimi non crescenti. La console non emette un ID
-univoco di avvio, quindi `boot_verified` resta falso anche se tutti i
-controlli passano. Un riavvio seguito da valori compatibili può sfuggire.
+non dimostra una perdita.
+
+### Come interpretare la continuità di avvio
+
+Nel profilo sperimentale n16r8-nav il firmware genera una sola volta
+16 byte in RAM con [esp_fill_random di ESP-IDF 5.4.1](https://github.com/espressif/esp-idf/blob/v5.4.1/components/esp_hw_support/include/esp_random.h)
+dopo che board_init conferma il controller Bluetooth attivo. La chiamata
+usa l’entropia disponibile con la radio abilitata. BENCH_BOOT restituisce
+l’identificativo effimero e uptime_ms. Se manca la conferma del modulo o
+il valore generato è interamente nullo, boot_id è null. Non viene scritto
+in NVS. Il nuovo gruppo non richiede MAC o seriali.
+
+Il validatore verifica il digest ELF atteso, le fasi e la sessione dichiarata,
+l’ordine degli uptime e i minimi. Leggere anche `memory.boot_evidence`.
+
+- `matched` indica sei marcatori validi concordi e `boot_verified=true`.
+  È un riscontro probabilistico per acquisizioni fidate. Non autentica
+  il dispositivo né protegge da modifiche intenzionali dei log.
+- `unavailable` indica sei valori null. La continuità resta inconcludente.
+- `legacy` indica tre gruppi storici di quattro righe (metadati, BENCH_INFO,
+  STATUS, BENCH_STACK). Contengono il MAC e vanno tenuti privati.
+  Anche qui `boot_verified=false`.
+
+Il codice zero da solo non conferma la continuità. Marcatori discordi,
+valori presenti solo in parte e gruppi misti sono errori. Ripetere l’intero
+ciclo se manca la prova di continuità.

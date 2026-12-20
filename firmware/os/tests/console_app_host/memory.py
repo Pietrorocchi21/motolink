@@ -41,3 +41,31 @@ for index, field, value in [(4, "session", "d"*32), (5, "elf_sha256", "d"*64),
     assert result.returncode == 2 and not result.stdout, field
 assert run(groups[:-1]).returncode == 2
 print("PASS: simulated USB memory cycle, build, session and minimum consistency")
+assert memory["boot_evidence"] == "legacy"
+
+
+def capture_groups(case):
+    records = [json.loads(s) for s in (root / (case + ".usb")).read_text().splitlines()]
+    result = []
+    for j, pos in enumerate(i for i, r in enumerate(records) if "elf_sha256" in r):
+        result.extend([groups[4*j]] + records[pos-1:pos+3])
+    return result
+
+
+first, second, missing = map(capture_groups, ("first", "second", "missing"))
+for data, verdict in ((first, "matched"), (second, "matched"), (missing, "unavailable")):
+    result = run(data)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)["memory"]
+    assert report["boot_verified"] == (verdict == "matched")
+    assert report["boot_evidence"] == verdict
+    assert report["drop_bytes"] == memory["drop_bytes"]
+    assert "boot_id" not in result.stdout
+assert first[2] == second[2]
+for other in (second, missing):
+    for start, stop in ((5, 10), (9, 10)):
+        result = run(first[:start] + other[start:stop] + first[stop:])
+        assert result.returncode == 2 and "mixed boot" in result.stderr and not result.stdout
+assert run(first[:5] + groups[4:8] + first[10:]).returncode == 2
+assert run(first[:-1]).returncode == 2
+print("PASS: same ELF across simulated boots, cross-boot groups and split reads refused")
