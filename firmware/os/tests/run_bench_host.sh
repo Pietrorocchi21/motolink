@@ -121,6 +121,7 @@ python3 -B tests/gpx_demo_test.py
 python3 -B tests/gpx_limit_test.py
 python3 -B tests/bench_profile_test.py
 python3 -B tests/bench_manifest_test.py
+python3 -B tests/ota_contract_test.py
 printf '%s\n' 'PASS: BMI270/SPI, BLE, board bus configuration, IMU payload, console, NMEA/UART, LED/button, board readiness, and V1 log file round trip'
 
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/obd_live_read_test.cpp -o "$tmp/obd_live_read"
