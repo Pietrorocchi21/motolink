@@ -33,3 +33,24 @@ real NMEA parser. Target compilation was checked separately in an isolated
 ESP-IDF project with a main component including motolink/esp_lcd_band_bridge.hpp
 and calling attach and poll. The standard n16r8-nav build excludes this bridge.
 Neither test measures panel timing or verifies physical color order.
+
+## First panel check before enabling the bridge
+
+From firmware/os run `python3 tools/lcd_pattern.py /tmp/omniriq.rgb565`.
+Use a new path outside the checkout. The output is a reference image,
+never a firmware image. No panel or transfer is configured by this tool.
+
+- [ ] Record panel and driver revision, logical orientation, build ID,
+  RGB/BGR setting, byte order and any conversion at the driver boundary.
+- [ ] Using the future driver's independent bring-up path, compare 240 × 240
+  pixels, top row first, 480 bytes per row, 15 bands of 7680 bytes.
+  The white ring should be centered, continuous and unclipped.
+- [ ] White arrow up, yellow square upper right, white then gray below.
+  Check rotation, mirroring and offsets before judging color.
+- [ ] Center bars left to right red, green, blue. Source byte pairs are
+  00 F8, E0 07, 1F 00 respectively. If red and blue trade places check
+  component order. For other color errors check byte order and inversion.
+  Verify against the driver specification before applying any conversion.
+- [ ] Record observed result and anomalies. Stop on mismatch, missing
+  completion or uncertain DMA ownership. A timeout never releases memory.
+  Confirm a single callback per draw separately before enabling the bridge.
