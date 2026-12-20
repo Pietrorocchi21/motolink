@@ -167,7 +167,7 @@ const Read input[] = {
 constexpr unsigned read_count = 34;
 #elif defined(TEST_SOAK)
 constexpr unsigned read_count = 120;
-#elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 constexpr unsigned read_count = 28;
 #else
 constexpr auto read_count = sizeof(input) / sizeof(*input);
@@ -198,7 +198,7 @@ constexpr unsigned overflow_first = 1, overflow_last = 108, overflow_stop = 109;
 constexpr unsigned overflow_first = 1, overflow_last = 5, overflow_stop = 6;
 #elif defined(TEST_SD_BLE)
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-constexpr unsigned overflow_first = 1, overflow_last = 16, overflow_stop = 17;
+constexpr unsigned overflow_first = 1, overflow_last = 24, overflow_stop = 16;
 #else
 constexpr unsigned overflow_first = 1, overflow_last = 8, overflow_stop = 9;
 #endif
@@ -212,7 +212,12 @@ Read overflow_console(std::size_t tick) {
     case 2: case 12: return bytes("GPX_LOAD 3 LEFT\n");
     case 4: case 6: return bytes("GNSS\n");
     case 10: return bytes("GNSS_TRIP_START\n");
-    case 16: return bytes("GNSS_TRIP_STOP\n");
+    case 18:
+      // Replace only the disposable fixture after the trip has closed.
+      assert(std::rename(MOTOLINK_STORAGE_MOUNT_PATH "/bad.gpx",
+                         MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX") == 0);
+      return bytes("GPX_LOAD 3 LEFT\n");
+    case overflow_stop: return bytes("GNSS_TRIP_STOP\n");
     default: return bytes("");
   }
 #endif
@@ -352,6 +357,9 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
   if (std::getenv("GPX_FAULT") && tick >= 13) position = "4500.027,N,01000.000,E";
+#endif
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (tick >= 21) position = "4500.040,N,01000.000,E";
 #endif
   char body[80];
   std::snprintf(body, sizeof body, "GPRMC,10%04u,A,%s,1,0,131226",
@@ -884,6 +892,9 @@ static bool view_press() {
 }
 #endif
 ButtonEvent ServiceButton::poll(uint32_t) {
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (delays == 9 || delays == 20) return ButtonEvent::short_press;
+#endif
 #ifdef TEST_TRIP_MARK
   if (!delays && std::getenv("MARK_MAP")) return ButtonEvent::short_press;
 #endif
@@ -927,7 +938,8 @@ void StatusLed::set_pattern(LedPattern pattern) {
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
 #else
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-    const bool live = delays >= 1 && delays <= 18;
+    if (delays == 9 || delays == 20) { assert(pattern == LedPattern::triple_blink); return; }
+    const bool live = delays >= 1 && delays <= 26;
 #else
     const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :
                       std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);
@@ -1017,7 +1029,7 @@ bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, 
 #ifdef TEST_SOAK
   if ((delays >= 51 && delays < 59) || delays >= 111) {
 #elif CONFIG_MOTOLINK_N16R8_GPX_BENCH
-  if (delays >= 19) {  // Last fix on tick 15, then two band batches for no fix.
+  if (delays >= 27) {  // Last fix on tick 23, then two band batches for no fix.
 #else
   if (delays >= 17) {
     assert(generation == 4);

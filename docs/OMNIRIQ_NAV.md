@@ -384,8 +384,11 @@ Da `firmware/os`, eseguire `bash tests/run_bench_host.sh`. La prova
 `PASS: integrated GPX` usa app_main, DEMO.GPX sintetico e il comando
 USB esplicito `GPX_LOAD 3 LEFT`. Due fix avanzano durante la lettura
 del worker. Il primo suggerimento sulla rotta caricata è sinistra a 54 m.
-L'API GATT simulata accetta 19 campioni consecutivi. Durante il viaggio
+L'API GATT simulata accetta 25 campioni su 27, con una pausa durante la
+riconnessione ai tick 3 e 4 e ripresa con il campione del tick 5. Durante il viaggio
 la stessa richiesta restituisce `gpx_busy`. Il file finale supera la
 verifica V1 con i tre punti attesi e zero scarti. La prova confronta
-i digest RGB565 prima, durante e dopo l'indicatore, con al massimo
+i digest RGB565 prima, durante e dopo l'indicatore sulla minimappa.
+Dopo un secondo file invalido e il ritorno a Solo freccia, la svolta
+rimane a sinistra e la distanza scende a 38 m. Il renderer usa al massimo
 otto bande per ciclo e consumo sincrono. Nessun pannello fisico coinvolto.

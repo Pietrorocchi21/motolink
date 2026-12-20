@@ -117,7 +117,8 @@ VERIFY_RECOVERY
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
     "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 -o "$tmp/integrated"
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
-    VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/import.out" 2> "$tmp/import.events" || { cat "$tmp/import.events"; exit 1; }
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/import.out" 2> "$tmp/import.events" || { cat "$tmp/import.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/import-logs"
     python3 -B tools/validate_log_v1.py "$tmp/import-logs/gnss_10000.bin"
     python3 -B - "$tmp" <<'CHECK'
@@ -126,7 +127,8 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 usb = [json.loads(line) for line in (root / "import.out").read_text().splitlines()]
-queued, first, second, loaded, start, busy, stop, saved = usb
+queued, first, second, loaded, start, busy, stop, saved, retry, failed = usb
+assert retry == queued and failed == {"error": "gpx_invalid"}
 assert queued == {"gpx": "queued"} and loaded == {"gpx": "loaded"}
 assert first["fix"] and second["fix"] and first["lat"] < second["lat"]
 assert start == {"gnss_trip": "waiting_for_new_fix"} and busy == {"error": "gpx_busy"}
@@ -136,12 +138,14 @@ data = (root / "import-logs" / saved["file"]).read_bytes()
 assert [struct.unpack_from("<I", data, i)[0] for i in range(24, len(data), 22)] == [11000, 13000, 15000]
 events = (root / "import.events").read_text().splitlines()
 assert [e for e in events if e.startswith("GATT ")] == [
-    f"GATT accepted {i * 1000}" for i in range(1, 20)]
+    f"GATT accepted {i * 1000}" for i in range(1, 28) if i not in (3, 4)]
 assert [e for e in events if e.startswith("DEMO route")] == [
-    "DEMO route left 54 m", "DEMO route none 0 m"]
+    "DEMO route left 54 m", "DEMO route left 38 m", "DEMO route none 0 m"]
 frames = [e for e in events if e.startswith("DEMO RGB565")]
 # Same guidance before/after recording, two marked frames in between.
-assert len(frames) == 5 and frames[1] == frames[4] != frames[2] == frames[3]
+assert frames[1] == frames[4] != frames[2] == frames[3]
+assert " minimap " in frames[1] and " arrow " in frames[-1]
+assert events.index("DEMO route left 38 m") > events.index("GATT accepted 21000")
 CHECK
     echo 'PASS: integrated GPX'
     BOOT_NVS_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/nvs.out" 2> "$tmp/nvs.events"
