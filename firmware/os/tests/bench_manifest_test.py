@@ -60,6 +60,18 @@ with tempfile.TemporaryDirectory() as folder:
     diagnostic = json.loads(run(*args))
     assert diagnostic["imu"]["poll_delta"]["read_failed"] == 8
     assert not diagnostic["imu"]["ble_receipt_verified"]
+    inputs = {"manifest": manifest, "before": a, "after": b}
+    evidence = diagnostic["evidence"]
+    assert evidence == {name + "_sha256": hashlib.sha256(path.read_bytes()).hexdigest()
+                        for name, path in inputs.items()}
+    for name, path in inputs.items():
+        original = path.read_bytes()
+        path.write_bytes(original + b" ")  # Equivalent JSON, different original bytes.
+        altered = json.loads(run(*args))
+        assert altered["imu"] == diagnostic["imu"]
+        assert [k for k in evidence if evidence[k] != altered["evidence"][k]] == [name + "_sha256"]
+        path.write_bytes(original)
+    assert json.loads(run(*args)) == diagnostic
     for capture in (a, b):
         original = capture.read_text()
         capture.write_text(original.replace(data["elf_sha256"], data["sha256"]))

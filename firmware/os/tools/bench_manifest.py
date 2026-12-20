@@ -22,7 +22,8 @@ def main():
     if args.require_notify and not args.imu_snapshots:
         parser.error("notification analysis requires paired IMU snapshots")
     try:
-        data = json.loads(args.report.read_text())
+        report_bytes = args.report.read_bytes()
+        data = json.loads(report_bytes.decode("utf-8"))
         if not isinstance(data, dict) or data.get("profile") != args.profile:
             raise ValueError("wrong profile")
         if not re.fullmatch("[a-f0-9]{40}", args.commit):
@@ -60,13 +61,15 @@ def main():
             from compare_imu_snapshots import LIMIT, compare, parse_rows, unique_keys
             if args.create is not None or args.profile != "n16r8-nav":
                 raise ValueError("IMU snapshots require an existing n16r8-nav manifest")
+            evidence = {"manifest_sha256": hashlib.sha256(report_bytes).hexdigest()}
             readings = []
             notifications = []
-            for path in args.imu_snapshots:
+            for role, path in zip(("before", "after"), args.imu_snapshots):
                 with path.open("rb") as stream:
                     raw = stream.read(LIMIT + 1)
                 if len(raw) > LIMIT:
                     raise ValueError("IMU snapshot too large")
+                evidence[role + "_sha256"] = hashlib.sha256(raw).hexdigest()
                 lines = raw.decode("utf-8").splitlines()
                 if args.require_notify:
                     from compare_imu_snapshots import decode
@@ -93,7 +96,8 @@ def main():
             if not delta["poll_delta"]["attempts"]:
                 raise ValueError("no polling between snapshots")
             data = {"profile": args.profile, "commit": args.commit,
-                    "elf_sha256": data["elf_sha256"], "imu": delta}
+                    "elf_sha256": data["elf_sha256"], "imu": delta,
+                    "evidence": evidence}
         print(json.dumps(data, sort_keys=True))
     except (OSError, ValueError) as error:
         parser.error(str(error))
