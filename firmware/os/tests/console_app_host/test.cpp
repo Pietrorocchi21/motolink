@@ -167,6 +167,8 @@ const Read input[] = {
 constexpr unsigned read_count = 34;
 #elif defined(TEST_SOAK)
 constexpr unsigned read_count = 120;
+#elif defined(TEST_PANEL_FRAME)
+constexpr unsigned read_count = 122;
 #elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 constexpr unsigned read_count = 28;
 #else
@@ -198,7 +200,7 @@ constexpr unsigned overflow_first = 1, overflow_last = 108, overflow_stop = 109;
 constexpr unsigned overflow_first = 1, overflow_last = 5, overflow_stop = 6;
 #elif defined(TEST_SD_BLE)
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-constexpr unsigned overflow_first = 1, overflow_last = 24, overflow_stop = 16;
+constexpr unsigned overflow_first = 1, overflow_last = read_count - 4, overflow_stop = 16;
 #else
 constexpr unsigned overflow_first = 1, overflow_last = 8, overflow_stop = 9;
 #endif
@@ -559,6 +561,9 @@ int esp_read_mac(std::uint8_t* mac, int kind) {
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
 static void (*lcd_entry)(void*);
+#ifdef TEST_PANEL_FRAME
+extern "C" void finish_panel_band();
+#endif
 #endif
 static void (*sd_entry)(void*);
 static thread_local bool worker_running;
@@ -635,6 +640,9 @@ void vTaskDelay(int ticks) {
   if (worker_running) throw WorkerYield{};
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
   if (lcd_entry) {
+#ifdef TEST_PANEL_FRAME
+    finish_panel_band();
+#endif
     worker_running = true;
     try { lcd_entry(nullptr); std::abort(); }
     catch (const WorkerYield&) { worker_running = false; }
@@ -963,7 +971,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #else
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (delays == 9 || delays == 20) { assert(pattern == LedPattern::triple_blink); return; }
-    const bool live = delays >= 1 && delays <= 26;
+    const bool live = delays >= 1 && delays <= overflow_last + 2;
 #else
     const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :
                       std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);
@@ -1014,7 +1022,7 @@ std::size_t heap_caps_get_minimum_free_size(std::uint32_t caps) {
   assert(caps == (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 #ifdef TEST_SD_BLE
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-  assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 14u : read_count));
+  assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 14u : 28u));
 #else
   if (std::getenv("CAPTURE_MEMORY")) {
     assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 41u : read_count));

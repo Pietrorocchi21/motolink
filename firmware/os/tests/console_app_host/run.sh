@@ -190,6 +190,22 @@ CHECK
     done
     test "$(grep -c '^LCD rejected first band' "$tmp/reject.events")" = 1
     cmp "$tmp/import.events" "$tmp/absent.events"
+    "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 \
+      -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -DTEST_PANEL_FRAME -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/frame"
+    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow > "$tmp/frame.out" 2> "$tmp/frame.events" || { tail "$tmp/frame.events"; exit 1; }
+    cmp "$tmp/import.out" "$tmp/frame.out"
+    cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
+    mv "$tmp/$profile/logs" "$tmp/frame-logs"
+    # Compare the actual driver words against the no-panel renderer. Reset
+    # during the last band of frame two must suppress that confirmation.
+    expected=$(awk '/^DEMO RGB565 arrow/ {hash=$4} END {print hash}' "$tmp/import.events")
+    test -n "$expected"
+    grep -E '^(LCD callback|DEMO RGB565)' "$tmp/frame.events" | tail -n 3 > "$tmp/completions"
+    printf 'LCD callback 2 %s\nLCD callback 3 %s\nDEMO RGB565 arrow %s\n' \
+      "$expected" "$expected" "$expected" | cmp - "$tmp/completions"
+    echo 'PASS: retained RGB565 bands, last-band reset and complete redraw'
     echo 'PASS: integrated GPX and isolated LCD fallback'
     BOOT_NVS_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/nvs.out" 2> "$tmp/nvs.events"
     grep -Fq 'NVS init failed:' "$tmp/nvs.events"

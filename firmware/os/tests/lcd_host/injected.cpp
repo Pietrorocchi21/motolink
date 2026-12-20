@@ -7,14 +7,55 @@ struct Panel { Io io{}; };
 static Panel device;
 
 extern "C" bool motolink_bench_panel(Panel** panel, Io** io) {
+#ifndef TEST_PANEL_FRAME
   if (!std::getenv("LCD_REJECT")) return false;
+#endif
   *panel = &device;
   *io = &device.io;
   return true;
 }
 
+#ifdef TEST_PANEL_FRAME
+#include <cstring>
+static const void* held;
+static uint16_t snapshot[motolink::EspLcdBandBridge::words];
+static int next_row;
+static unsigned frames;
+static uint32_t digest;
+extern "C" void finish_panel_band() {
+  if (!held) return;
+  // One main loop ran while the simulated driver retained these pixels.
+  assert(!std::memcmp(held, snapshot, sizeof snapshot));
+  held = nullptr;
+  device.io.finish();
+  if (next_row == 240) {
+    next_row = 0;
+    std::fprintf(stderr, "LCD callback %u %08x\n", ++frames, digest);
+  }
+}
+#endif
+
 int esp_lcd_panel_draw_bitmap(Panel* panel, int x, int y, int right, int bottom, const void* data) {
+#ifdef TEST_PANEL_FRAME
+  assert(panel == &device && data && !held && !x && right == 240);
+  assert(y >= 0 && bottom == y + 16 && bottom <= 240);
+  if (y == 0) {
+    // Supersession is legal until the reset forces a complete redraw.
+    assert(frames != 2 || next_row == 0);
+    digest = 2166136261u;
+  } else assert(y == next_row);
+  next_row = bottom;
+  held = data;
+  std::memcpy(snapshot, data, sizeof snapshot);
+  for (auto word : snapshot) {
+    digest = (digest ^ (word & 255u)) * 16777619u;
+    digest = (digest ^ (word >> 8)) * 16777619u;
+  }
+  if (frames == 1 && bottom == 240) motolink_bench_panel_reset();
+  return ESP_OK;
+#else
   assert(panel == &device && data && !x && !y && right == 240 && bottom == 16);
   std::fprintf(stderr, "LCD rejected first band\n");
   return -1;
+#endif
 }
