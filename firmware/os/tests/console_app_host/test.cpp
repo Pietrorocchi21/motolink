@@ -197,12 +197,25 @@ constexpr unsigned overflow_first = 1, overflow_last = 108, overflow_stop = 109;
 #elif defined(TEST_SD_NAV)
 constexpr unsigned overflow_first = 1, overflow_last = 5, overflow_stop = 6;
 #elif defined(TEST_SD_BLE)
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+constexpr unsigned overflow_first = 1, overflow_last = 16, overflow_stop = 17;
+#else
 constexpr unsigned overflow_first = 1, overflow_last = 8, overflow_stop = 9;
+#endif
 #else
 constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  switch (tick) {
+    case 2: case 12: return bytes("GPX_LOAD 3 LEFT\n");
+    case 4: case 6: return bytes("GNSS\n");
+    case 10: return bytes("GNSS_TRIP_START\n");
+    case 16: return bytes("GNSS_TRIP_STOP\n");
+    default: return bytes("");
+  }
+#endif
 #ifdef TEST_TRIP_MARK
   if (tick == 24) return bytes("GNSS_TRIP_DISPLAY\nGNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
   if (tick == 28) return bytes("GNSS_TRIP_STOP\n");
@@ -542,6 +555,13 @@ static thread_local bool worker_running;
 #include <thread>
 static std::promise<void> blocked, resume;
 static unsigned stalled_samples;
+static bool schedule_each_tick() {
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  return true;
+#else
+  return std::getenv("MAX_GPX");
+#endif
+}
 extern "C" size_t __real_fwrite(const void*, size_t, size_t, FILE*);
 extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* file) {
 #ifdef TEST_SOAK
@@ -563,7 +583,7 @@ extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* fi
   }
 #endif
   static bool first = true;
-  if (worker_running && size == 22 && first && !std::getenv("MAX_GPX")) {
+  if (worker_running && size == 22 && first && !schedule_each_tick()) {
     first = false;
     blocked.set_value();
     assert(resume.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
@@ -599,14 +619,14 @@ void vTaskDelay(int ticks) {
   // End the startup probe before scheduling any SD work.
   if (std::getenv("BOOT_IMU_FAIL")) std::exit(0);
   static std::thread writer;
-  if (!std::getenv("MAX_GPX") && delays == 1) {
+  if (!schedule_each_tick() && delays == 1) {
     writer = std::thread([] {
       worker_running = true;
       try { sd_entry(nullptr); std::abort(); } catch (const WorkerYield&) {}
     });
     assert(blocked.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
   }
-  if (!std::getenv("MAX_GPX") && delays == 6) {
+  if (!schedule_each_tick() && delays == 6) {
     assert(stalled_samples == 5);
     resume.set_value();
     writer.join();
@@ -629,7 +649,10 @@ void vTaskDelay(int ticks) {
 #endif
   if (sd_entry && (!test_capacity_age || delays == 0 || delays >= 4) &&
       (!test_restart_guard || delays != 15) &&
-      (!test_trip_overflow || std::getenv("MAX_GPX") ||
+      (!test_trip_overflow ||
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+       schedule_each_tick() ||
+#endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
        !std::getenv("LOAD_BUSY") ||
 #endif
@@ -903,8 +926,12 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #ifdef TEST_SOAK
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
 #else
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    const bool live = delays >= 1 && delays <= 18;
+#else
     const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :
                       std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);
+#endif
 #endif
 #elif defined(TEST_SD_NAV)
 #ifdef TEST_TRIP_MARK
@@ -989,6 +1016,8 @@ bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, 
   }
 #ifdef TEST_SOAK
   if ((delays >= 51 && delays < 59) || delays >= 111) {
+#elif CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (delays >= 19) {  // Last fix on tick 15, then two band batches for no fix.
 #else
   if (delays >= 17) {
     assert(generation == 4);

@@ -352,3 +352,40 @@ perdita GPS, coda piena, rinomina fallita e nuovo viaggio. Il rettangolo
 di verifica è x=75..164 e y=30..43, con origine zero. I due cambi di stato
 a errore e riavvio del viaggio avvengono senza un nuovo fix. Restano da
 verificare leggibilità sul pannello e comportamento della microSD reale.
+
+### N16R8 con import locale e indicatore di registrazione
+
+Prova separata, disattivata di default. Dal checkout pulito con ESP-IDF
+5.4.1 attivo, in `firmware/os/espidf`, usare due configurazioni nuove.
+La seconda aggiunge solo `CONFIG_MOTOLINK_N16R8_GPX_BENCH=y`. La mappa
+candidata SPI e SDMMC resta quella di n16r8-nav, con BLE attivo e CAN spento.
+
+```bash
+out=$(mktemp -d)
+cfg='sdkconfig.defaults;sdkconfig.bench.defaults;sdkconfig.bench.gnss-sd-async.defaults;sdkconfig.bench.n16r8-async.defaults;sdkconfig.bench.n16r8-ble.defaults;sdkconfig.bench.n16r8-nav.defaults'
+idf.py -B "$out/nav" -D SDKCONFIG="$out/nav.config" -D "SDKCONFIG_DEFAULTS=$cfg" build size
+idf.py -B "$out/gpx" -D SDKCONFIG="$out/gpx.config" -D "SDKCONFIG_DEFAULTS=$cfg;sdkconfig.bench.n16r8-gpx.defaults" build size
+grep -Fx CONFIG_MOTOLINK_N16R8_GPX_BENCH=y "$out/gpx.config"
+```
+
+Misure in byte della prova con partizione applicativa da 1 048 576 byte.
+Il margine è calcolato sul file motolink.bin. DIRAM include anche codice.
+
+| Build | Immagine | Margine | .data + .bss | DIRAM usata |
+|---|---:|---:|---:|---:|
+| n16r8-nav | 942816 | 105760 | 45760 | 127559 |
+| con import e indicatore | 948704 | 99872 | 62720 | 144519 |
+
+Il costo statico aggiuntivo è in .bss. Misurare al banco i minimi di
+stack e heap durante l'import e poi durante la registrazione, insieme
+ai tempi reali della SD e alla ricezione indipendente sul telefono.
+
+Da `firmware/os`, eseguire `bash tests/run_bench_host.sh`. La prova
+`PASS: integrated GPX` usa app_main, DEMO.GPX sintetico e il comando
+USB esplicito `GPX_LOAD 3 LEFT`. Due fix avanzano durante la lettura
+del worker. Il primo suggerimento sulla rotta caricata è sinistra a 54 m.
+L'API GATT simulata accetta 19 campioni consecutivi. Durante il viaggio
+la stessa richiesta restituisce `gpx_busy`. Il file finale supera la
+verifica V1 con i tre punti attesi e zero scarti. La prova confronta
+i digest RGB565 prima, durante e dopo l'indicatore, con al massimo
+otto bande per ciclo e consumo sincrono. Nessun pannello fisico coinvolto.
