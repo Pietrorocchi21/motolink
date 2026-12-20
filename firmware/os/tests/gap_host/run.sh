@@ -20,7 +20,13 @@ c++ -std=c++17 -Wall -Wextra -Werror -I"$tmp/spi" -I"$spi" -I"$root/include" -I"
     -DOMNIRIQ_IMU_GATT_INTEGRATION -c "$spi/test.cpp" -o "$tmp/spi-fixture.o"
 c++ -std=c++17 -Wall -Wextra -Werror -I"$tmp/spi" -I"$spi" -I"$root/include" -I"$vendor" \
     -c "$root/src/imu.cpp" -o "$tmp/imu.o"
+c++ -std=c++17 -Wall -Wextra -Werror -I"$tmp/spi" -I"$spi" -I"$root/include" \
+    -DCONFIG_MOTOLINK_N16R8_CANDIDATE=1 -DCONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH=1 \
+    -c "$root/src/imu_spi.cpp" -o "$tmp/imu_spi.o"
 c++ -std=c++17 -Wall -Wextra -Wno-unused-parameter -I"$tmp/gap" -I"$t" -I"$root/include" \
     "$root/src/ble.cpp" "$root/src/imu_payload.cpp" "$t/test.cpp" \
-    "$tmp/imu.o" "$tmp/spi-fixture.o" "$tmp/bmi2.o" "$tmp/bmi270.o" -o "$tmp/gap_test"
-"$tmp/gap_test"
+    "$tmp/imu.o" "$tmp/imu_spi.o" "$tmp/spi-fixture.o" "$tmp/bmi2.o" "$tmp/bmi270.o" -o "$tmp/gap_test"
+"$tmp/gap_test" 2>"$tmp/events" || { cat "$tmp/events" >&2; exit 1; }
+grep '^BMI270 initialization failed:' "$tmp/events" | cmp - <(printf '%s\n' \
+  'BMI270 initialization failed: -3' 'BMI270 initialization failed: -2')
+echo 'PASS: wrong ID and transient SPI failure, clean release and explicit owner retry'

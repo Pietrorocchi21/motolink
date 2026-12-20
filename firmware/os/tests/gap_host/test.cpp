@@ -181,19 +181,20 @@ void subscribe_demo_peer() {
   assert(last_status == ESP_GATT_OK);
 }
 #else
-void prepare_link_fixture();
+void prepare_link_fixture(motolink::Imu&);
+void close_link_fixture();
 void set_link_miso_high(bool high);
 void set_link_sample(bool ready, bool fail, int16_t acceleration, int16_t gyro);
 
 static void sensor_to_gatt() {
-  prepare_link_fixture();
   trace_sensor = std::getenv("TRACE_SYNTHETIC_IMU") != nullptr;
   motolink::Imu imu;
   motolink::Ble ble;
   motolink::ImuTelemetry telemetry;
   motolink::ImuPollStats stats;
   clock_us = 100000;
-  assert(imu.begin(100) && ble.begin(100));
+  prepare_link_fixture(imu);
+  assert(ble.begin(100));
   esp_ble_gap_cb_param_t adv{};
   esp_ble_gatts_cb_param_t e{};
   auto advertise = [&] {
@@ -263,7 +264,7 @@ static void sensor_to_gatt() {
   assert(telemetry.notify_queued == 4 && last_peer == 8);
   trace_sensor = false;
   ble.end();
-  imu.end();
+  close_link_fixture();
   std::puts("PASS: real firmware BMI270-to-GATT, simulated SPI and Bluetooth transport");
 }
 

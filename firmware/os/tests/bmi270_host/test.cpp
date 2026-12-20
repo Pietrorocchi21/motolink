@@ -1,6 +1,6 @@
 #include "fake_esp.hpp"
 #include "bmi270.h"
-#include "motolink/imu.hpp"
+#include "motolink/imu_spi.hpp"
 #include "motolink/imu_payload.hpp"
 
 #include <array>
@@ -15,6 +15,11 @@ std::array<uint8_t, 8192> config;
 size_t uploaded;
 bool reject_config, fail_read, fail_temperature, miso_high;
 unsigned transactions;
+#ifdef OMNIRIQ_IMU_GATT_INTEGRATION
+motolink::ImuSpi owner;
+bool bus_open, attached;
+unsigned fail_once, removals, releases;
+#endif
 int ignore_write_reg = -1;
 int fail_readback_reg = -1;
 bool motion_enable_attempted;
@@ -38,6 +43,10 @@ void vTaskDelay(uint32_t) {}
 
 int spi_device_polling_transmit(spi_device_handle_t handle, spi_transaction_t* t) {
   ++transactions;
+#ifdef OMNIRIQ_IMU_GATT_INTEGRATION
+  assert(bus_open && attached && handle == &spi);
+  if (transactions == fail_once) return ESP_FAIL;
+#endif
   assert(handle == &spi && t->length % 8 == 0);
   const size_t n = t->length / 8;
   const auto* tx = static_cast<const uint8_t*>(t->tx_buffer);
@@ -89,10 +98,59 @@ int spi_device_polling_transmit(spi_device_handle_t handle, spi_transaction_t* t
 }
 
 #ifdef OMNIRIQ_IMU_GATT_INTEGRATION
-// Reuse the same SPI model without exposing mock register details to GATT tests.
-void prepare_link_fixture() {
+int spi_bus_initialize(spi_host_device_t host, const spi_bus_config_t*, int) {
+  assert(host == SPI3_HOST && !bus_open);
+  bus_open = true;
+  return ESP_OK;
+}
+int spi_bus_add_device(spi_host_device_t host, const spi_device_interface_config_t*,
+                       spi_device_handle_t* result) {
+  assert(host == SPI3_HOST && bus_open && !attached);
+  attached = true;
+  *result = &spi;
+  return ESP_OK;
+}
+int spi_bus_remove_device(spi_device_handle_t handle) {
+  assert(handle == &spi && bus_open && attached);
+  attached = false;
+  ++removals;
+  return ESP_OK;
+}
+int spi_bus_free(spi_host_device_t host) {
+  assert(host == SPI3_HOST && bus_open && !attached);
+  bus_open = false;
+  ++releases;
+  return ESP_OK;
+}
+
+void prepare_link_fixture(motolink::Imu& imu) {
+  // A completed transfer with a different chip ID and a failed transaction
+  // both reach the real Bosch init path, with distinct logged results.
+  auto failed = [](motolink::Imu& sensor, unsigned attempt) {
+    motolink::ImuSpi::BeginReport report;
+    assert(owner.begin(sensor, 10 * attempt, SPI3_HOST, 5, &report) == ESP_FAIL);
+    assert(!std::strcmp(report.stage, "sensor_initialize") && report.cleanup == ESP_OK);
+    assert(!bus_open && !attached && removals == attempt && releases == attempt);
+    assert(uploaded == 0 && sensor.mode() == motolink::Imu::Mode::off);
+    const auto before = transactions;
+    assert(!sensor.read(30).valid && !sensor.self_test());
+    assert(!sensor.begin(31) && transactions == before);  // Binding cleared.
+  };
+  motolink::Imu incompatible;
+  reset_chip(0x42);
+  failed(incompatible, 1);
+
   reset_chip();
-  motolink::imu_set_spi_handle(&spi);
+  fail_once = transactions + 2;  // Chip ID read after the SPI dummy read.
+  failed(imu, 2);
+  assert(transactions == fail_once);
+  // Explicit owner call on the host only, without resetting the model.
+  assert(owner.begin(imu, 100, SPI3_HOST, 5) == ESP_OK);
+  assert(uploaded == config.size() && imu.self_test() && !imu.read(101).valid);
+}
+void close_link_fixture() {
+  assert(owner.end() == ESP_OK && !bus_open && !attached);
+  assert(removals == 3 && releases == 3);
 }
 void set_link_miso_high(bool high) { miso_high = high; }
 void set_link_sample(bool ready, bool fail, int16_t acceleration, int16_t gyro) {
