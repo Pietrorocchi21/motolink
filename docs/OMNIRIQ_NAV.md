@@ -310,3 +310,21 @@ su ESP32-S3. Da firmware/os eseguire
 `bash tools/build_bench_matrix.sh gnss-sd-nav`. La verifica del profilo
 e della partizione ha misurato 751952 byte di immagine e 296624 byte
 liberi su 1048576. Nessuna misura di esecuzione sul dispositivo.
+
+### Fine della rotta locale
+
+FINE ROTTA richiede una proiezione univoca all'interno dell'ultimo
+segmento seguita da una proiezione univoca alla sua progressiva finale.
+Il matcher limita la proiezione agli estremi del segmento. Un fix isolato
+vicino o oltre il termine non basta. La schermata resta visibile finché
+la proiezione conferma il termine. Ambiguità, deviazione, perdita GPS,
+intervallo superiore a 3000 ms o nuova rotta interrompono la sequenza.
+Se il tratto finale è troppo breve per campionarlo, l'arrivo può restare
+non confermato. La fine della traccia non attesta il raggiungimento
+di una destinazione stradale e non arresta il registratore.
+
+Su PC `python3 -B tests/gpx_demo_test.py` verifica le due viste a 240 px,
+la perdita GPS prima e dopo il termine e il passaggio ambiguo sul vertice.
+Con la stessa build gnss-sd-nav sopra indicata, immagine di 752208 byte
+e 296368 liberi. Restano da misurare sul banco l'effetto della cadenza
+e degli errori GNSS sull'ultima proiezione e la resa sul pannello.

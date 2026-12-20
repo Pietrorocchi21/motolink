@@ -4,7 +4,7 @@
 
 namespace motolink {
 
-enum class NavigationFrameStatus { guidance, gps_missing, matching, unavailable, idle, off_route };
+enum class NavigationFrameStatus { guidance, gps_missing, matching, unavailable, idle, off_route, arrived };
 
 struct NavigationFrame {
   NavigationFrameStatus status;

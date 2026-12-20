@@ -134,7 +134,8 @@ void replay(bool interrupted) {
   Nmea rx;
   GnssDemoRoute demo;
   uint32_t now = 0;
-  Pixels gps, checking, outside;
+  Pixels gps, checking, outside, arrival;
+  bool expect_arrival = false;
   bool expect_outside = false;
   auto sample = [&](const char* position, TurnCue turn, unsigned meters, unsigned vertex) {
     now += 500;
@@ -157,11 +158,12 @@ void replay(bool interrupted) {
     if (turn == TurnCue::none) {
       const bool lost = position[0] == 'V';
       const auto expected = lost ? NavigationFrameStatus::gps_missing :
+          expect_arrival ? NavigationFrameStatus::arrived :
           expect_outside ? NavigationFrameStatus::off_route : NavigationFrameStatus::matching;
       assert(a.status == expected);
       const auto pixels = raster(a, demo.geometry());
       assert(pixels == raster(b, demo.geometry()));
-      auto& reference = lost ? gps : expect_outside ? outside : checking;
+      auto& reference = lost ? gps : expect_arrival ? arrival : expect_outside ? outside : checking;
       if (reference.empty()) reference = pixels;
       assert(reference == pixels);
       assert(!a.arc_visible && !b.arc_visible && !a.minimap_opacity && !b.minimap_opacity);
@@ -218,6 +220,28 @@ void replay(bool interrupted) {
   sample("A,0000.025,N,00000.072,E,11,0,230324", TurnCue::none, 0, 0);
   sample("A,0000.028,N,00000.072,E,11,0,230324", TurnCue::right, 60, 8);
   sample("A,0000.032,N,00000.072,E,14,0,230324", TurnCue::right, 52, 8);
+  // Last turn, then a unique approach on the terminal eastbound segment.
+  sample("A,0000.054,N,00000.072,E,14,0,230324", TurnCue::right, 12, 8);
+  const char* approach = "A,0000.060,N,00000.090,E,1,90,230324";
+  const char* end = "A,0000.060,N,00000.096,E,1,90,230324";
+  sample(approach, TurnCue::none, 0, 0);
+  if (interrupted) {
+    sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
+    // A lone terminal projection after GPS loss is insufficient.
+    sample(end, TurnCue::none, 0, 0);
+    sample(approach, TurnCue::none, 0, 0);
+    // The corner is ambiguous and breaks the evidence of progression.
+    sample("A,0000.060,N,00000.072,E,1,90,230324", TurnCue::none, 0, 0);
+    sample(end, TurnCue::none, 0, 0);
+    sample(approach, TurnCue::none, 0, 0);
+  }
+  expect_arrival = true;
+  sample(end, TurnCue::none, 0, 0);
+  sample(end, TurnCue::none, 0, 0);
+  expect_arrival = false;
+  assert(arrival != checking);
+  if (interrupted) assert(arrival != gps && arrival != outside);
+  sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
 }
 int main() {
   replay(false);

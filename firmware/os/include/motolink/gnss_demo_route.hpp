@@ -36,6 +36,7 @@ class GnssDemoRoute {
  private:
   friend class BenchRouteSession;
   void reset_route(uint32_t now) {
+    finish_ = Finish::unknown;
     outside_ = confirmed_outside_ = false;
     geometry_ = {};
     display_ = NavigationPresentation{};
@@ -48,18 +49,24 @@ class GnssDemoRoute {
     const auto fix = receiver.navigation(now);
     if (fix.valid && (!current_ || fix.updated_ms != last_sample_)) {
       // Require two distinct, consecutive distant fixes within GNSS freshness.
-      if (!current_ || fix.updated_ms - last_sample_ > freshness_ms) outside_ = false;
+      if (!current_ || fix.updated_ms - last_sample_ > freshness_ms) {
+        outside_ = false;
+        finish_ = Finish::unknown;
+      }
       last_sample_ = fix.updated_ms;
       observe(fix, route);
     }
     if (!fix.valid) {
       geometry_ = {};
+      finish_ = Finish::unknown;
       outside_ = confirmed_outside_ = false;
     }
     current_ = fix.valid;
     auto frame = display_.draw(tracker_, current_, now, freshness_ms, true, true);
     if (confirmed_outside_ && frame.status == NavigationFrameStatus::matching)
       frame.status = NavigationFrameStatus::off_route;
+    if (finish_ == Finish::arrived && frame.status == NavigationFrameStatus::matching)
+      frame.status = NavigationFrameStatus::arrived;
     return frame;
   }
 
@@ -80,17 +87,28 @@ class GnssDemoRoute {
     }
     confirmed_outside_ = outside_ && distant;
     outside_ = distant;
+    // A unique projection may clamp to the endpoint even on the first fix.
+    // Require a previous interior observation on this same final segment.
+    Finish next = Finish::unknown;
+    if (match.confirmed && match.segment + 2 == route.count) {
+      const auto length = chain[match.segment + 1] - chain[match.segment];
+      if (match.offset_mm > 0 && match.offset_mm < length) next = Finish::approach;
+      if (match.offset_mm == length && finish_ != Finish::unknown) next = Finish::arrived;
+    }
     auto vertex = static_cast<uint32_t>(match.segment + 1);
     while (vertex < route.count && route.turns[vertex] == TurnCue::none) ++vertex;
     const auto turn = vertex < route.count ? route.turns[vertex] : TurnCue::none;
     if (turn == TurnCue::none) match.confirmed = false;
     const auto result = apply_local_route_observation(tracker_, generation_, ++sequence_, vertex, chain, route.count, match,
                                   vertex, turn);
+    finish_ = result == RouteObservationResult::ignored ? Finish::unknown : next;
     geometry_ = result == RouteObservationResult::updated
         ? MapObservation{generation_, sequence_, vertex, match, chain, points, route.count, vertex}
         : MapObservation{};
   }
 
+  enum class Finish : uint8_t { unknown, approach, arrived };
+  Finish finish_ = Finish::unknown;
   MapObservation geometry_{};
   ManeuverTracker tracker_;
   NavigationPresentation display_;
