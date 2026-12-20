@@ -61,6 +61,26 @@ with tempfile.TemporaryDirectory() as folder:
     assert diagnostic["imu"]["poll_delta"]["read_failed"] == 8
     assert not diagnostic["imu"]["ble_receipt_verified"]
     inputs = {"manifest": manifest, "before": a, "after": b}
+    assert diagnostic["imu"]["boot_evidence"] == "legacy"
+    original_pair = [a.read_text(), b.read_text()]
+
+    def bracket(text, token, ms):
+        bound = json.dumps(dict(boot_id=token, uptime_ms=ms))
+        return "\n".join((bound, text, bound))
+
+    a.write_text(bracket(original_pair[0], "1"*32, 100))
+    run(*args, error="mixed legacy")
+    b.write_text(bracket(original_pair[1], "1"*32, 200))
+    assert json.loads(run(*args))["imu"]["boot_verified"]
+    b.write_text(bracket(original_pair[1], "2"*32, 200))
+    run(*args, error="mixed boot")
+    b.write_text(bracket(original_pair[1], "1"*32, 90))
+    run(*args, error="uptime")
+    for i, path in enumerate((a, b)):
+        path.write_text(bracket(original_pair[i], None, 100+i))
+    assert json.loads(run(*args))["imu"]["boot_evidence"] == "unavailable"
+    a.write_text(original_pair[0])
+    b.write_text(original_pair[1])
     evidence = diagnostic["evidence"]
     assert evidence == {name + "_sha256": hashlib.sha256(path.read_bytes()).hexdigest()
                         for name, path in inputs.items()}

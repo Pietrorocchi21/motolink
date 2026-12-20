@@ -75,6 +75,8 @@ def main():
             if args.create is not None or args.profile != "n16r8-nav":
                 raise ValueError("IMU snapshots require an existing n16r8-nav manifest")
             evidence = {"manifest_sha256": hashlib.sha256(report_bytes).hexdigest()}
+            from bench_boot import BootContinuity
+            boot = BootContinuity()
             readings = []
             notifications = []
             for role, path in zip(("before", "after"), args.imu_snapshots):
@@ -84,6 +86,13 @@ def main():
                     raise ValueError("IMU snapshot too large")
                 evidence[role + "_sha256"] = hashlib.sha256(raw).hexdigest()
                 lines = raw.decode("utf-8").splitlines()
+                if len(lines) == (7 if args.require_notify else 6):
+                    bounds = [json.loads(lines.pop(i), object_pairs_hook=unique_keys) for i in (0, -1)]
+                    if not all(isinstance(row, dict) for row in bounds):
+                        raise ValueError("invalid boot marker")
+                    boot.observe(*bounds)
+                else:
+                    boot.observe()
                 if args.require_notify:
                     from compare_imu_snapshots import decode
                     if len(lines) != 5:
@@ -96,6 +105,7 @@ def main():
                     raise ValueError("snapshot ELF digest mismatch")
                 readings.append(parse_rows(lines[1:]))
             delta = compare(*readings)
+            delta.update(boot.report())
             if notifications:
                 for counters, (_, stats) in zip(notifications, readings):
                     if (counters["notify_queued"] != stats["notify_queued"] or
