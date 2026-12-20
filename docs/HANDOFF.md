@@ -1,5 +1,32 @@
 # MotoLink — HANDOFF per nuovo account ChatGPT / Codex
 
+## Profili firmware del ramo codex/omniriq-os-audit
+
+Il percorso mantenuto per il banco è `firmware/os`. Con ESP-IDF 5.4.1
+attivo, dalla radice usare `bash firmware/os/tools/build_bench_matrix.sh PROFILO`.
+
+| Uso | Profili mantenuti |
+|---|---|
+| Riferimento N16R8 per il primo banco | `n16r8-nav` con GNSS, BMI270, BLE, registrazione SD e navigazione, senza import locale o LCD |
+| Integrazione sperimentale | `n16r8-gpx` aggiunge import USB esplicito da SD e indicatore di registrazione. `n16r8-lcd` aggiunge anche il ponte, senza fornire un pannello |
+| Isolamento di moduli N16R8 | `n16r8-async`, `n16r8-ble` |
+| Prove separate di moduli e navigazione | `imu`, `sd`, `gnss`, `gnss-demo`, `gnss-imu`, `gnss-imu-nav`, `gnss-sd`, `gnss-sd-async`, `gnss-sd-nav` |
+
+L'opzione `n16r8-nav --gpx` compila una rotta nella build. Per l'import
+a runtime usare invece uno dei due profili sperimentali. I vecchi esempi
+`firmware/src/main.cpp` e `motolink/firmware/src/motocan.cpp` rimangono
+storici e fuori dalla matrice. Le note su master più sotto sono archiviate.
+
+Eseguire `bash firmware/os/tests/bench_images.sh --isolation` sul commit
+HEAD. La prova torna alla directory iniziale dopo la build LCD separata,
+confronta configurazione, binario e rapporto e rifiuta scambi tra profili.
+Il confronto byte per byte riguarda la stessa esecuzione incrementale.
+Build indipendenti possono incorporare metadati diversi. Senza argomenti
+il test conserva il confronto nav/BLE. Nessun comando accede alla scheda.
+Sul commit `fc14e5e` la sequenza è passata con immagini da 942816 byte
+(nav) e 959328 byte (LCD). Il prossimo controllo al banco è confrontare
+il digest ELF di BENCH_INFO con il manifesto della build scelta.
+
 ## Aggiornamento del 19 dicembre 2026 · ramo di banco
 
 La baseline corrente è in [roadmap](roadmap.md). Le note del 9 dicembre sotto descrivono master. Il banco usa `firmware/os`. App e API sono verificate separatamente sui branch indicati nella roadmap. Nessuna integrazione end-to-end dimostrata.
