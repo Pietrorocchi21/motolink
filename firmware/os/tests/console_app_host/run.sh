@@ -297,6 +297,12 @@ PYMEM
     CAPTURE_MEMORY=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow \
       > "$tmp/memory.out" 2> "$tmp/memory.events" || { tail "$tmp/memory.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/memory-logs"
+    for boot in first second missing; do
+      USB_BOOT_CASE="$boot" CAPTURE_MEMORY=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
+        "$tmp/soak" trip-overflow > "$tmp/$boot.usb" 2> "$tmp/$boot.events" || { tail "$tmp/$boot.events"; exit 1; }
+      mv "$tmp/$profile/logs" "$tmp/$boot-logs"
+    done
+    python3 -B tests/console_app_host/boot.py "$tmp"
     python3 -B tests/console_app_host/memory.py "$tmp"
     python3 -B tests/console_app_host/congestion.py "$tmp" "$tmp/$profile/logs"
     python3 -B tests/console_app_host/panel.py "$tmp" "$tmp/$profile/logs"

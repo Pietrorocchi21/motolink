@@ -215,6 +215,11 @@ Read overflow_console(std::size_t tick) {
   }
 #endif
   if (std::getenv("CAPTURE_MEMORY")) {
+    if (std::getenv("USB_BOOT_CASE")) {
+      if (!tick) return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_BOOT\nGNSS_TRIP_START\n");
+      if (tick == 40 || tick == read_count - 1)
+        return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_BOOT\n");
+    }
     if (!tick) return bytes("BENCH_INFO\nSTATUS\nBENCH_STACK\nGNSS_TRIP_START\n");
     if (tick == 40 || tick == read_count - 1) return bytes("BENCH_INFO\nSTATUS\nBENCH_STACK\n");
   }
@@ -670,6 +675,9 @@ uint32_t board_init(const BoardConfig& config, uint32_t now, Nmea*, Imu*, Ble* b
 #ifdef TEST_SD_BLE
   assert(ble->begin(now));
   subscribe_demo_peer();
+  // Keep the fake peer running but withhold board readiness from diagnostics.
+  if (std::getenv("USB_BOOT_CASE") && !std::strcmp(std::getenv("USB_BOOT_CASE"), "missing"))
+    return gps | MOD_STORAGE | MOD_IMU;
   if (std::getenv("BOOT_IMU_FAIL")) return gps | MOD_STORAGE | MOD_BLE;
   return gps | MOD_STORAGE | MOD_IMU | MOD_BLE;
 #else
@@ -816,6 +824,10 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
   if (test_trip_overflow) {
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+    if (std::getenv("USB_BOOT_CASE") && !std::strcmp(std::getenv("USB_BOOT_CASE"), "missing")) {
+      assert(pattern == LedPattern::fast_blink);
+      return;
+    }
     if (std::getenv("BOOT_IMU_FAIL")) { assert(pattern == LedPattern::fast_blink); return; }
 #ifdef TEST_SOAK
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);

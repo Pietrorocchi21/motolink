@@ -2,6 +2,10 @@
 #include <cstring>
 #include <cstdint>
 #include "sdkconfig.h"
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE && CONFIG_MOTOLINK_BENCH_BUILD_ID
+#include "esp_random.h"
+#define MOTOLINK_USB_BOOT_MARKER 1
+#endif
 #if CONFIG_MOTOLINK_BENCH_INTERNAL_HEAP
 #include "esp_heap_caps.h"
 #endif
@@ -60,6 +64,22 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #include "motolink/board_readiness.hpp"
 
 namespace {
+#ifdef MOTOLINK_USB_BOOT_MARKER
+// Generated once while the BLE controller supplies entropy. RAM only.
+char boot_marker[33]{};
+void init_boot_marker() {
+  uint8_t bytes[16];
+  esp_fill_random(bytes, sizeof bytes);
+  constexpr char hex[] = "0123456789abcdef";
+  bool nonzero = false;
+  for (unsigned i = 0; i < sizeof bytes; ++i) {
+    nonzero |= bytes[i] != 0;
+    boot_marker[2*i] = hex[bytes[i] >> 4];
+    boot_marker[2*i+1] = hex[bytes[i] & 15];
+  }
+  if (!nonzero) boot_marker[0] = 0;
+}
+#endif
 constexpr char tag[] = "motolink";
 motolink::Core core;
 motolink::Nmea gnss;
@@ -635,6 +655,13 @@ void command(const char* line, uint32_t now, uint32_t modules) {
                 static_cast<unsigned long>(minimum));
 #endif
 #endif
+#ifdef MOTOLINK_USB_BOOT_MARKER
+  } else if (std::strcmp(line, "BENCH_BOOT") == 0) {
+    if (boot_marker[0])
+      std::printf("{\"boot_id\":\"%s\",\"uptime_ms\":%lu}\n", boot_marker, static_cast<unsigned long>(now));
+    else
+      std::printf("{\"boot_id\":null,\"uptime_ms\":%lu}\n", static_cast<unsigned long>(now));
+#endif
 #if CONFIG_MOTOLINK_BENCH_BUILD_ID
   } else if (std::strcmp(line, "BENCH_INFO") == 0) {
     // Use the entire embedded digest, not the SDK's configurable log prefix.
@@ -746,6 +773,9 @@ extern "C" void app_main() {
   const uint32_t modules = motolink::board_init(board_cfg, boot_time,
                                           &gnss, &imu, &ble, &storage, &can,
                                           &motocan, &power, &status_led, &service_btn);
+#ifdef MOTOLINK_USB_BOOT_MARKER
+  if (modules & motolink::MOD_BLE) init_boot_marker();
+#endif
 
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
   if (modules & motolink::MOD_STORAGE) {
