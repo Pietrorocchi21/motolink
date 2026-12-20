@@ -147,3 +147,37 @@ Il controllo rifiuta file mancanti, contenuti sostituiti e vecchi manifest senza
 Dalla radice di un checkout pulito con Python 3, Pillow e un compilatore C++11, eseguire `python3 -B firmware/os/tools/preview_gnss.py ../omniriq.png`. Per il replay animato scegliere invece un nuovo file con estensione .gif fuori dal repository. L’eseguibile viene compilato in una directory temporanea.
 
 Il test UART alimenta il firmware con messaggi NMEA sintetici. Non richiede tracce personali, mappe o accesso alla scheda. Leggere il PNG da sinistra a destra per riga. Nella seconda riga confrontare a 56 m la freccia e l’arco prima e dopo il cambio vista. La minimappa mostra il segmento corrente. Nell’ultima riga si passa da ATTESA GPS alla nuova svolta a sinistra. Il programma verifica i pixel di ciascun riquadro 240×240 dopo la codifica. Le didascalie sono esterne e i tempi della GIF sono scelti per la lettura.
+
+### Minimi di memoria in tre fasi sul profilo n16r8-nav
+
+Tenere aperta una sola console e conservare i dati fuori dalla repo.
+Generare una volta un ID di acquisizione con
+`python3 -c 'import uuid; print(uuid.uuid4().hex)'`. In un nuovo file
+privato ciclo.jsonl salvare tre gruppi di quattro righe ciascuno.
+
+1. Prima di avviare il viaggio inserire una riga di metadati
+   `{"session":"ID","phase":"before"}` sostituendo ID con le 32 cifre
+   esadecimali. Inviare alla console soltanto i tre comandi `BENCH_INFO`,
+   `STATUS`, `BENCH_STACK` e copiare le tre risposte JSON in ordine.
+2. Durante la registrazione con navigazione e telemetria attive, ripetere
+   il gruppo con lo stesso ID e fase `during`. Annotare separatamente
+   l’attività dei moduli e la riconnessione BLE.
+3. Dopo la conferma di salvataggio ripetere con fase `after`. Attendere
+   un avanzamento di uptime fra i gruppi. A ogni riavvio, interruzione
+   USB o rollover ricominciare con un nuovo ID e file.
+
+Dalla radice usare SHA della build e DIR della cartella privata.
+
+```bash
+python3 -B firmware/os/tools/bench_manifest.py n16r8-nav "$SHA" \
+  "$DIR/manifest.json" --memory-cycle "$DIR/ciclo.jsonl"
+```
+
+Il file contiene il MAC e va tenuto privato. Il risultato omette il MAC.
+Controllare `memory.samples` e `memory.drop_bytes` (prima meno dopo).
+`zero_minimum` segnala un allarme anche se il formato è valido. Sono
+minimi storici in byte del task main e delle regioni interne. Il calo
+non dimostra una perdita. Il validatore confronta digest ELF, ID dichiarato,
+MAC, uptime crescente e minimi non crescenti. La console non emette un ID
+univoco di avvio, quindi `boot_verified` resta falso anche se tutti i
+controlli passano. Un riavvio seguito da valori compatibili può sfuggire.

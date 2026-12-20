@@ -14,6 +14,7 @@ def main():
     parser.add_argument("--create", metavar="IDF_VERSION")
     parser.add_argument("--bin", type=Path)
     parser.add_argument("--bench-info", type=Path)
+    parser.add_argument("--memory-cycle", type=Path, help="one before/during/after USB capture")
     parser.add_argument("--imu-snapshots", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
                         help="two N16R8 USB snapshots, each prefixed by BENCH_INFO")
     parser.add_argument("--require-notify", action="store_true",
@@ -57,7 +58,19 @@ def main():
         if args.bench_info:
             if json.loads(args.bench_info.read_text()) != {"elf_sha256": data["elf_sha256"]}:
                 raise ValueError("BENCH_INFO ELF digest mismatch")
-        if args.imu_snapshots:
+        if args.memory_cycle:
+            from bench_memory import compare_memory
+            if args.create is not None or args.imu_snapshots or args.profile != "n16r8-nav":
+                raise ValueError("memory requires an existing n16r8-nav manifest and separate capture")
+            with args.memory_cycle.open("rb") as stream:
+                raw = stream.read(16385)
+            if len(raw) > 16384:
+                raise ValueError("memory capture too large")
+            data = {"profile": args.profile, "commit": args.commit, "elf_sha256": data["elf_sha256"],
+                    "memory": compare_memory(raw, data["elf_sha256"]),
+                    "evidence": {"manifest_sha256": hashlib.sha256(report_bytes).hexdigest(),
+                                 "capture_sha256": hashlib.sha256(raw).hexdigest()}}
+        elif args.imu_snapshots:
             from compare_imu_snapshots import LIMIT, compare, parse_rows, unique_keys
             if args.create is not None or args.profile != "n16r8-nav":
                 raise ValueError("IMU snapshots require an existing n16r8-nav manifest")

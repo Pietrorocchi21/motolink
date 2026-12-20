@@ -214,6 +214,10 @@ Read overflow_console(std::size_t tick) {
     }
   }
 #endif
+  if (std::getenv("CAPTURE_MEMORY")) {
+    if (!tick) return bytes("BENCH_INFO\nSTATUS\nBENCH_STACK\nGNSS_TRIP_START\n");
+    if (tick == 40 || tick == read_count - 1) return bytes("BENCH_INFO\nSTATUS\nBENCH_STACK\n");
+  }
   if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
   if (tick == 0 && std::getenv("BOOT_START")) return bytes("GNSS_TIME\nBENCH_STACK\nGNSS_TRIP_START\n");
   if (std::getenv("SD_RESTART") || std::getenv("SD_SPACE")) {
@@ -856,7 +860,11 @@ static unsigned heap_queries;
 std::size_t heap_caps_get_minimum_free_size(std::uint32_t caps) {
   assert(caps == (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
 #ifdef TEST_SD_BLE
-  assert(next_read == (heap_queries == 0 ? 1u : read_count));
+  if (std::getenv("CAPTURE_MEMORY")) {
+    assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 41u : read_count));
+  } else {
+    assert(next_read == (heap_queries == 0 ? 1u : read_count));
+  }
 #else
   assert(next_read == (heap_queries == 0 ? 4u : 24u));
 #endif
