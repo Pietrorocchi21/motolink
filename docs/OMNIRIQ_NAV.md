@@ -304,3 +304,9 @@ Da firmware/os, python3 -B tests/gpx_demo_test.py confronta le due viste
 RGB565 sullo stesso replay. Dopo il vertice ambiguo, il primo fix confermato
 mostra la successiva sinistra a 34 m, senza riproporre la destra passata.
 Da verificare al banco rumore GNSS, cadenza dei fix e leggibilità fisica.
+
+Verifica target della deviazione, commit `de96da5` con ESP-IDF 5.4.1
+su ESP32-S3. Da firmware/os eseguire
+`bash tools/build_bench_matrix.sh gnss-sd-nav`. La verifica del profilo
+e della partizione ha misurato 751952 byte di immagine e 296624 byte
+liberi su 1048576. Nessuna misura di esecuzione sul dispositivo.
