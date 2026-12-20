@@ -109,6 +109,7 @@ segments = ET.parse(root / "nav16.gpx").findall(".//{*}trkseg")
 assert [len(s) for s in segments] == [1, 2]
 print("PASS: N16R8 bands, fix loss, GATT resubscription, SD stall, two GPX segments")
 PYINTEGRATED
+    python3 -B tests/sd_gpx_flow.py "$tmp/$profile/logs/gnss_0.bin"
     # Keep the default route and its saved log intact.
     mv "$tmp/$profile/logs" "$tmp/nav16-logs"
     MIXED_IMU=1 "$tmp/console_app" trip-overflow > "$tmp/mixed.out" 2> "$tmp/mixed.events" || { cat "$tmp/mixed.events"; exit 1; }

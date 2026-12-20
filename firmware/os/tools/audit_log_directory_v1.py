@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import stat
 
+from gnss_log_timeline import check_gap, timeline, validated_gnss
 from validate_log_v1 import InvalidLog, validate
 
 LOG_NAME = re.compile(r"(gnss|imu|evt)_[0-9]{1,10}(?:_(?:[1-9]|1[0-5]))?\.(bin|part)",
@@ -58,10 +59,24 @@ def inspect(path, match, *, inspect_pending_copy=False, validator=None):
         if not info["records"]:
             return dict(entry, status="inconclusive", reason="no records to verify")
         return dict(entry, status="intact_unpublished", type=info["type"], records=info["records"])
-    return dict(entry, status="valid", type=info["type"], records=info["records"])
+    result = dict(entry, status="valid", type=info["type"], records=info["records"])
+    for key in ("gpx_ready", "points", "reason"):
+        if key in info:
+            result[key] = info[key]
+    return result
 
 
-def audit(directory):
+def gpx_check(stream, gap_ms):
+    with validated_gnss(stream) as (info, raw):
+        try:
+            points = sum(point is not None for _, _, point, _ in timeline(info, raw, gap_ms))
+        except InvalidLog as exc:
+            return dict(info, gpx_ready=False, reason=str(exc))
+        return dict(info, gpx_ready=True, points=points) if points else dict(
+            info, gpx_ready=False, reason="no valid GNSS points")
+
+
+def audit(directory, gap_ms=None):
     if not stat.S_ISDIR(directory.lstat().st_mode):
         raise NotADirectoryError
     entries = []
@@ -71,7 +86,10 @@ def audit(directory):
         if match is None:
             skipped += 1
         else:
-            entries.append(inspect(path, match))
+            if gap_ms is not None and match[1].lower() == "gnss" and match[2].lower() == "bin":
+                entries.append(inspect(path, match, validator=lambda stream: gpx_check(stream, gap_ms)))
+            else:
+                entries.append(inspect(path, match))
     counts = Counter(entry["status"] for entry in entries)
     return {"counts": {status: counts[status] for status in STATUSES},
             "skipped": skipped, "logs": entries}
@@ -80,9 +98,15 @@ def audit(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="copied logs directory")
+    parser.add_argument("--gap-ms", type=int, help="also check GNSS eligibility for GPX export")
     args = parser.parse_args()
+    if args.gap_ms is not None:
+        try:
+            check_gap(args.gap_ms)
+        except ValueError as exc:
+            parser.error(str(exc))
     try:
-        report = audit(args.directory)
+        report = audit(args.directory, args.gap_ms)
     except OSError:
         parser.exit(2, "cannot inspect the supplied logs directory\n")
     print(json.dumps(report, indent=2))

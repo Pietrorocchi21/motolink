@@ -43,3 +43,25 @@ Sul PC mantenere compatibili tools/validate_log_v1.py per eventi e GNSS,
 tools/export_gnss_log_v1.py per GNSS e il percorso separato di ispezione
 dei parziali. GPX è un export PC. Il supporto del tipo IMU nel validatore
 non implica registrazione IMU nei profili elencati.
+
+## Dalla copia SD al GPX
+
+Da firmware/os, su una copia stabile, usare ad esempio
+
+```sh
+python3 -B tools/audit_log_directory_v1.py copia/logs --gap-ms 5000
+```
+
+Il rapporto JSON usa i nomi del firmware e conta gli altri in skipped.
+Il codice 1 segnala voci pending, invalid o unreadable anche se ci sono
+viaggi validi. Il codice 2 indica un errore di uso o directory.
+Selezionare solo voci con gpx_ready esplicitamente true. valid da solo
+indica integrità V1 e tipo coerente. Un .part rimane pending anche se integro.
+Per il nome selezionato usare lo stesso intervallo con
+`python3 -B tools/export_gnss_gpx_v1.py copia/logs/gnss_0.bin --gap-ms 5000`.
+L'export su stdout ricontrolla il contenuto. I 5000 ms sono un esempio.
+
+La suite tests/run_bench_host.sh usa tests/sd_gpx_flow.py sul viaggio
+simulato N16R8 e verifica due segmenti separati, esclusione di parziali,
+CRC errato e log vuoto, e conservazione degli originali. Resta da confrontare
+una copia di banco con i contatori USB della stessa sessione.
