@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from verify_bench_profile import verify
+from verify_bench_profile import COMMANDS, PROFILES, verify
 
 
 def baseline(**overrides):
@@ -45,6 +45,27 @@ class Profiles(unittest.TestCase):
         ):
             result = verify(profile, baseline(**config), image)
             self.assertEqual((result["profile"], result["bytes"]), (profile, len(image)))
+
+    def test_runtime_overlays(self):
+        profiles = ("n16r8-nav", "n16r8-gpx", "n16r8-lcd")
+        config = baseline(FATFS_LFN_HEAP=True, **{
+            "MOTOLINK_" + flag: True for flag in PROFILES["n16r8-nav"]})
+        image = b"DEMO route " + b"".join(
+            marker for marker, owners in COMMANDS.items() if "n16r8-nav" in owners)
+        variants = [(config.copy(), image)]
+        for flag, extra in (("GPX", b"GPX_LOAD 3 LEFT\0BENCH_STACK_SD\0"),
+                            ("LCD", b"BENCH_STACK_LCD\0")):
+            config["MOTOLINK_N16R8_" + flag + "_BENCH"] = True
+            image += extra
+            variants.append((config.copy(), image))
+        for i, profile in enumerate(profiles):
+            verify(profile, *variants[i])
+            for j, (other, binary) in enumerate(variants):
+                if i != j:
+                    with self.assertRaises(ValueError):
+                        verify(profile, other, variants[i][1])
+                    with self.assertRaises(ValueError):
+                        verify(profile, variants[i][0], binary)
 
     def test_rejects_mixed_and_missing(self):
         config = baseline(MOTOLINK_GNSS_ENABLED=True)

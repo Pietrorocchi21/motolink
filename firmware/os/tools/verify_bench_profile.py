@@ -19,8 +19,13 @@ PROFILES["gnss-sd-nav"] = PROFILES["gnss-sd-async"] | PROFILES["gnss-demo"]
 PROFILES["n16r8-async"] = PROFILES["gnss-sd-async"] | {"IMU_ENABLED", "N16R8_CANDIDATE"}
 PROFILES["n16r8-ble"] = PROFILES["n16r8-async"] | {"BLE_ENABLED", "N16R8_BLE_BENCH"}
 PROFILES["n16r8-nav"] = PROFILES["n16r8-ble"] | {"GNSS_DEMO_ROUTE", "BENCH_INTERNAL_HEAP", "IMU_POLL_STATS"}
-FLAGS = set().union(*PROFILES.values(), {"BLE_CLIENT_ENABLED", "POWER_MONITOR", "CAN_ENABLED"})
+PROFILES["n16r8-gpx"] = PROFILES["n16r8-nav"] | {"N16R8_GPX_BENCH"}
+PROFILES["n16r8-lcd"] = PROFILES["n16r8-gpx"] | {"N16R8_LCD_BENCH"}
+FLAGS = set().union(*PROFILES.values(), {"BLE_CLIENT_ENABLED", "POWER_MONITOR", "CAN_ENABLED", "LOCAL_GPX_BENCH", "TRIP_MARK_BENCH"})
 COMMANDS = {
+    b"GPX_LOAD 3 LEFT\0": {"n16r8-gpx", "n16r8-lcd"},
+    b"BENCH_STACK_SD\0": {"n16r8-gpx", "n16r8-lcd"},
+    b"BENCH_STACK_LCD\0": {"n16r8-lcd"},
     b"BENCH_INFO\0": {"imu", "gnss-imu", "gnss-sd-async"},
     b"BENCH_STACK\0": {"gnss-imu", "gnss-sd-async"},
     b"IMU_POLL_STATS\0": {"imu", "gnss-imu", "n16r8-nav"},
@@ -48,6 +53,8 @@ for owners in COMMANDS.values():
         owners.add("gnss-imu-nav")
     if "gnss-sd-async" in owners:
         owners.update({"gnss-sd-nav", "n16r8-async", "n16r8-ble", "n16r8-nav"})
+    if "n16r8-nav" in owners:
+        owners.update({"n16r8-gpx", "n16r8-lcd"})
 
 # Fixed contract of the reference bench images, not of future production
 # boards. Validate the effective SDK configuration, not the defaults files.
@@ -72,12 +79,12 @@ def verify(profile, config, image):
     actually_enabled = {flag for flag in FLAGS if config.get(f"MOTOLINK_{flag}")}
     if actually_enabled != PROFILES[profile]:
         raise ValueError(f"{profile}: unexpected enabled switches: {sorted(actually_enabled)}")
-    if profile in {"sd", "gnss-sd", "gnss-sd-async", "gnss-sd-nav", "n16r8-async", "n16r8-ble", "n16r8-nav"} and not config.get("FATFS_LFN_HEAP"):
+    if "STORAGE_ENABLED" in PROFILES[profile] and not config.get("FATFS_LFN_HEAP"):
         raise ValueError("SD profile requires long FAT filenames")
     for marker, owners in COMMANDS.items():
         if (marker in image) != (profile in owners):
             raise ValueError(f"{profile}: unexpected availability of {marker[:-1].decode()}")
-    if (b"DEMO route " in image) != (profile in {"gnss-demo", "gnss-imu-nav", "gnss-sd-nav", "n16r8-nav"}):
+    if (b"DEMO route " in image) != ("GNSS_DEMO_ROUTE" in PROFILES[profile]):
         raise ValueError(f"{profile}: unexpected demo route diagnostics")
     if not image:
         raise ValueError("empty firmware image")

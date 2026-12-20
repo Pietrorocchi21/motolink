@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rev=$(git rev-parse HEAD)
+other_profile=n16r8-ble
+case "$*" in
+  "") ;;
+  --isolation) other_profile=n16r8-lcd ;;
+  *) echo "Usage: bash tests/bench_images.sh [--isolation]" >&2; exit 2 ;;
+esac
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 git archive "$rev" -- . | tar -x -C "$out"
@@ -10,6 +16,10 @@ git -C ../.. archive "$rev" docs/OMNIRIQ_USB.md docs/OMNIRIQ_GPIO.md | tar -x -C
 cd "$out"
 # Keep the verified binaries only until the two-way comparison finishes.
 cat > keep-bench.sh <<'KEEP'
+if [[ -d "$root/$profile" ]]; then
+  cmp "$root/$profile/config/sdkconfig.json" "$build/config/sdkconfig.json"
+  cmp "$root/$profile/motolink.bin" "$build/motolink.bin"
+fi
 mkdir -p "$root/$profile"/{bootloader,partition_table,config}
 for file in bootloader/bootloader.bin partition_table/partition-table.bin config/sdkconfig.json motolink.bin app-flash_args; do
   cp "$build/$file" "$root/$profile/$file"
@@ -17,14 +27,32 @@ done
 KEEP
 sed -i '/^PYIDENTITY$/r keep-bench.sh' tools/build_bench_matrix.sh
 sed -i '/^  python .*verify_bench_profile.py/a\  if [[ $profile == n16r8-nav ]]; then bash "$root/tools/check_n16r8.sh" "$build" "$root/docs"; fi' tools/build_bench_matrix.sh
-bash tools/build_bench_matrix.sh n16r8-nav n16r8-ble > reports
-test "$(wc -l < reports)" -eq 2
+if [[ $other_profile == n16r8-lcd ]]; then
+  bash tools/build_bench_matrix.sh n16r8-nav n16r8-lcd n16r8-nav > reports
+  test "$(wc -l < reports)" -eq 3
+  cmp <(head -1 reports) <(tail -1 reports)
+  python - <<'CONFIG'
+import json
+from pathlib import Path
+def enabled(profile):
+    cfg = json.loads(Path(profile, "config/sdkconfig.json").read_text())
+    return {k: v for k, v in cfg.items() if k.startswith("MOTOLINK_") and v is not False}
+normal = enabled("n16r8-nav")
+expected = dict(normal, MOTOLINK_N16R8_GPX_BENCH=True, MOTOLINK_N16R8_LCD_BENCH=True)
+if enabled("n16r8-lcd") != expected:
+    raise SystemExit("unexpected effective profile difference")
+CONFIG
+  echo "PASS: normal config, image and report unchanged after LCD build"
+else
+  bash tools/build_bench_matrix.sh n16r8-nav n16r8-ble > reports
+  test "$(wc -l < reports)" -eq 2
+fi
 head -1 reports > n16r8-nav.report
-tail -1 reports > n16r8-ble.report
-for p in n16r8-nav n16r8-ble; do
+sed -n '2p' reports > "$other_profile.report"
+for p in n16r8-nav "$other_profile"; do
   python tools/bench_manifest.py "$p" "$rev" "$p.report" --create "$(idf.py --version)" > "$p.json"
 done
-for p in n16r8-nav n16r8-ble; do
+for p in n16r8-nav "$other_profile"; do
   python tools/check_factory.py "$p" "$rev" "$p.json" "$p"
   for file in bootloader/bootloader.bin partition_table/partition-table.bin; do
     mv "$p/$file" "$out/held.bin"
@@ -39,7 +67,9 @@ for p in n16r8-nav n16r8-ble; do
     echo "PASS: $p rejects missing and substituted $file"
   done
   other=n16r8-nav
-  if [[ $p == n16r8-nav ]]; then other=n16r8-ble; fi
+  if [[ $p == n16r8-nav ]]; then other=$other_profile; fi
+  if python tools/verify_bench_profile.py "$p" "$other" 2>err; then exit 1; fi
+  grep -Fq 'unexpected enabled switches' err
   verify=(python tools/bench_manifest.py "$p" "$rev")
   "${verify[@]}" "$p.json" --bin "$p/motolink.bin"
   if "${verify[@]}" "$p.json" --bin "$other/motolink.bin" 2>err; then exit 1; fi

@@ -24,7 +24,7 @@ if [[ ${1:-} == --gpx ]]; then
 fi
 if (($# == 0)); then set -- imu sd gnss; fi
 for profile; do
-  case "$profile" in imu|sd|gnss|gnss-demo|gnss-imu-nav|gnss-imu|gnss-sd|gnss-sd-async|gnss-sd-nav|n16r8-async|n16r8-ble|n16r8-nav) ;; *) printf 'Unknown profile: %s\n' "$profile" >&2; exit 2 ;; esac
+  case "$profile" in imu|sd|gnss|gnss-demo|gnss-imu-nav|gnss-imu|gnss-sd|gnss-sd-async|gnss-sd-nav|n16r8-async|n16r8-ble|n16r8-nav|n16r8-gpx|n16r8-lcd) ;; *) printf 'Unknown profile: %s\n' "$profile" >&2; exit 2 ;; esac
 done
 
 scratch="$(mktemp -d)"
@@ -40,22 +40,32 @@ cp -R "$root/espidf/main" "$root/espidf/CMakeLists.txt" "$root/espidf/partitions
       "$root/espidf/"sdkconfig*.defaults "$scratch/source/espidf/"
 cd "$scratch/source/espidf"
 
-for profile; do
+while (($#)); do
+  profile=$1
+  shift
   build="$scratch/build-$profile"
   config="$scratch/sdkconfig-$profile"
   log="$scratch/$profile.log"
   defaults="sdkconfig.defaults;sdkconfig.bench.defaults;sdkconfig.bench.$profile.defaults"
-  if [[ "$profile" == n16r8-async || "$profile" == n16r8-ble || "$profile" == n16r8-nav ]]; then
+  if [[ "$profile" == n16r8-* ]]; then
     defaults="sdkconfig.defaults;sdkconfig.bench.defaults;sdkconfig.bench.gnss-sd-async.defaults;sdkconfig.bench.n16r8-async.defaults"
-    if [[ "$profile" == n16r8-ble || "$profile" == n16r8-nav ]]; then
+    if [[ "$profile" != n16r8-async ]]; then
       defaults+=";sdkconfig.bench.n16r8-ble.defaults"
-      if [[ "$profile" == n16r8-nav ]]; then defaults+=";sdkconfig.bench.n16r8-nav.defaults"; fi
+      if [[ "$profile" != n16r8-ble ]]; then defaults+=";sdkconfig.bench.n16r8-nav.defaults"; fi
+      if [[ "$profile" == n16r8-gpx || "$profile" == n16r8-lcd ]]; then
+        defaults+=";sdkconfig.bench.n16r8-gpx.defaults"
+      fi
+      if [[ "$profile" == n16r8-lcd ]]; then defaults+=";sdkconfig.bench.n16r8-lcd.defaults"; fi
     fi
   elif [[ "$profile" == gnss-sd-nav ]]; then
     defaults="sdkconfig.defaults;sdkconfig.bench.defaults;sdkconfig.bench.gnss-sd-async.defaults;sdkconfig.bench.gnss-demo.defaults"
   fi
   printf 'Building %s...\n' "$profile" >&2
-  if ! idf.py -B "$build" -D "SDKCONFIG=$config" -D "SDKCONFIG_DEFAULTS=$defaults" build >"$log" 2>&1; then
+  configure=()
+  if [[ ! -f "$build/CMakeCache.txt" ]]; then
+    configure=(-D "SDKCONFIG=$config" -D "SDKCONFIG_DEFAULTS=$defaults")
+  fi
+  if ! idf.py -B "$build" "${configure[@]}" build >"$log" 2>&1; then
     tail -100 "$log" >&2
     exit 1
   fi
@@ -87,14 +97,14 @@ used, capacity, free = (int(value, 16) for value in sizes[0])
 if used != report["bytes"] or used + free != capacity:
     sys.exit(f"{report['profile']}: inconsistent application size report")
 report.update(app_partition_bytes=capacity, app_free_bytes=free)
-if report["profile"] in ("n16r8-nav", "n16r8-ble"):
+if report["profile"] in ("n16r8-nav", "n16r8-ble", "n16r8-gpx", "n16r8-lcd"):
     for name, limit in (("bootloader/bootloader.bin", 0x8000),
                         ("partition_table/partition-table.bin", 0x1000)):
         artifact = (elf.parent / name).read_bytes()
         if not 0 < len(artifact) <= limit:
             sys.exit(f"invalid bench artifact size: {name}")
         report[name] = {"bytes": len(artifact), "sha256": hashlib.sha256(artifact).hexdigest()}
-if report["profile"] in {"imu", "gnss-imu-nav", "gnss-imu", "gnss-sd-async", "gnss-sd-nav", "n16r8-async", "n16r8-ble", "n16r8-nav"}:
+if report["profile"] in {"imu", "gnss-imu-nav", "gnss-imu", "gnss-sd-async", "gnss-sd-nav", "n16r8-async", "n16r8-ble", "n16r8-nav", "n16r8-gpx", "n16r8-lcd"}:
     digest = hashlib.sha256()
     with elf.open("rb") as source:
         for chunk in iter(lambda: source.read(65536), b""):
@@ -111,6 +121,9 @@ PYIDENTITY
     python -m esp_idf_size --archives --format csv "$build/motolink.map" >&2
     python -m esp_idf_size --files --format csv "$build/motolink.map" >&2
   fi
-  rm -rf -- "$build"
-  rm -f -- "$config" "$config.old"
+  # Only reuse a tree created for the same profile during this invocation.
+  if [[ " $* " != *" $profile "* ]]; then
+    rm -rf -- "$build"
+    rm -f -- "$config" "$config.old"
+  fi
 done

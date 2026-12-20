@@ -27,7 +27,7 @@ def check(config, plan, size):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=("n16r8-nav", "n16r8-ble"))
+    parser.add_argument("profile", choices=("n16r8-nav", "n16r8-ble", "n16r8-gpx", "n16r8-lcd"))
     parser.add_argument("commit")
     parser.add_argument("manifest", type=Path)
     parser.add_argument("build", type=Path)
