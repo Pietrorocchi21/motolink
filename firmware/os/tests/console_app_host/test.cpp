@@ -214,6 +214,8 @@ Read overflow_console(std::size_t tick) {
     }
   }
 #endif
+  if (std::getenv("USB_IMU_CYCLE") && (tick == 24 || tick == 31 || tick == 33 || tick == 41))
+    return bytes("BENCH_BOOT\nBENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\nBENCH_BOOT\n");
   if (std::getenv("CAPTURE_MEMORY")) {
     if (std::getenv("USB_BOOT_CASE")) {
       if (!tick) return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_BOOT\nGNSS_TRIP_START\n");

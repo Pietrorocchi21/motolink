@@ -203,3 +203,50 @@ l’ordine degli uptime e i minimi. Leggere anche `memory.boot_evidence`.
 Il codice zero da solo non conferma la continuità. Marcatori discordi,
 valori presenti solo in parte e gruppi misti sono errori. Ripetere l’intero
 ciclo se manca la prova di continuità.
+
+### Un solo controllo per il ciclo IMU e BLE
+
+Sul banco n16r8-nav tenere aperta la stessa console. Salvare quattro file
+privati, senza prompt, con una risposta JSON per riga. Ogni volta inviare
+in gruppo `BENCH_BOOT`, `BENCH_INFO`, `IMU_POLL_STATS`, `IMU_STATS`,
+`IMU_NOTIFY_STATS`, `IMU_POLL_STATS`, `BENCH_BOOT`. Ripetere il gruppo
+se il polling avanza fra le due letture. Attendere nuovi campioni fra le fasi.
+
+1. Salvare base.jsonl con il telefono iscritto alle notifiche.
+2. Dopo aver raccolto più notifiche con una lieve variazione degli assi,
+   salvare prima.jsonl. Disconnettere solo BLE.
+3. Dopo altri campioni senza collegamento salvare offline.jsonl.
+4. Riconnettere e iscriversi di nuovo, raccogliere altre notifiche con
+   variazione e salvare dopo.jsonl.
+
+Dalla radice, con il commit della build e la cartella privata, eseguire
+
+```bash
+python3 -B firmware/os/tools/bench_manifest.py n16r8-nav "$SHA" "$DIR/manifest.json" \
+  --imu-cycle "$DIR/base.jsonl" "$DIR/prima.jsonl" "$DIR/offline.jsonl" "$DIR/dopo.jsonl" \
+  --phone-values "$DIR/prima.hex" "$DIR/dopo.hex"
+```
+
+Omettere l’ultima opzione se mancano le due catture indipendenti. Ogni
+file hex contiene solo valori di 18 byte, uno per riga, almeno due per
+intervallo. Conservare sul telefono gli originali con la caratteristica
+selezionata e l’ordine delle fasi. Il programma controlla sequenza,
+variazioni, numero e, se disponibili, finestre temporali USB. I valori
+non portano l’identificativo di avvio. Un file sintetico può essere
+compatibile. Verificare la provenienza a parte.
+
+Nel risultato imu leggere separatamente
+
+- `valid_samples_progress` per l’avanzamento dei campioni validi in ogni intervallo.
+- `gatt_accepts` per le accettazioni dell’API. `reconnect_pattern` richiede
+  continuità di avvio, accettazioni prima e dopo, zero nel mezzo e incremento
+  di not_connected. Indica un andamento compatibile con la riconnessione.
+- `phone_values` per le catture opzionali. `iphone_receipt` resta unverified.
+  Un codice zero indica analisi completata e non certifica il collaudo.
+
+Anche il comando a due file `--imu-snapshots` accetta i marcatori ai due
+estremi di ogni gruppo, mantenendo `--require-notify` se si include
+IMU_NOTIFY_STATS. Per entrambi i comandi i gruppi storici senza marcatori
+o con identificativi tutti null danno `boot_verified=false`. In questi
+casi il ciclo restituisce `reconnect_pattern=null`. Gruppi misti,
+identificativi discordi e tempi regressivi interrompono il confronto.

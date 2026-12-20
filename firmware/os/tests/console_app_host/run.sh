@@ -304,6 +304,12 @@ PYMEM
     done
     python3 -B tests/console_app_host/boot.py "$tmp"
     python3 -B tests/console_app_host/memory.py "$tmp"
+    for boot in first second; do
+      USB_BOOT_CASE="$boot" USB_IMU_CYCLE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
+        "$tmp/soak" trip-overflow > "$tmp/$boot.cycle" 2> "$tmp/$boot.cycle.events" || { tail "$tmp/$boot.cycle.events"; exit 1; }
+      mv "$tmp/$profile/logs" "$tmp/$boot-cycle-logs"
+    done
+    python3 -B tests/console_app_host/cycle.py "$tmp"
     python3 -B tests/console_app_host/congestion.py "$tmp" "$tmp/$profile/logs"
     python3 -B tests/console_app_host/panel.py "$tmp" "$tmp/$profile/logs"
     WRAP_MS=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/wrap.out" 2> "$tmp/wrap.events" || { tail "$tmp/wrap.events"; exit 1; }
