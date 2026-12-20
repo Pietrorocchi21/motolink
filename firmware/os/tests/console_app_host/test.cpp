@@ -4,6 +4,9 @@
 #include <cerrno>
 #ifdef TEST_SOAK
 #include <unistd.h>
+#ifdef MEMORY_CYCLES
+extern "C" size_t __sanitizer_get_current_allocated_bytes();
+#endif
 #endif
 #include <cstdlib>
 #include <cstdio>
@@ -201,6 +204,16 @@ Read overflow_console(std::size_t tick) {
     return bytes("STATUS\nIMU\nIMU_POLL_STATS\nIMU_STATS\nIMU_POLL_STATS\nIMU_HEALTH\n");
   if (std::getenv("BOOT_IMU_FAIL")) return bytes("BENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
 #ifdef TEST_SOAK
+#ifdef MEMORY_CYCLES
+  if (std::getenv("MULTI_TRIP")) {
+    if (tick == 18 || tick == 46 || tick == 74) return bytes("GNSS_TRIP_STOP\n");
+    if (tick == 27 || tick == 58 || tick == 83) return bytes("GNSS_TRIP_START\n");
+    if (tick == 25 || tick == 54 || tick == 81 || tick == 117) {
+      std::fprintf(stderr, "live_bytes %zu\n", __sanitizer_get_current_allocated_bytes());
+      return bytes("GNSS_TRIP_DISPLAY\n");
+    }
+  }
+#endif
   if (std::getenv("BOOT_IDLE")) return tick == 0 ? bytes("GNSS_TIME\nGNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n") : bytes("");
   if (tick == 0 && std::getenv("BOOT_START")) return bytes("GNSS_TIME\nBENCH_STACK\nGNSS_TRIP_START\n");
   if (std::getenv("SD_RESTART") || std::getenv("SD_SPACE")) {

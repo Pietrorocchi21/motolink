@@ -6,6 +6,12 @@ tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav gnss-sd-n16 gnss-sd-n16-ble gnss-sd-n16-nav; do
   config=()
+  sanitize=()
+  if [[ "$profile" == gnss-sd-n16-nav && ${OMNIRIQ_MEMORY_CHECK:-0} == 1 ]]; then
+    sanitize=(-DMEMORY_CYCLES -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie)
+    export ASAN_OPTIONS=detect_leaks=${OMNIRIQ_LSAN:-1}:halt_on_error=1
+    export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+  fi
   if [[ "$profile" == imu ]]; then config+=(-DOMNIRIQ_TEST_IMU); fi
   extras=()
   if [[ "$profile" == gnss-imu ]]; then
@@ -37,7 +43,7 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     done
     for src in src/ble.cpp tests/gap_host/test.cpp; do
       obj="$tmp/bt/$(basename "$src").o"
-      c++ -std=c++17 -Wall -Wextra -Wno-unused-parameter -DTEST_NAV_LINK -DTEST_SD_BLE \
+      c++ "${sanitize[@]}" -std=c++17 -Wall -Wextra -Wno-unused-parameter -DTEST_NAV_LINK -DTEST_SD_BLE \
           -I"$tmp/bt" -Itests/gap_host -Iinclude -c "$src" -o "$obj"
       extras+=("$obj")
     done
@@ -46,7 +52,7 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
     config=(-DCONFIG_MOTOLINK_IMU_POLL_STATS=1 -Itests/console_app_host -DTEST_NAV_LINK -DCONFIG_MOTOLINK_GNSS_DEMO_ROUTE=1 "${config[@]}")
   fi
-  compile=(c++ -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
+  compile=(c++ "${sanitize[@]}" -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
   "${compile[@]}" -o "$tmp/console_app"
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
@@ -210,7 +216,19 @@ assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in rows
 print("PASS: 512 points, 4 x 511 segment visits, 19 GATT accepts, 4 V1 records")
 PYMAX
     mv "$tmp/$profile/logs" "$tmp/max-logs"
-    "${compile[0]}" -DTEST_SOAK -Itests/lcd_host -DTEST_LOCAL_GPX -I"$tmp/local-route" -include cstdio "${compile[@]:1}" -o "$tmp/soak"
+    objects=()
+    if (( ${#sanitize[@]} )); then objects=(-save-temps=obj); fi
+    "${compile[0]}" "${objects[@]}" -DTEST_SOAK -Itests/lcd_host -DTEST_LOCAL_GPX -I"$tmp/local-route" -include cstdio "${compile[@]:1}" -o "$tmp/soak"
+    if (( ${#sanitize[@]} )); then
+      for obj in "$tmp"/soak-*.o "$tmp"/bt/*.o; do
+        case "${obj##*/}" in
+          soak-test.o|soak-storage_sim.o|test.cpp.o) role=harness ;;
+          *) role=firmware ;;
+        esac
+        nm -uC "$obj" | awk -v label="$role ${obj##*/}" '
+          / U (malloc$|calloc$|realloc$|free$|operator new|operator delete|fopen|fdopen|fclose|strdup)/ {print label, $0}'
+      done
+    fi
     SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/soak.out" 2> "$tmp/soak.events" || { tail "$tmp/soak.events"; exit 1; }
     log="$tmp/$profile/logs/gnss_0.bin"
     python3 -B tools/validate_log_v1.py "$log" > "$tmp/soak.log"
@@ -250,6 +268,32 @@ assert [len(seg) for seg in segments] == [25, 25]
 print("PASS: 512 points, 120 ticks, four SD pauses and BLE reconnects, 111 accepts, 25+25 fixes")
 PYSOAK
     mv "$tmp/$profile/logs" "$tmp/soak-logs"
+    if (( ${#sanitize[@]} )); then
+      MULTI_TRIP=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow \
+        >"$tmp/multi.out" 2>"$tmp/multi.events" || { tail -50 "$tmp/multi.events"; exit 1; }
+      grep live_bytes "$tmp/multi.events"
+      grep saved "$tmp/multi.out"
+      for file in "$tmp/$profile/logs/"*.bin; do python3 -B tools/validate_log_v1.py "$file"; done
+      mv "$tmp/$profile/logs" "$tmp/multi-logs"
+      python3 - "$tmp" <<'PYMEM'
+import json
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+events = (root / "multi.events").read_text().splitlines()
+baseline = (root / "soak.events").read_text().splitlines()
+for prefix in ("GATT ", "DEMO "):
+    assert [s for s in events if s.startswith(prefix)] == [s for s in baseline if s.startswith(prefix)]
+sizes = [int(s.split()[1]) for s in events if s.startswith("live_bytes ")]
+assert len(sizes) == 4 and len(set(sizes)) == 1, sizes
+assert len(list((root / "multi-logs").glob("*.bin"))) == 4
+saved = [json.loads(line) for line in (root / "multi.out").read_text().splitlines()]
+assert [row for row in saved if row.get("gnss_trip") == "saved"] == [
+    dict(gnss_trip="saved", file=f"gnss_{start}.bin", dropped=0) for start in (0, 27000, 58000, 83000)]
+PYMEM
+      echo "PASS: four trips in one instrumented process, identical GATT and display events"
+      exit 0
+    fi
     python3 -B tests/console_app_host/congestion.py "$tmp" "$tmp/$profile/logs"
     python3 -B tests/console_app_host/panel.py "$tmp" "$tmp/$profile/logs"
     WRAP_MS=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow > "$tmp/wrap.out" 2> "$tmp/wrap.events" || { tail "$tmp/wrap.events"; exit 1; }
