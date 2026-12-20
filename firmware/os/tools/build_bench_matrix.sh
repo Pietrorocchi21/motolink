@@ -5,6 +5,11 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v idf.py >/dev/null || { echo 'Load ESP-IDF 5.4.1 first.' >&2; exit 1; }
 version="$(idf.py --version)"
 [[ "$version" == 'ESP-IDF v5.4.1' ]] || { printf 'Expected ESP-IDF v5.4.1, got %s\n' "$version" >&2; exit 1; }
+size_report=0
+if [[ ${1:-} == --size-report ]]; then
+  size_report=1
+  shift
+fi
 gpx=()
 gpx_profile=gnss-demo
 if [[ ${1:-} == n16r8-nav && ${2:-} == --gpx ]]; then
@@ -101,6 +106,11 @@ if report["profile"] in {"imu", "gnss-imu-nav", "gnss-imu", "gnss-sd-async", "gn
     report["elf_sha256"] = expected
 print(json.dumps(report, sort_keys=True))
 PYIDENTITY
+  if (( size_report )); then
+    printf 'ESP-IDF size report %s\n' "$profile" >&2
+    python -m esp_idf_size --archives --format csv "$build/motolink.map" >&2
+    python -m esp_idf_size --files --format csv "$build/motolink.map" >&2
+  fi
   rm -rf -- "$build"
   rm -f -- "$config" "$config.old"
 done
