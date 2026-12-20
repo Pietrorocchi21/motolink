@@ -19,9 +19,40 @@ def pixel(x, y):
     return 0
 
 
+def reference():
+    return b"".join(struct.pack("<240H", *(pixel(x, y) for x in range(240)))
+                    for y in range(240))
+
+
+def check(data):
+    expected = reference()
+    if len(data) != len(expected):
+        return "expected exactly 115200 bytes"
+    if data == expected:
+        return None
+    if data[::2] == expected[1::2] and data[1::2] == expected[::2]:
+        return "RGB565 bytes reversed within each word"
+    if all(actual == ((v & 31) << 11 | v & 0x07E0 | v >> 11)
+           for actual, v in zip(struct.unpack("<57600H", data),
+                                struct.unpack("<57600H", expected))):
+        return "red and blue channels exchanged"
+    offset = next(i for i, (a, b) in enumerate(zip(data, expected)) if a != b)
+    y, x = divmod(offset // 2, 240)
+    return f"first mismatch at x={x} y={y} band={y // 16} (zero-based)"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output")
-    with open(parser.parse_args().output, "xb") as stream:
-        for y in range(240):
-            stream.write(struct.pack("<240H", *(pixel(x, y) for x in range(240))))
+    parser.add_argument("path")
+    parser.add_argument("--check", action="store_true",
+                        help="compare a raw little-endian source frame without writing")
+    args = parser.parse_args()
+    if args.check:
+        with open(args.path, "rb") as stream:
+            error = check(stream.read(115201))
+        if error:
+            raise SystemExit(error)
+        print("Source pattern matches all 15 bands")
+    else:
+        with open(args.path, "xb") as stream:
+            stream.write(reference())

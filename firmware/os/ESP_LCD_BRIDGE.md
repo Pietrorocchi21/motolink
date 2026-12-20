@@ -38,6 +38,12 @@ From firmware/os run `python3 tools/lcd_pattern.py /tmp/omniriq.rgb565`.
 Use a new path outside the checkout. The output is a reference image,
 never a firmware image. No panel or transfer is configured by this tool.
 
+Run `python3 tools/lcd_pattern.py --check /tmp/omniriq.rgb565` on a raw
+source frame before driver conversion. It checks all pixels read-only and
+rejects size errors, reversed bytes and exchanged red/blue channels. Other
+differences report the first pixel and band. This cannot validate wire order
+or panel output. Regression command: `python3 tests/lcd_pattern_test.py`.
+
 - [ ] Record panel and driver revision, logical orientation, build ID,
   RGB/BGR setting, byte order and any conversion at the driver boundary.
 - [ ] Using the future driver's independent bring-up path, compare 240 × 240
