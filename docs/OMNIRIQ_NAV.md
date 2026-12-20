@@ -51,3 +51,43 @@ superava i 20 ms di antirimbalzo alla scadenza del primo clic e il
 pulsante risultava già rilasciato al campionamento successivo.
 Ora vengono emessi due eventi brevi distinti. Sul banco verificare i
 tempi del pulsante reale sotto carico e il feedback LED con e senza fix.
+
+## Anteprima GPX locale su PC
+
+Da firmware/os su Linux con Python 3 e c++ eseguire
+
+```sh
+python3 -B tools/gpx_preview.py tests/demo_track.gpx --turn 3:left \
+  --rmc '$GNRMC,120001,A,4500.015,N,01000.000,E,1,0,230324*00'
+```
+
+Risultato sintetico atteso `left 84 m`. Per salvare i pixel 240×240
+aggiungere --ppm con un percorso nuovo fuori dalla copia del progetto.
+Usare solo frasi sintetiche sulla riga di comando. Il tempo simulato
+avanza di 100 ms per frase e non rappresenta tempo di viaggio.
+
+La sessione Preview compila una volta un adattatore host temporaneo,
+senza incorporare il GPX. Ogni load esplicito rilegge un file locale
+con lo stesso parser di gpx_demo.py (3–512 punti e svolte esplicite).
+Dopo la validazione completa sostituisce gli array in memoria e azzera
+il ricevitore. Una sessione ha un solo chiamante e richiede un nuovo
+fix. Nessuna attivazione automatica. tests/gpx_preview_test.py confronta
+il digest RGB565 con app_main nel test di registrazione e verifica
+che un errore all'ultimo punto conservi la rotta già attiva.
+
+Su ESP32-S3 il percorso esistente resta la compilazione esplicita con
+`bash tools/build_bench_matrix.sh n16r8-nav --gpx tests/demo_track.gpx --turn 3:left`.
+La build temporanea incorpora la rotta primaria e non installa nulla.
+Il doppio clic alterna solo itinerari compilati.
+
+### Limite del banco SD
+
+In app_main, sd_task è il solo proprietario dello storage dopo il mount.
+GnssTripWriter ha otto posti. Il test trip-overflow di gnss-sd-n16
+verifica saved_with_drops e un record perso con il worker rallentato.
+Una lettura bloccante nello stesso task può ritardare anche sync e STOP.
+La prova confronta due percorsi separati, senza lettura GPX concorrente
+su SD. Inoltre le bande prendono in prestito array statici. Prima di un
+import su scheda servono lettura a passi limitati sul worker, sospensione
+durante la registrazione e gestione della vita degli array fino al termine
+delle bande. Misurare il margine RAM prima di riservare una seconda rotta.

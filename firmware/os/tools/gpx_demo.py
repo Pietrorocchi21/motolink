@@ -14,7 +14,9 @@ def coordinate(value):
     return float(value)
 
 
-def convert(path, maneuvers):
+def geometry(path, maneuvers):
+    if not maneuvers:
+        raise ValueError("explicit maneuvers required")
     root = ET.parse(path).getroot()
     ns = root.tag[:-3]
     if root.tag != ns + "gpx" or ns not in ("", "{http://www.topografix.com/GPX/1/0}",
@@ -65,6 +67,11 @@ def convert(path, maneuvers):
                 raise ValueError(f"point {i}: repeated point or gap over 1 km")
             chain.append(chain[-1] + distance)
         points.append((x, y))
+    return points, chain, turns, lat0, lon0, scale
+
+
+def convert(path, maneuvers):
+    points, chain, turns, lat0, lon0, scale = geometry(path, maneuvers)
     return """inline const DemoItinerary& demo_primary() {
   static constexpr MapPointMm points[] = {%s};
   static constexpr uint32_t chain[] = {%s};
@@ -73,7 +80,7 @@ def convert(path, maneuvers):
   return route;
 }
 """ % (",".join("{%d,%d}" % p for p in points), ",".join(map(str, chain)),
-       ",".join("TurnCue::" + t for t in turns), len(nodes), lat0, lon0, scale)
+       ",".join("TurnCue::" + t for t in turns), len(points), lat0, lon0, scale)
 
 
 if __name__ == "__main__":

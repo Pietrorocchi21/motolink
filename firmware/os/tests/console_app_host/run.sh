@@ -166,6 +166,7 @@ PYGAP
     "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/local-app"
     RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/local.out" 2> "$tmp/local.events"
     grep -Fxq "DEMO route left 84 m" "$tmp/local.events"
+    python3 -B tests/gpx_preview_test.py "$tmp/local.events"
     grep -Fxq "DEMO route left 67 m" "$tmp/local.events"
     grep -Fxq "DEMO route none 0 m" "$tmp/local.events"
     cmp "$tmp/nav16.out" "$tmp/local.out"
