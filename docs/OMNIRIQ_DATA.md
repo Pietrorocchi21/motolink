@@ -1,0 +1,45 @@
+# Dati da preservare al ritorno alla build precedente
+
+Inventario statico dei profili ESP-IDF in firmware/os al commit 51f007d.
+Il [modello a due slot](OMNIRIQ_OTA.md) resta una simulazione.
+
+| Profili | Inizializzazione NVS tramite BLE | Scritture applicative su microSD |
+| --- | --- | --- |
+| default, banco base, imu, gnss-imu, gnss-imu-nav | sì | nessuna |
+| gnss, gnss-demo | no | nessuna |
+| sd | sì | evento diagnostico SD_TEST |
+| gnss-sd | no | campione GNSS e viaggio sincrono |
+| gnss-sd-async, gnss-sd-nav, n16r8-async | no | viaggio GNSS asincrono |
+| n16r8-ble, n16r8-nav | sì | viaggio GNSS asincrono |
+
+Le colonne indicano percorsi abilitati. Una scrittura richiede il comando
+pertinente e una scheda montata. Vedi espidf/sdkconfig*.defaults,
+src/board.cpp e i comandi in espidf/main.
+
+## Flash interna
+
+- Nessuna chiave NVS applicativa letta o scritta nei percorsi esaminati.
+  La rotta compilata appartiene all'immagine. Identificativo di avvio e
+  contatori diagnostici vivono in RAM.
+- In src/ble.cpp Ble::begin chiama nvs_flash_init e fallisce in caso
+  di errore senza cancellare NVS. Il contenuto interno e le eventuali
+  scritture dello stack dipendono dall'SDK. La colonna BLE non esclude
+  altri accessi interni dell'SDK. Preservare l'intera partizione.
+  Prima di accettare il ritorno, verificare su banco con dati sintetici
+  che la versione precedente inizializzi NVS e Bluetooth dopo quella nuova,
+  senza cancellazioni o reinizializzazioni distruttive. Prova ancora aperta.
+
+## microSD rimovibile
+
+src/storage.cpp monta FAT senza formattare in caso di errore, crea le
+directory logs, config e firmware e controlla i nomi occupati. Nessun
+lettore applicativo di configurazioni o aggiornamenti su SD risulta attivo.
+Il writer crea un .part esclusivo e finalizza il V1 in .bin. Preservare
+entrambi. Il firmware precedente deve montare la scheda, rispettare i nomi
+occupati e poter avviare un nuovo viaggio senza promuovere file incompleti.
+Non rilegge i punti storici per navigare.
+
+Sul PC mantenere compatibili tools/validate_log_v1.py per eventi e GNSS,
+tools/export_gnss_log_v1.py per GNSS e il percorso separato di ispezione
+dei parziali. GPX è un export PC. Il supporto del tipo IMU nel validatore
+non implica registrazione IMU nei profili elencati.
