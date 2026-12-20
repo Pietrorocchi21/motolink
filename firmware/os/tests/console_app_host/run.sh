@@ -178,16 +178,18 @@ CHECK
       -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/panel"
     check_lcd_stack() {
       local log=$1 first=1350 later=0
-      if [[ $log == "$tmp/absent.out" ]]; then first=null; later=null; fi
+      if [[ $log == "$tmp/absent.out" || $log == "$tmp/conflict.out" || $log == "$tmp/unknown.out" ]]; then first=null; later=null; fi
       cmp "$tmp/import.out" <(grep -v bench_lcd "$log")
       printf '{"task":"bench_lcd","min_free_stack_bytes":%s}\n' "$first" "$later" "$later" |
         cmp - <(grep bench_lcd "$log")
     }
-    for mode in absent reject; do
+    for mode in absent conflict unknown reject; do
       cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
       echo '<gpx>' > "$tmp/$profile/bad.gpx"
       flags=()
       if [[ $mode == reject ]]; then flags=(LCD_REJECT=1); fi
+      if [[ $mode == conflict ]]; then flags=(LCD_CONFLICT=1); fi
+      if [[ $mode == unknown ]]; then flags=(LCD_UNKNOWN=1); fi
       env "${flags[@]}" RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/panel" trip-overflow \
         > "$tmp/$mode.out" 2> "$tmp/$mode.events"
       check_lcd_stack "$tmp/$mode.out"

@@ -71,9 +71,27 @@ is inferred, and a blocked driver call cannot be diagnosed from the same task.
 
 Append a separate defaults file containing only
 `CONFIG_MOTOLINK_N16R8_LCD_BENCH=y` to the experimental GPX build described
-in docs/OMNIRIQ_NAV.md. Supply a strong definition of `motolink_bench_panel`
+in docs/OMNIRIQ_NAV.md. Supply strong definitions of
+`motolink_bench_panel_spi_host` and `motolink_bench_panel`
 from a source linked into main, using the signature in
-`include/motolink/bench_lcd.hpp`. It runs once after board_init. Return true
+`include/motolink/bench_lcd.hpp`. After board_init the first hook declares
+the ESP-IDF SPI host without touching hardware (weak default −1). Only
+SPI2_HOST or SPI3_HOST distinct from CONFIG_MOTOLINK_IMU_SPI_HOST permits
+the second hook, even when IMU startup failed. Otherwise rendering stays
+digest-only. The provider must honor its declaration. Opaque handles cannot
+prove host identity or rule out pin conflicts. Sharing remains disabled.
+
+ImuSpi initializes its bus, attaches and removes its device, then frees its
+bus. The panel provider must unwind only its own acquisitions on failure.
+The bridge borrows handles. IDF SPI IO deletion drains pending transfers and
+removes its device. The [5.4.1 master driver](https://github.com/espressif/esp-idf/blob/v5.4.1/components/esp_driver_spi/src/gpspi/spi_master.c)
+rejects teardown with registered devices. LCD color submission acquires the
+bus across chunk queueing and keeps CS active between chunks. IMU polling
+uses portMAX_DELAY. On a common host even a separate LCD task could delay
+IMU service. Measure sample spacing and SPI call duration with and without
+full-band traffic on the eventual board.
+
+The second hook creates the handles. Return true
 with the initialized panel and IO described above, or false for digest-only
 operation. The weak implementation returns false. No hardware is initialized
 by the bridge.

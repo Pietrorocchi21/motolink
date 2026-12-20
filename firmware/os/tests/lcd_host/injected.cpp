@@ -6,7 +6,15 @@
 struct Panel { Io io{}; };
 static Panel device;
 
+#include "hal/spi_types.h"
+extern "C" int motolink_bench_panel_spi_host() {
+  if (std::getenv("LCD_CONFLICT")) return SPI3_HOST;
+  if (std::getenv("LCD_UNKNOWN")) return -1;
+  return SPI2_HOST;
+}
+
 extern "C" bool motolink_bench_panel(Panel** panel, Io** io) {
+  assert(!std::getenv("LCD_CONFLICT") && !std::getenv("LCD_UNKNOWN"));
 #ifndef TEST_PANEL_FRAME
   if (!std::getenv("LCD_REJECT")) return false;
 #endif

@@ -3,6 +3,8 @@
 #include <cstring>
 
 static SpiDevice device;
+static SpiDevice panel;
+static bool panel_registered;
 static spi_device_handle_t bound;
 static bool bus, registered, sensor_ok;
 static int bus_error, add_error, remove_error, free_error;
@@ -20,12 +22,23 @@ int spi_bus_initialize(spi_host_device_t host, const spi_bus_config_t* cfg, int 
 }
 int spi_bus_add_device(spi_host_device_t host, const spi_device_interface_config_t* cfg,
                        spi_device_handle_t* result) {
+  if (host == SPI2_HOST) {
+    assert(!panel_registered);
+    *result = &panel;
+    panel_registered = true;
+    return ESP_OK;
+  }
   assert(host == SPI3_HOST && bus && !registered);
   assert(cfg->mode == 0 && cfg->clock_speed_hz == 1000000 && cfg->spics_io_num == 5);
   if (!add_error) { *result = &device; registered = true; }
   return add_error;
 }
 int spi_bus_remove_device(spi_device_handle_t handle) {
+  if (handle == &panel) {
+    assert(panel_registered);
+    panel_registered = false;
+    return ESP_OK;
+  }
   assert(handle == &device && !bound && registered);
   ++remove_calls;
   if (!remove_error) registered = false;
@@ -76,6 +89,13 @@ int main() {
   sensor_ok = true;
   assert(spi.begin(imu, 100, SPI3_HOST, 5, &report) == ESP_OK);
   at("ready");
+  // Model panel IO deletion on an independently initialized host.
+  spi_device_handle_t lcd = nullptr;
+  spi_device_interface_config_t cfg{};
+  assert(spi_bus_add_device(SPI2_HOST, &cfg, &lcd) == ESP_OK);
+  assert(spi_bus_remove_device(lcd) == ESP_OK && !panel_registered);
+  assert(registered && bound == &device && bus);
+  assert(spi_bus_add_device(SPI2_HOST, &cfg, &lcd) == ESP_OK);
   assert(spi.begin(imu, 100, SPI3_HOST, 5) == ESP_OK);
   assert(spi.begin(imu, 100, SPI3_HOST, 6) == ESP_ERR_INVALID_STATE);
   remove_error = 6;
@@ -86,5 +106,6 @@ int main() {
   assert(spi.end() == 7 && !registered && bus && end_calls == 1);
   free_error = 0;
   assert(spi.end() == ESP_OK && !bus && spi.end() == ESP_OK);
+  assert(panel_registered && spi_bus_remove_device(lcd) == ESP_OK);
   assert(spi.begin(imu, 100, SPI3_HOST, 5) == ESP_OK && spi.end() == ESP_OK);
 }

@@ -71,6 +71,8 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
 #include "motolink/bench_lcd.hpp"
+#include "hal/spi_types.h"
+extern "C" __attribute__((weak)) int motolink_bench_panel_spi_host() { return -1; }
 #include "esp_attr.h"
 extern "C" __attribute__((weak)) bool motolink_bench_panel(
     esp_lcd_panel_handle_t*, esp_lcd_panel_io_handle_t*) { return false; }
@@ -86,6 +88,9 @@ void lcd_worker(void*) {
   }
 }
 void init_lcd() {
+  // Reserve the configured IMU host even if its first initialization failed.
+  const int host = motolink_bench_panel_spi_host();
+  if ((host != SPI2_HOST && host != SPI3_HOST) || host == CONFIG_MOTOLINK_IMU_SPI_HOST) return;
   esp_lcd_panel_handle_t panel = nullptr;
   esp_lcd_panel_io_handle_t io = nullptr;
   if (motolink_bench_panel(&panel, &io) && lcd.attach(panel, io))

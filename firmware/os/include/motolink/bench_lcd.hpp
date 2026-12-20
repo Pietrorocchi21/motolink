@@ -3,6 +3,8 @@
 
 // Optional strong definition in the future board component. Supply exclusive,
 // initialized handles once at startup. The default weak hook supplies nothing.
+// Side-effect-free declaration before any panel initialization. Negative if absent.
+extern "C" int motolink_bench_panel_spi_host();
 extern "C" bool motolink_bench_panel(esp_lcd_panel_handle_t*, esp_lcd_panel_io_handle_t*);
 // Task context only. Report a reset without claiming DMA has stopped.
 extern "C" void motolink_bench_panel_reset();
