@@ -65,3 +65,26 @@ La suite tests/run_bench_host.sh usa tests/sd_gpx_flow.py sul viaggio
 simulato N16R8 e verifica due segmenti separati, esclusione di parziali,
 CRC errato e log vuoto, e conservazione degli originali. Resta da confrontare
 una copia di banco con i contatori USB della stessa sessione.
+
+## Avvio con NVS non disponibile
+
+In src/board.cpp l'inizializzazione BLE è condizionata dal profilo.
+Ble::begin registra il motivo restituito dall'SDK, passa a failed e
+ritorna prima del controller. Il chiamante prosegue verso lo storage.
+L'app non richiede erase, migrazione o un secondo tentativo automatico.
+ESP_OK può indicare sia la prima accensione sia dati esistenti compatibili.
+Dal solo esito non si distingue quale dei due casi sia avvenuto.
+
+Da firmware/os eseguire `bash tests/run_bench_host.sh`.
+Il fake GAP interrompe la prova se viene invocato nvs_flash_erase.
+Simula versione più recente, pagine libere esaurite e un errore generico
+seguito da disponibilità a una successiva inizializzazione esplicita.
+Nel simulatore N16R8 con app_main e Ble reali, board_init simulata e
+pagine esaurite, confrontare sequenza di navigazione e byte del viaggio
+con il riferimento BLE attivo. Il LED segnala comunque un guasto.
+
+Il fake controlla le chiamate applicative. Non emula la gestione interna
+delle pagine ESP-IDF. Prossima verifica su banco dedicato con soli dati
+sintetici, confrontare avvio iniziale e riavvio con stato persistente,
+messaggi USB e disponibilità dei moduli. Tenere separata ogni decisione
+di migrazione o ripristino.

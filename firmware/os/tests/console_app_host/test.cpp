@@ -684,6 +684,10 @@ uint32_t board_init(const BoardConfig& config, uint32_t now, Nmea*, Imu*, Ble* b
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
   assert(mounted);
 #ifdef TEST_SD_BLE
+  if (std::getenv("BOOT_NVS_FAIL")) {
+    assert(!ble->begin(now) && ble->state() == BleState::failed);
+    return gps | MOD_STORAGE | MOD_IMU;
+  }
   assert(ble->begin(now));
   subscribe_demo_peer();
   // Keep the fake peer running but withhold board readiness from diagnostics.
@@ -725,7 +729,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
   ble->process(now);
 #elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
 #ifdef TEST_SD_BLE
-  reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
+  if (!std::getenv("BOOT_NVS_FAIL")) reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
   ble->process(now);
 #else
   (void)ble;
@@ -839,7 +843,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
       assert(pattern == LedPattern::fast_blink);
       return;
     }
-    if (std::getenv("BOOT_IMU_FAIL")) { assert(pattern == LedPattern::fast_blink); return; }
+    if (std::getenv("BOOT_IMU_FAIL") || std::getenv("BOOT_NVS_FAIL")) { assert(pattern == LedPattern::fast_blink); return; }
 #ifdef TEST_SOAK
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
 #else

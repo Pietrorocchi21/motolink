@@ -56,11 +56,21 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
   "${compile[@]}" -o "$tmp/console_app"
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
+    BOOT_NVS_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/nvs.out" 2> "$tmp/nvs.events"
+    grep -Fq 'NVS init failed:' "$tmp/nvs.events"
+    grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/nvs.out"
+    mv "$tmp/$profile/logs" "$tmp/nvs-logs"
     BOOT_IMU_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/imu-init.out"
     FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/fast-logs"
     python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
     RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/nav16.out" 2> "$tmp/nav16.events" || { cat "$tmp/nav16.events"; exit 1; }
+    cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+    for scenario in nvs nav16; do
+      grep '^DEMO route ' "$tmp/$scenario.events" > "$tmp/$scenario.routes"
+    done
+    cmp "$tmp/nvs.routes" "$tmp/nav16.routes"
+    echo "PASS: NVS failure leaves integrated route transitions and V1 trip intact"
     python3 -B tools/export_gnss_gpx_v1.py "$tmp/$profile/logs/gnss_0.bin" --gap-ms 5000 > "$tmp/nav16.gpx"
     python3 -B - "$tmp" <<'PYINTEGRATED'
 import json

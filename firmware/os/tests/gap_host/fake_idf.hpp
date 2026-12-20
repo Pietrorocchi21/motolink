@@ -15,6 +15,8 @@ struct esp_ble_adv_data_t { bool include_name = false; int flag = 0; };
 struct esp_ble_adv_params_t { uint16_t adv_int_min, adv_int_max; int adv_type, own_addr_type, channel_map, adv_filter_policy; };
 using GapCallback = void(*)(esp_gap_ble_cb_event_t, esp_ble_gap_cb_param_t*);
 int nvs_flash_init();
+constexpr int ESP_ERR_NVS_NO_FREE_PAGES = 0x110d, ESP_ERR_NVS_NEW_VERSION_FOUND = 0x1110;
+int nvs_flash_erase();
 const char* esp_err_to_name(esp_err_t);
 int esp_bt_controller_init(esp_bt_controller_config_t*);
 int esp_bt_controller_enable(int);

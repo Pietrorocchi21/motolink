@@ -20,7 +20,15 @@ static motolink::ImuPayload last_frame{};
 constexpr esp_gatt_if_t profile = 5;
 constexpr uint16_t service = 20, imu_value = 22, cccd = 23;
 
-int nvs_flash_init() { return nvs_result; }
+static unsigned nvs_calls;
+int nvs_flash_erase() { std::abort(); }
+int nvs_flash_init() {
+  ++nvs_calls;
+#ifdef TEST_SD_BLE
+  if (std::getenv("BOOT_NVS_FAIL")) return ESP_ERR_NVS_NO_FREE_PAGES;
+#endif
+  return nvs_result;
+}
 #ifndef TEST_SD_BLE
 const char* esp_err_to_name(esp_err_t) { return "test error"; }
 #endif
@@ -288,8 +296,14 @@ int main() {
   };
   esp_ble_gap_cb_param_t adv{};
   esp_ble_gatts_cb_param_t e{};
-  nvs_result = 7; assert(!begin_at(0)); assert(controller_calls == 0);
-  assert(ble.state() == BleState::failed); nvs_result = 0;
+  const int failures[] = {ESP_ERR_NVS_NEW_VERSION_FOUND, ESP_ERR_NVS_NO_FREE_PAGES, 7};
+  for (int error : failures) {
+    nvs_result = error;
+    const auto before = nvs_calls;
+    assert(!begin_at(0) && ble.state() == BleState::failed);
+    assert(controller_calls == 0 && nvs_calls == before + 1);
+  }
+  nvs_result = ESP_OK;
   app_result = 7;
   assert(!begin_at(0) && ble.state() == BleState::failed); app_result = 0;
   assert(begin_at(0) && ble.state() == BleState::starting);
