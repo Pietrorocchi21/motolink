@@ -4,6 +4,7 @@
 #include "motolink/local_route_projection.hpp"
 #include "motolink/navigation_presentation.hpp"
 #include "motolink/nmea.hpp"
+#include "motolink/status.hpp"
 
 namespace motolink {
 // Bench only. Local routes.
@@ -19,6 +20,11 @@ class GnssDemoRoute {
     tracker_.begin_route(++generation_);
     // The tracker rejects cached or same-tick samples until a newer fix.
     tracker_.update(generation_, ++sequence_, 0, {TurnCue::none, 0, now}, true);
+  }
+
+  void handle_button(ButtonEvent event, uint32_t now) {
+    if (event == ButtonEvent::short_press) toggle_layout();
+    if (event == ButtonEvent::double_click) switch_itinerary(now);
   }
 
   void toggle_layout() {

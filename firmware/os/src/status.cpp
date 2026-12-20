@@ -174,20 +174,19 @@ ButtonEvent ServiceButton::poll(uint32_t now_ms) {
     return ButtonEvent::none;
   }
 
-  // Expire the first click even if a second press is in progress.
+  // Record a debounced down edge even when this poll must emit the
+  // previous click. The next poll may already see the button released.
+  const bool edge = pressed != stable_state_ && now_ms - last_change_ms_ >= DEBOUNCE_MS;
+  if (edge && pressed) {
+    stable_state_ = true;
+    press_start_ms_ = now_ms;
+  }
   if (short_pending_ && now_ms - last_release_ms_ >= DOUBLE_CLICK_MS) {
     short_pending_ = false;
     return ButtonEvent::short_press;
   }
-
-  if (pressed == stable_state_ || now_ms - last_change_ms_ < DEBOUNCE_MS) {
-    return ButtonEvent::none;
-  }
-  stable_state_ = pressed;
-  if (pressed) {
-    press_start_ms_ = now_ms;
-    return ButtonEvent::none;
-  }
+  if (!edge || pressed) return ButtonEvent::none;
+  stable_state_ = false;
 
   const uint32_t duration = now_ms - press_start_ms_;
   if (duration >= VERY_LONG_PRESS_MS) return ButtonEvent::very_long_press;

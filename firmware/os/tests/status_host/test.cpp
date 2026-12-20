@@ -3,6 +3,9 @@
 #include "motolink/status.hpp"
 #include <cassert>
 #include <limits>
+#include <vector>
+#include "motolink/gnss_demo_route.hpp"
+#include "motolink/navigation_band_raster.hpp"
 
 using namespace motolink;
 namespace {
@@ -27,6 +30,50 @@ int ledc_stop(int, int, uint32_t value) { ++stop_calls; idle = value; return 0; 
 static void sample(ServiceButton& b, int raw, uint32_t t, ButtonEvent expected = ButtonEvent::none) {
   level = raw;
   assert(b.poll(t) == expected);
+}
+
+static void check_view_button() {
+  ServiceButton button;
+  button.begin(0);
+  GnssDemoRoute demo;
+  Nmea receiver;
+  auto poll = [&](int raw, unsigned now, ButtonEvent expected = ButtonEvent::none) {
+    level = raw;
+    auto event = button.poll(now);
+    assert(event == expected);
+    demo.handle_button(event, now);
+  };
+  auto screen = [&](unsigned now, NavigationLayout layout, TurnCue turn) {
+    auto frame = demo.update(receiver, now);
+    assert(frame.layout == layout && frame.cue.turn == turn);
+    if (turn == TurnCue::none) assert(!frame.arc_visible && !frame.minimap_opacity);
+    NavigationBandRaster raster;
+    std::vector<uint16_t> pixels(240 * 240);
+    for (unsigned row = 0; row < 240; row += 16)
+      assert(raster.render(frame, 240, row, 16, pixels.data() + row * 240,
+                           16 * 240, &demo.geometry()));
+    return pixels;
+  };
+  const auto arrow = NavigationLayout::arrow, map = NavigationLayout::minimap;
+  poll(1, 0);
+  auto waiting = screen(0, arrow, TurnCue::none);
+  poll(0, 20); poll(0, 40);
+  poll(1, 80); poll(1, 100);
+  // Second down edge stabilizes exactly when the first event is due.
+  poll(0, 480); poll(0, 500, ButtonEvent::short_press);
+  assert(screen(500, map, TurnCue::none) == waiting);
+  poll(1, 510); poll(1, 530);
+  for (char c : "$GNRMC,120001,A,0000.030,N,00000.000,E,1,0,230324*07\r\n")
+    if (c) receiver.feed(c, 540);
+  auto full = screen(540, map, TurnCue::right);
+  poll(1, 929); poll(1, 930, ButtonEvent::short_press);
+  assert(screen(930, arrow, TurnCue::right) == full);
+  poll(1, 1190);
+  auto plain = screen(1190, arrow, TurnCue::right);
+  assert(full != plain);
+  for (unsigned i = 0; i < plain.size(); ++i)
+    if (plain[i] != full[i]) assert(i / 240 >= 170 && i / 240 <= 209 && plain[i] == 0x0822);
+  assert(screen(3600, arrow, TurnCue::none) == waiting);
 }
 
 int main() {
@@ -76,6 +123,8 @@ int main() {
   sample(b, 0, max - 55); sample(b, 0, max - 35);
   sample(b, 0, 363);
   sample(b, 0, 364, ButtonEvent::short_press);
+
+  check_view_button();
 
   ServiceButton held;
   held.begin(1);

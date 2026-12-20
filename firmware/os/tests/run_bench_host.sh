@@ -112,7 +112,7 @@ c++ -std=c++11 -Wall -Wextra -Werror -Itests/gnss_uart_host -Iinclude tests/gnss
 "$tmp/gnss_uart"
 c++ -std=c++11 -Wall -Wextra -Werror -Itests/imu_spi_host -Iinclude tests/imu_spi_host/test.cpp src/imu_spi.cpp -o "$tmp/imu_spi"
 "$tmp/imu_spi"
-c++ -std=c++11 -Wall -Wextra -Werror -Itests/status_host -Iinclude tests/status_host/test.cpp src/status.cpp -o "$tmp/status"
+c++ -std=c++11 -Wall -Wextra -Werror -Itests/status_host -Iinclude tests/status_host/test.cpp src/status.cpp src/nmea.cpp -o "$tmp/status"
 "$tmp/status"
 # Board readiness uses the public module mask; host cases supply all flags explicitly.
 touch "$tmp/sdkconfig.h"

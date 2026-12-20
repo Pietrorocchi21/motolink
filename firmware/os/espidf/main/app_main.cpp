@@ -905,8 +905,7 @@ extern "C" void app_main() {
 
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
     static motolink::GnssDemoRoute demo;
-    if (evt == motolink::ButtonEvent::short_press) demo.toggle_layout();
-    if (evt == motolink::ButtonEvent::double_click) demo.switch_itinerary(now);
+    demo.handle_button(evt, now);
     const auto frame = demo.update(gnss, now);
     static motolink::NavigationFrame last{};
     static bool rendered = false;
