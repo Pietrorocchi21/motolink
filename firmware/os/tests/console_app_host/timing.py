@@ -65,3 +65,34 @@ wide = list(usb)
 wide[6] = dict(usb[6], uptime_ms=usb[6]["uptime_ms"]+1)
 assert assess(wide, "compatible_windows")["polls"][0]["v1_at_poll"] == "indeterminate"
 print("PASS: boot-bound USB poll windows, ambiguous or missing references fail closed")
+
+assert report["gps_segments"] == [
+    dict(first_fix_ms=1000, last_fix_ms=49000, fixes=25),
+    dict(first_fix_ms=59000, last_fix_ms=107000, fixes=25)]
+assert report["gaps"][1] == dict(from_ms=49000, to_ms=59000, break_ms=51000,
+                                 reason="explicit_break")
+assert len(report["unplaced_polls"]) == len(report["polls"])  # stale even at equal ticks
+
+# One continuous synthetic V1 segment, one matching tick and one between fixes.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from report_gnss_coverage_v1_test import recording, record
+folder = root / "continuous"
+folder.mkdir()
+path = folder / "gnss_0.bin"
+path.write_bytes(recording([record(ms, 0, 0, 0, 1) for ms in (100, 200, 300)]))
+def bound(ms):
+    return dict(boot_id="1"*32, uptime_ms=ms)
+
+rows = [bound(0), usb[1], bound(0)]
+for ms in (210, 260):
+    rows.extend([bound(ms), dict(imu_sample="fresh", last_poll_age_ms=10),
+                 dict(gnss_time="unavailable"), bound(ms)])
+rows.extend([bound(950), usb[-4], bound(950), usb[-2], bound(1010)])
+capture = folder / "capture.jsonl"
+capture.write_text("\n".join(map(json.dumps, rows)))
+out = json.loads(subprocess.check_output([sys.executable, "-B", "tools/check_trip_timing.py",
+                                          capture, path, "--gap-ms", "100"]))
+assert out["gps_segments"] == [dict(first_fix_ms=100, last_fix_ms=300, fixes=3)]
+assert out["unplaced_polls"] == [dict(poll_index=1, reason="no_matching_fix")]
+assert [gap["reason"] for gap in out["gaps"]] == ["before_first_fix", "after_last_fix"]
+print("PASS: observed GPS spans, explicit break and no interpolation between valid fixes")

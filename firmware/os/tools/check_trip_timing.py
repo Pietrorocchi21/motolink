@@ -5,10 +5,11 @@ from pathlib import Path
 
 from bench_boot import BootContinuity
 from check_trip_usb import check
+from gnss_log_timeline import MAX_FORWARD_MS
 from compare_imu_snapshots import unique_keys
 
 
-def compare(rows, path):
+def compare(rows, path, gap_ms=None):
     if len(rows) < 12 or (len(rows) - 8) % 4 or not all(isinstance(r, dict) for r in rows):
         raise ValueError("incomplete USB groups")
     start, waiting, started = rows[:3]
@@ -43,18 +44,57 @@ def compare(rows, path):
     # Only compare equal loop timestamps. No nearest-neighbour position assignment.
     exact = {p["poll_min_ms"]: "no_record" for p in polls if p["poll_min_ms"] == p["poll_max_ms"]}
 
-    def observe(begin, end, offset, fix):
+    segments, gaps = [], []
+    first_break = None
+    trip_start = trip_end = None
+
+    def observe(begin, end, offset, fix, new_segment):
+        nonlocal first_break, trip_start, trip_end
         if not (start["uptime_ms"] <= begin <= started["uptime_ms"] and
                 stop["uptime_ms"] <= end <= final["uptime_ms"]):
             raise ValueError("V1 outside USB trip bounds")
+        trip_start, trip_end = begin, end
+        tick = begin + offset
+        if not fix:
+            if first_break is None:
+                first_break = tick
+        elif new_segment:
+            previous = segments[-1]["last_fix_ms"] if segments else begin
+            if tick > previous:
+                reason = "explicit_break" if first_break is not None else (
+                    "above_threshold" if segments else "before_first_fix")
+                gaps.append(dict(from_ms=previous, to_ms=tick, reason=reason, break_ms=first_break))
+            first_break = None
+            segments.append(dict(first_fix_ms=tick, last_fix_ms=tick, fixes=1))
+        else:
+            segments[-1]["last_fix_ms"] = tick
+            segments[-1]["fixes"] += 1
         if begin + offset in exact:
             exact[begin + offset] = "fix" if fix else "break"
 
-    trip = check(saved, path, None, inspect_times=observe)
-    for poll in polls:
+    trip = check(saved, path, None, inspect_times=observe,
+                 gap_ms=MAX_FORWARD_MS if gap_ms is None else gap_ms)
+    last = segments[-1]["last_fix_ms"]
+    if trip_end > last:
+        gaps.append(dict(from_ms=last, to_ms=trip_end, break_ms=first_break,
+                         reason="explicit_break" if first_break is not None else "after_last_fix"))
+    unplaced = []
+    for index, poll in enumerate(polls):
         low, high = poll["poll_min_ms"], poll["poll_max_ms"]
         poll["v1_at_poll"] = exact[low] if low == high else "indeterminate"
-    return dict(result="compatible_windows", usb_boot_matched=True, v1_boot_verified=False,
+        if low != high:
+            reason = "uncertain_poll_time"
+        elif not trip_start <= low <= trip_end:
+            reason = "outside_trip"
+        elif poll["imu"] != "fresh":
+            reason = "no_fresh_sample"
+        elif poll["v1_at_poll"] != "fix":
+            reason = "no_matching_fix"
+        else:
+            continue
+        unplaced.append(dict(poll_index=index, reason=reason))
+    return dict(gps_segments=segments, gaps=gaps, gap_threshold_ms=gap_ms,
+                unplaced_polls=unplaced, result="compatible_windows", usb_boot_matched=True, v1_boot_verified=False,
                 physical_sync_verified=False, trip=trip, polls=polls)
 
 
@@ -62,6 +102,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("usb", type=Path)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--gap-ms", type=int, help="same split threshold as GPX, default explicit breaks only")
     args = parser.parse_args()
     try:
         with args.usb.open("rb") as source:
@@ -69,7 +110,7 @@ if __name__ == "__main__":
         if len(raw) > 65536:
             raise ValueError("capture exceeds 64 KiB")
         rows = [json.loads(line, object_pairs_hook=unique_keys) for line in raw.decode().splitlines()]
-        print(json.dumps(compare(rows, args.log)))
+        print(json.dumps(compare(rows, args.log, args.gap_ms)))
     except (ValueError, OSError) as exc:
         print(json.dumps(dict(result="inconclusive", reason=str(exc))))
         raise SystemExit(1)

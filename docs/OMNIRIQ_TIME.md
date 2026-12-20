@@ -68,3 +68,23 @@ la presenza di un record allo stesso millisecondo nel file candidato.
 Leggere anche imu. Un poll stale o fallito non è una misura valida.
 gnss_at_query riguarda la lettura della console e non il momento del
 poll. Nessuna interpolazione, stima di latenza o conversione UTC.
+
+### Lettura dei segmenti
+
+`gps_segments` elenca il primo e l’ultimo fix osservato e il numero di
+posizioni per tratto. Gli estremi sono uptime in millisecondi. Nessuna
+continuità fisica è garantita tra i fix. Per separare anche i silenzi
+oltre una durata scelta aggiungere `--gap-ms N` con lo stesso valore
+usato per il GPX. Senza opzione solo i marcatori V1 dividono i tratti.
+
+`gaps` riporta limiti osservati, senza stimare l’istante di perdita.
+Con explicit_break, from_ms e to_ms delimitano il vuoto fra fix e
+break_ms individua il primo marcatore. In mancanza di un fix estremo
+si usa il confine della registrazione. above_threshold segnala solo un
+silenzio. before_first_fix e after_last_fix indicano i margini senza
+osservazioni. Gli estremi che sono fix restano validi.
+
+`unplaced_polls` rimanda a polls con indice da zero. Distingue una finestra
+temporale incerta, un istante esterno al viaggio, un campione non fresco
+e l’assenza di un fix allo stesso millisecondo. Anche le coincidenze
+sono solo temporali e condizionate alla provenienza del file.
