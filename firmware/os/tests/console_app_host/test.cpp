@@ -214,6 +214,15 @@ Read overflow_console(std::size_t tick) {
     }
   }
 #endif
+  if (std::getenv("USB_TIMELINE")) {
+    if (tick == 0) return bytes("BENCH_BOOT\nGNSS_TRIP_START\nBENCH_BOOT\n");
+    if (tick == 109) return bytes("BENCH_BOOT\nGNSS_TRIP_STOP\nBENCH_BOOT\n");
+    if (tick == 119) return bytes("BENCH_BOOT\n");
+    if (tick == 31 || tick == 32 || tick == 33 || tick == 34 ||
+        tick == 49 || tick == 50 || tick == 51 || tick == 56 || tick == 59 || tick == 60)
+      return bytes("BENCH_BOOT\nIMU_HEALTH\nGNSS_TIME\nBENCH_BOOT\n");
+    return bytes("");
+  }
   if (std::getenv("USB_IMU_CYCLE") && (tick == 24 || tick == 31 || tick == 33 || tick == 41))
     return bytes("BENCH_BOOT\nBENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\nBENCH_BOOT\n");
   if (std::getenv("CAPTURE_MEMORY")) {
