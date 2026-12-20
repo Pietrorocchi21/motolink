@@ -35,3 +35,33 @@ assert not any(51000 < ms < 59000 for ms in fixes)
 assert fixes[59000] and not ({59000, 60000} & accepted) and 61000 in accepted
 assert times[59000]["time_of_day_ms"] == 36959000
 print("PASS: V1 fix during BLE gap, GATT through GNSS loss, repeated receiver time without new fix")
+
+import subprocess
+
+
+def assess(rows, expected):
+    capture = root / "timing.jsonl"
+    capture.write_text("\n".join(map(json.dumps, rows)))
+    result = subprocess.run([sys.executable, "-B", "tools/check_trip_timing.py", capture,
+                             root / "time-logs/gnss_0.bin"], capture_output=True, text=True)
+    report = json.loads(result.stdout)
+    assert report["result"] == expected, report
+    assert result.returncode == int(expected == "inconclusive")
+    return report
+
+
+report = assess(usb, "compatible_windows")
+assert not report["v1_boot_verified"] and not report["physical_sync_verified"]
+assert {p["poll_min_ms"]: p["v1_at_poll"] for p in report["polls"]}[49000] == "fix"
+assert report["polls"][-2]["v1_at_poll"] == "no_record"
+for index, change in [(3, dict(boot_id="a"*32)), (-1, dict(boot_id=None)),
+                      (4, dict(last_poll_age_ms=None)), (0, dict(uptime_ms=1))]:
+    altered = list(usb)
+    altered[index] = dict(usb[index], **change)
+    assess(altered, "inconclusive")
+assess(usb[:-1], "inconclusive")
+assess([dict(row, boot_id=None) if "boot_id" in row else row for row in usb], "inconclusive")
+wide = list(usb)
+wide[6] = dict(usb[6], uptime_ms=usb[6]["uptime_ms"]+1)
+assert assess(wide, "compatible_windows")["polls"][0]["v1_at_poll"] == "indeterminate"
+print("PASS: boot-bound USB poll windows, ambiguous or missing references fail closed")

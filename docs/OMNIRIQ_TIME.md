@@ -31,3 +31,40 @@ locale. Il tempo simulato avanza di un secondo per ciclo.
 La relazione fra gli eventi è nota nel test perché provengono dallo
 stesso processo. V1 e i valori BLE non contengono BENCH_BOOT. Due avvii
 possono produrre gli stessi tempi e nomi di file.
+
+## Confronto privato di un viaggio breve
+
+Sul banco n16r8-nav salvare solo le risposte JSON, una per riga,
+senza modificare l’ordine. Non includere STATUS, coordinate o prompt.
+Usare una sola accensione senza rollover e attendere che l’uptime
+avanzi tra gruppi. Inviare insieme le righe di ciascun gruppo.
+
+1. `BENCH_BOOT`, `GNSS_TRIP_START`, `BENCH_BOOT`.
+2. Durante la registrazione ripetere almeno una volta `BENCH_BOOT`,
+   `IMU_HEALTH`, `GNSS_TIME`, `BENCH_BOOT`.
+3. `BENCH_BOOT`, `GNSS_TRIP_STOP`, `BENCH_BOOT`. Conservare anche
+   l’esito asincrono saved o saved_with_drops dopo draining.
+4. Solo dopo l’esito finale richiedere ancora `BENCH_BOOT`.
+
+Se l’esito arriva prima del secondo marcatore di STOP, mantenere il
+file originale e ripetere il banco. Il formato accetta solo l’ordine
+descritto. Da firmware/os con una copia locale del file finalizzato,
+conservando il nome assegnato dalla scheda, eseguire
+
+```bash
+python3 -B tools/check_trip_timing.py "$DIR/tempo.jsonl" "$DIR/$FILE"
+```
+
+Il limite del file USB è 64 KiB. Il codice 1 con `inconclusive`
+indica evidenze mancanti, discordanti o non utilizzabili. Il codice 0
+con `compatible_windows` indica continuità dei marcatori USB e coerenza
+dei limiti V1, del nome e del controllo d’integrità. Non identifica
+univocamente il file fra avvii diversi. Conservare insieme gli originali.
+
+Per ogni gruppo i limiti poll_min_ms e poll_max_ms sottraggono l’età
+dell’interrogazione IMU dai due uptime USB. Se differiscono, v1_at_poll
+resta indeterminate. Altrimenti fix, break e no_record descrivono solo
+la presenza di un record allo stesso millisecondo nel file candidato.
+Leggere anche imu. Un poll stale o fallito non è una misura valida.
+gnss_at_query riguarda la lettura della console e non il momento del
+poll. Nessuna interpolazione, stima di latenza o conversione UTC.

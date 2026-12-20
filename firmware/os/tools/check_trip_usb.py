@@ -8,7 +8,7 @@ import sys
 from gnss_log_timeline import MAX_FORWARD_MS, timeline, validated_gnss
 
 
-def check(row, path, expected):
+def check(row, path, expected, *, inspect_times=None):
     if not isinstance(row, dict):
         raise ValueError("expected one USB result object")
     if row == {"error": "gnss_trip_write_failed"}:
@@ -25,7 +25,11 @@ def check(row, path, expected):
         pattern = rf"gnss_{info['start_ms']}(?:_(?:[1-9]|1[0-5]))?[.]bin"
         if not info["records"] or not re.fullmatch(pattern, path.name):
             raise ValueError("empty trip, invalid suffix or mismatched recording start")
-        fixes = sum(point is not None for _, _, point, _ in timeline(info, raw, MAX_FORWARD_MS))
+        fixes = 0
+        for offset, _, point, _ in timeline(info, raw, MAX_FORWARD_MS):
+            fixes += point is not None
+            if inspect_times is not None:
+                inspect_times(info["start_ms"], info["end_ms"], offset, point is not None)
     if not fixes:
         raise ValueError("no positions in saved trip")
     if expected is not None and fixes + drops != expected:
