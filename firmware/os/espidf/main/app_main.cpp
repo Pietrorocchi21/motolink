@@ -46,7 +46,7 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #include "motolink/gnss_storage_probe.hpp"
 #endif
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 #include "motolink/bench_route_import.hpp"
 #ifndef MOTOLINK_STORAGE_MOUNT_PATH
 #define MOTOLINK_STORAGE_MOUNT_PATH "/sdcard"
@@ -147,7 +147,7 @@ constexpr unsigned raster_band_rows = motolink::NavigationBandRaster::max_rows;
 // One static band, no full framebuffer, not DMA memory. Only the main task
 // uses this buffer, on request or when the demo frame changes.
 uint16_t raster_scratch[raster_size * raster_band_rows];
-#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 // Both digest sinks consume the main task's scratch synchronously.
 void mark_trip_band(unsigned row, unsigned rows) {
   static_assert(raster_size == 240, "Recorder strip requires the bench dial");
@@ -160,11 +160,12 @@ void mark_trip_band(unsigned row, unsigned rows) {
 #endif
 }
 #endif
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 using LocalImport = motolink::BenchRouteImport<8>;
 LocalImport local_route(async_trip, raster_size, raster_scratch, raster_size * raster_band_rows);
 uint64_t local_request = 0;  // Main task only.
 
+#if !CONFIG_MOTOLINK_IMU_ENABLED
 bool local_digest(uint32_t& hash) {
   hash = 2166136261u;
   for (unsigned row = 0; row < raster_size;) {
@@ -173,7 +174,7 @@ bool local_digest(uint32_t& hash) {
     const bool valid = band.row == row && band.rows && band.rows <= raster_band_rows &&
                        band.words == band.rows * raster_size;
     if (valid) {
-#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
       mark_trip_band(row, band.rows);
 #endif
       for (size_t i = 0; i < band.words; ++i) {
@@ -186,6 +187,7 @@ bool local_digest(uint32_t& hash) {
   }
   return true;
 }
+#endif
 #endif
 
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE && CONFIG_MOTOLINK_IMU_ENABLED
@@ -205,6 +207,9 @@ motolink::DisplayCommitResult pump_demo(const motolink::NavigationFrame& frame,
   // A bounded amount of work per loop, even with an always-ready sink.
   const auto result = output.try_present(generation, frame, &obs, 8,
       [&](unsigned row, unsigned, const uint16_t* pixels, std::size_t count) {
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+        mark_trip_band(row, count / raster_size);
+#endif
 #ifdef TEST_NAV_LINK
         if (!demo_sink_ready(generation, row, pixels, count)) return false;
 #ifdef TEST_SOAK
@@ -236,7 +241,7 @@ bool raster_digest(const motolink::NavigationFrame& frame,
       const uint16_t* pixels, std::size_t count) {
     if (row != next_row || rows == 0 || rows > raster_band_rows ||
         count != rows * raster_size) return false;
-#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (live) mark_trip_band(row, rows);
 #endif
     for (std::size_t i = 0; i < count; ++i) {
@@ -265,7 +270,7 @@ void sd_task(void*) {
       if (!async_trip.sync_open_log()) ESP_LOGE(tag, "Storage flush failed");
     }
     bool operated = async_trip.service_one();
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (!operated) operated = local_route.service(MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX");
 #endif
     // Refresh space in idle windows, not between queued writes.
@@ -564,7 +569,7 @@ void command(const char* line, uint32_t now, uint32_t modules) {
     if (async_trip.busy()) std::puts("{\"error\":\"nav_raster_trip_busy\"}");
     else print_navigation_replay(now, motolink::NavigationLayout::minimap, true, true);
 #endif
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
   } else if (std::strcmp(line, "GPX_LOAD 3 LEFT") == 0) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
     else if (local_request || !(local_request = local_route.request(3, motolink::TurnCue::left)))
@@ -972,11 +977,13 @@ extern "C" void app_main() {
     }
 
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    bool published = false;
     if (local_request) {
       const auto result = local_route.publish(local_request, now);
       if (result == LocalImport::Result::published || result == LocalImport::Result::failed) {
-        if (result == LocalImport::Result::published) std::puts("{\"gpx\":\"loaded\"}");
+        published = result == LocalImport::Result::published;
+        if (published) std::puts("{\"gpx\":\"loaded\"}");
         else {
           const auto failure = local_route.last_failure();
           const char* reason = failure == LocalImport::Failure::missing ? "gpx_missing" :
@@ -995,10 +1002,14 @@ extern "C" void app_main() {
 #endif
     static motolink::NavigationFrame last{};
     static bool rendered = false;
-#if CONFIG_MOTOLINK_TRIP_MARK_BENCH
+#if CONFIG_MOTOLINK_TRIP_MARK_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     static auto last_mark = motolink::TripBadge::Mark::none;
-    if (last_mark != trip_badge.mark()) rendered = false;
+    const bool mark_changed = last_mark != trip_badge.mark();
+    if (mark_changed) rendered = false;
     last_mark = trip_badge.mark();
+#endif
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    if (published) rendered = false;
 #endif
     const bool changed = frame.status != last.status || frame.layout != last.layout ||
                          frame.route != last.route || frame.sequence != last.sequence;
@@ -1010,15 +1021,26 @@ extern "C" void app_main() {
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
       // Finish a bounded transfer across position updates of the same maneuver.
       // A status change (especially loss of fix) supersedes it immediately.
-      static motolink::MapObservation drawing{};
-      const bool restart = !started || rendered || frame.status != last.status ||
+      const bool restart =
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+                           published || mark_changed ||
+#endif
+                           !started || rendered || frame.status != last.status ||
                            frame.layout != last.layout || frame.route != last.route ||
                            frame.maneuver != last.maneuver || frame.cue.turn != last.cue.turn;
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+      if (restart) last = frame;
+      const auto result = local_route.draw(restart, [&](const motolink::MapObservation& obs) {
+        return pump_demo(last, obs, restart, digest);
+      });
+#else
+      static motolink::MapObservation drawing{};
       if (restart) {
         last = frame;
         drawing = demo.geometry(); // The route arrays have static lifetime.
       }
       const auto result = pump_demo(last, drawing, restart, digest);
+#endif
 #else
       const bool restart = !started || rendered || changed;
       if (restart) last = frame;
@@ -1029,7 +1051,7 @@ extern "C" void app_main() {
       rendered = result == motolink::DisplayCommitResult::committed;
       const bool pending = result == motolink::DisplayCommitResult::busy;
 #else
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
       rendered = local_digest(digest);
 #else
       rendered = raster_digest(frame, demo.geometry(), digest, true);

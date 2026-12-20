@@ -220,4 +220,11 @@ config MOTOLINK_POWER_ADC_CHANNEL
     default 0
     depends on MOTOLINK_POWER_MONITOR
 
+config MOTOLINK_N16R8_GPX_BENCH
+    bool "Local GPX and recorder strip on the N16R8 navigation bench"
+    depends on MOTOLINK_N16R8_CANDIDATE && MOTOLINK_N16R8_BLE_BENCH
+    depends on MOTOLINK_GNSS_DEMO_ROUTE && MOTOLINK_GNSS_TRIP_ASYNC_BENCH
+    depends on MOTOLINK_IMU_ENABLED && MOTOLINK_BLE_ENABLED && !MOTOLINK_CAN_ENABLED
+    default n
+
 endmenu

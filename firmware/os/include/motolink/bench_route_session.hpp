@@ -23,6 +23,9 @@ class BenchRouteSession {
     if (!slots_[next_].valid() || output_.pending()) return false;
     output_.invalidate();
     have_frame_ = false;
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    drawing_ = {};  // Drop references before returning the old slot to the worker.
+#endif
     demo_.reset_route(now);
     next_ ^= 1;
     slots_[next_].begin();
@@ -46,6 +49,14 @@ class BenchRouteSession {
     return frame_;
   }
 
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  template<class Sink> auto draw(bool restart, Sink&& sink) {
+    // Retain only the projection for the current bounded redraw. The sink
+    // consumes each band synchronously and must not retain route references.
+    if (restart) drawing_ = demo_.geometry();
+    return sink(drawing_);
+  }
+#endif
   NavigationBandLease::Band acquire() {
     if (!have_frame_) return {};
     return output_.acquire(generation_, frame_, &demo_.geometry());
@@ -54,6 +65,9 @@ class BenchRouteSession {
   bool complete(uint64_t ticket, bool delivered) { return output_.complete(ticket, delivered); }
 
  private:
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  MapObservation drawing_{};
+#endif
   BenchGpx slots_[2];
   GnssDemoRoute demo_;
   NavigationBandLease output_;

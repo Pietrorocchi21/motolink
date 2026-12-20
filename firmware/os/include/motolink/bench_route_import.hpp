@@ -90,6 +90,11 @@ class BenchRouteImport {
   NavigationFrame snapshot(const Nmea& receiver, uint32_t now) {
     return session_.snapshot(receiver, now);
   }
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  template<class Sink> auto draw(bool restart, Sink&& sink) {
+    return session_.draw(restart, sink);
+  }
+#endif
   NavigationBandLease::Band acquire() { return session_.acquire(); }
   bool complete(uint64_t ticket, bool delivered) { return session_.complete(ticket, delivered); }
 
