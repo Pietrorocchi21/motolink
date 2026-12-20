@@ -4,6 +4,7 @@
 #include "motolink/gnss_storage_probe.hpp"
 #include "motolink/gnss_trip_session.hpp"
 #include "motolink/gnss_trip_writer.hpp"
+#include "motolink/gnss_demo_route.hpp"
 #include <chrono>
 #include <future>
 #include <thread>
@@ -249,6 +250,7 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
 
   assert(!writer.busy());
   assert(writer.start(20000) && writer.busy() && !writer.service_one());
+  assert(!writer.request_read());
   assert(fix("101701", 20001, "1") == Offer::queued);
   std::promise<void> blocked, release;
   auto entered = blocked.get_future();
@@ -258,6 +260,7 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   std::thread consumer([&] { assert(writer.service_one()); });
   assert(entered.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
 
+  assert(!writer.request_read());
   // The actual Storage writer is blocked inside fwrite. Capture and STOP
   // must return before we let it continue; enough pressure fills the queue.
   assert(writer.busy());  // The writer is stalled in file I/O.
@@ -385,6 +388,46 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   assert(writer.take_result(result) && result.outcome == Outcome::saved_with_drops && result.dropped == 1);
 
 
+}
+
+static void test_exclusive_read(motolink::Storage& storage) {
+  using Writer = motolink::GnssTripWriter<8>;
+  Writer writer(storage);
+  motolink::Nmea receiver;
+  bool complete = false;
+  assert(writer.request_read() && writer.busy());
+  assert(!writer.start(1) && !writer.request_read());
+  std::promise<void> entered, release;
+  auto resume = release.get_future();
+  std::thread worker([&] {
+    assert(writer.service_read_step([&] {
+      entered.set_value();
+      resume.wait();
+      return Writer::ReadStep::more;
+    }));
+  });
+  entered.get_future().wait();
+  motolink::GnssDemoRoute demo;
+  send(receiver, "GNRMC,120000,A,0000.030,N,00000.000,E,1,0,230324", 50);
+  assert(demo.update(receiver, 50).cue.turn == motolink::TurnCue::right);
+  send(receiver, "GNRMC,120001,A,4500.015,N,01000.000,E,1,0,230324", 100);
+  assert(receiver.navigation(100).valid);
+  assert(writer.offer(receiver, 100) == Writer::Offer::ignored);
+  assert(!writer.start(100) && !writer.request_stop() && !writer.take_read_result(complete));
+  release.set_value();
+  worker.join();
+  assert(!writer.start(101) && !writer.service_one());
+  assert(writer.service_read_step([] { return Writer::ReadStep::complete; }));
+  Writer::Result unused{};
+  assert(!writer.take_result(unused) && !writer.start(102));
+  assert(writer.take_read_result(complete) && complete && !writer.busy());
+  assert(writer.start(103) && writer.request_stop());
+  assert(!writer.request_read() && writer.service_one());
+  assert(!writer.request_read() && writer.take_result(unused));
+  assert(writer.request_read());
+  assert(writer.service_read_step([] { return Writer::ReadStep::failed; }));
+  assert(writer.take_read_result(complete) && !complete && writer.start(104));
+  assert(writer.request_stop() && writer.service_one() && writer.take_result(unused));
 }
 
 int main() {
@@ -549,6 +592,7 @@ int main() {
   assert(exists("imu_81.bin") && exists("evt_80.bin") && exists("imu_80.part"));
   test_gnss_snapshot(storage);
   test_gnss_trip(storage);
+  test_exclusive_read(storage);
   test_async_gnss_trip(storage);
   unmount_error = 1;
   const int before_failed_unmount = unmount_calls;

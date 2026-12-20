@@ -22,6 +22,42 @@ class GnssTripWriter {
 
   explicit GnssTripWriter(Storage& storage) : storage_(storage) {}
 
+  // Optional exclusive read slot. No device caller yet. The single SD
+  // owner supplies one bounded step per turn, retaining its own cursor.
+  enum class ReadStep { more, complete, failed };
+
+  bool request_read() {
+    std::lock_guard<std::mutex> guard(lock_);
+    if (phase_ != Phase::idle) return false;
+    phase_ = Phase::read_pending;
+    return true;
+  }
+
+  template <typename Step>
+  bool service_read_step(Step&& step) {
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      if (phase_ != Phase::read_pending) return false;
+      phase_ = Phase::reading;
+    }
+    // As for writes, never hold the acquisition lock during I/O.
+    // The owner must close its source before returning a terminal result.
+    const auto result = step();
+    std::lock_guard<std::mutex> guard(lock_);
+    phase_ = result == ReadStep::more ? Phase::read_pending :
+             result == ReadStep::complete ? Phase::read_done : Phase::read_failed;
+    return true;
+  }
+
+  // Completion only reports byte transfer. The caller must validate before use.
+  bool take_read_result(bool& complete) {
+    std::lock_guard<std::mutex> guard(lock_);
+    if (phase_ != Phase::read_done && phase_ != Phase::read_failed) return false;
+    complete = phase_ == Phase::read_done;
+    phase_ = Phase::idle;
+    return true;
+  }
+
   bool start(uint32_t now_ms) {
     std::lock_guard<std::mutex> guard(lock_);
     if (phase_ != Phase::idle) return false;
@@ -161,7 +197,7 @@ class GnssTripWriter {
     marker.timestamp_ms = break_ms_;
     return marker;
   }
-  enum class Phase { idle, running, draining, done };
+  enum class Phase { idle, running, draining, done, read_pending, reading, read_done, read_failed };
   void finish(Outcome outcome, Storage::PublishedLog published = {}) {
     file_open_ = false;
     std::lock_guard<std::mutex> guard(lock_);
