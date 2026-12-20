@@ -912,7 +912,8 @@ extern "C" void app_main() {
     static bool rendered = false;
     const bool changed = frame.status != last.status || frame.layout != last.layout ||
                          frame.route != last.route || frame.sequence != last.sequence;
-    if (!rendered || changed) {
+    // Opacity advances between fixes. Finish a partial frame before refreshing it.
+    if (!rendered || changed || frame.minimap_opacity != last.minimap_opacity) {
       uint32_t digest = 0;
 #if CONFIG_MOTOLINK_IMU_ENABLED
       static bool started = false;
@@ -929,8 +930,9 @@ extern "C" void app_main() {
       }
       const auto result = pump_demo(last, drawing, restart, digest);
 #else
-      const auto result = pump_demo(frame, demo.geometry(), !started || changed, digest);
-      last = frame;
+      const bool restart = !started || rendered || changed;
+      if (restart) last = frame;
+      const auto result = pump_demo(last, demo.geometry(), restart, digest);
 #endif
       // A reset discards the partial transfer, including its accumulated digest.
       started = result != motolink::DisplayCommitResult::interrupted;

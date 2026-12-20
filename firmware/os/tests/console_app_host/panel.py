@@ -69,9 +69,11 @@ for tick in (27, 28, 29):
     assert writes[tick] == list(range(0, 128, 16))
 assert 28 not in burst
 for tick, pixels in burst.items():
-    reference = maps if 30 <= tick < 34 or 86 <= tick < 90 else clean
+    reference = maps if 32 <= tick <= 34 or 88 <= tick <= 90 else clean
     assert pixels == reference[tick], tick
-for tick in (30, 86):
+# One simulated second per tick, two ticks per committed frame.
+# The toggle frame preserves the current opacity, the next reaches target.
+for tick in (32, 88):
     assert burst[tick] != clean[tick]
     # Compare all words outside the map inset, including cue, distance and arc.
     for i in range(240 * 240):
@@ -79,12 +81,12 @@ for tick in (30, 86):
         if not (69 <= x <= 171 and 170 <= y <= 209):
             assert burst[tick][2*i:2*i+2] == clean[tick][2*i:2*i+2]
 assert burst[86].count(struct.pack("=H", 0xBAFE)) > 100
-assert burst[90] == clean[90] != maps[90]
-assert burst[34] == clean[34] != maps[34]
+assert burst[92] == clean[92] != maps[92]
+assert burst[36] == clean[36] != maps[36]
 print("PASS: layout burst across maneuver and nonzero arc, exact final pixels")
 if os.getenv("PANEL_EXPORT"):
     with Path(os.environ["PANEL_EXPORT"]).open("xb") as output:
-        for tick in (26, 30, 34, 52, 86, 90):
+        for tick in (26, 32, 36, 52, 88, 92):
             output.write(burst[tick])
 
 series, transfers, reports = run("series", RESET_SERIES="1")

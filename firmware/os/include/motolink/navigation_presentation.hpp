@@ -24,7 +24,8 @@ class NavigationPresentation {
   static constexpr uint32_t minimap_duration_ms = 260;
 
   NavigationFrame draw(const ManeuverTracker& tracker, bool fix_current,
-                       uint32_t now, uint32_t max_age, bool reduced_motion) {
+                       uint32_t now, uint32_t max_age, bool reduced_motion,
+                       bool fade_layout_only = false) {
     const auto state = tracker.snapshot(fix_current, now, max_age);
     if (!fix_current) {
       waiting_for_rematch_ = true;
@@ -56,9 +57,10 @@ class NavigationPresentation {
     }
     route_ = state.route;
     maneuver_ = state.maneuver;
+    const bool continuing = visible_;
     visible_ = true;
     const uint16_t next_map = state.layout == NavigationLayout::minimap ? 10000 : 0;
-    if (reduced_motion) {
+    if (reduced_motion && !(fade_layout_only && continuing)) {
       minimap_from_ = minimap_to_ = next_map;
     } else if (minimap_to_ != next_map) {
       minimap_from_ = minimap_at(now);

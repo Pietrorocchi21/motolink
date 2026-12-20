@@ -37,7 +37,8 @@ assert events[8].startswith("DEMO RGB565 minimap ")
 assert events[7] == "DEMO route none 0 m"
 assert events[9:] == [f"GATT accepted {t}" for t in range(400, 701, 100)]
 blank, arrow, minimap, lost = [events[i].split()[-1] for i in (0, 2, 5, 8)]
-assert blank == lost and len({blank, arrow, minimap}) == 3
+# Fix lost before the next fade frame. The first layout frame must be identical.
+assert blank == lost and arrow == minimap and arrow != blank
 blocked = [s for s in (root / "blocked").read_text().splitlines()
            if s.startswith(("DEMO ", "GATT ", "BUSY "))]
 # The old minimap stops at row 64. The replacement retries row zero while

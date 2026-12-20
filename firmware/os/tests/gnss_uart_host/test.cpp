@@ -345,10 +345,27 @@ static void test_demo_route(bool preview) {
       const auto arrow = pixels;
       assert(view.arc_permyriad && std::count(arrow.begin(), arrow.end(), 0xF79F));
       demo.toggle_layout();
-      auto map = demo.update(parser, now + 1);
+      // Follow the fade on a copy so the next UART fix keeps its original time.
+      auto transition = demo;
+      auto start = transition.update(parser, now);
+      draw(start);
+      assert(pixels == arrow && !start.minimap_opacity);
+      auto middle = transition.update(parser, now + 130);
+      assert(middle.minimap_opacity == 7500);
+      draw(middle);
+      const auto half = pixels;
+      assert(half != arrow);
+      auto reverse = transition;
+      reverse.toggle_layout();
+      draw(reverse.update(parser, now + 130));
+      assert(pixels == half);
+      draw(reverse.update(parser, now + 390));
+      assert(pixels == arrow);
+      auto map = transition.update(parser, now + 260);
       assert(map.cue.turn == turn && map.cue.meters == meters &&
              map.arc_permyriad == view.arc_permyriad && map.minimap_opacity == 10000);
       draw(map);
+      assert(pixels != half);
       if (preview && now == 200) capture();
       assert(std::count(pixels.begin(), pixels.end(), 0xCEBF));
       for (unsigned i = 0; i < pixels.size(); ++i) {

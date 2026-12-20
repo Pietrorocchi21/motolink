@@ -134,6 +134,9 @@ void replay(bool interrupted) {
     std::snprintf(line, sizeof line, "$%s*%02X\r\n", body, sum);
     for (const char* p = line; *p; ++p) rx.feed(*p, now);
     const auto a = demo.update(rx, now);
+    auto settled = demo;
+    if (a.layout == NavigationLayout::arrow) settled.toggle_layout();
+    settled.update(rx, now);  // Start the transition at the button event.
     demo.toggle_layout();
     const auto b = demo.update(rx, now);
     assert(a.layout != b.layout && a.arc_permyriad == b.arc_permyriad);
@@ -152,7 +155,8 @@ void replay(bool interrupted) {
     assert(a.status == NavigationFrameStatus::guidance && a.arc_visible && b.arc_visible);
     assert(a.sampled_ms == now && demo.geometry().turn_vertex == vertex);
     MapSlice slice{};
-    assert(make_map_slice(a.layout == NavigationLayout::minimap ? a : b, demo.geometry(), slice));
+    assert(a.minimap_opacity == b.minimap_opacity);
+    assert(make_map_slice(settled.update(rx, now + 260), demo.geometry(), slice));
   };
   // 47.23 m diagonal plus 33.4 m north, rounded up, not the 75 m chord.
   sample("A,0000.000,N,00000.000,E,1,0,230324", TurnCue::right, 81, 2);

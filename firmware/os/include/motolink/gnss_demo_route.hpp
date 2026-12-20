@@ -35,7 +35,7 @@ class GnssDemoRoute {
     }
     if (!fix.valid) geometry_ = {};
     current_ = fix.valid;
-    return display_.draw(tracker_, current_, now, 3000, true);
+    return display_.draw(tracker_, current_, now, 3000, true, true);  // Fade only the map on layout changes.
   }
 
  private:
