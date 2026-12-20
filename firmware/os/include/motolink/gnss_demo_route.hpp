@@ -15,11 +15,7 @@ class GnssDemoRoute {
 
   void switch_itinerary(uint32_t now) {
     west_ = !west_;
-    geometry_ = {};
-    display_ = NavigationPresentation{};
-    tracker_.begin_route(++generation_);
-    // The tracker rejects cached or same-tick samples until a newer fix.
-    tracker_.update(generation_, ++sequence_, 0, {TurnCue::none, 0, now}, true);
+    reset_route(now);
   }
 
   void handle_button(ButtonEvent event, uint32_t now) {
@@ -34,20 +30,32 @@ class GnssDemoRoute {
   const MapObservation& geometry() const { return geometry_; }
 
   NavigationFrame update(const Nmea& receiver, uint32_t now) {
+    return update_for(receiver, now, demo_itinerary(west_));
+  }
+
+ private:
+  friend class BenchRouteSession;
+  void reset_route(uint32_t now) {
+    geometry_ = {};
+    display_ = NavigationPresentation{};
+    tracker_.begin_route(++generation_);
+    // The tracker rejects cached or same-tick samples until a newer fix.
+    tracker_.update(generation_, ++sequence_, 0, {TurnCue::none, 0, now}, true);
+  }
+
+  NavigationFrame update_for(const Nmea& receiver, uint32_t now, const DemoItinerary& route) {
     const auto fix = receiver.navigation(now);
     if (fix.valid && (!current_ || fix.updated_ms != last_sample_)) {
       last_sample_ = fix.updated_ms;
-      observe(fix);
+      observe(fix, route);
     }
     if (!fix.valid) geometry_ = {};
     current_ = fix.valid;
     return display_.draw(tracker_, current_, now, 3000, true, true);  // Fade only the map on layout changes.
   }
 
- private:
-  void observe(const Navigation& fix) {
+  void observe(const Navigation& fix, const DemoItinerary& route) {
     // Local equirectangular projection. Bound before conversion.
-    const auto& route = demo_itinerary(west_);
     const auto& points = route.points;
     const auto& chain = route.chain;
     RoutePosition match{false, 0, 0, fix.updated_ms};

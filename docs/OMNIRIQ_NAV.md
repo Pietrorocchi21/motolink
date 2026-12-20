@@ -118,3 +118,50 @@ Nessun comando o lettore è attivato sul dispositivo. Il parser Python e
 l'attivazione sincrona del banco PC non sono disponibili su ESP32-S3.
 Prima del collegamento servono validazione a memoria limitata sul target,
 gestione degli array ancora in uso dal renderer e prove di latenza e RAM.
+
+### Parser C++ e proprietà delle rotte sperimentali
+
+BenchGpx e BenchRouteSession sono prove compilabili fuori dall'app.
+Nessun profilo le istanzia o importa file automaticamente. La build
+n16r8-nav verifica il percorso esistente dopo il riuso dell'adattatore.
+Per compilare separatamente la prova Xtensa con ESP-IDF 5.4.1 attivo,
+eseguire `bash tests/bench_gpx_size.sh` da firmware/os.
+
+Il sottoinsieme accettato segue tests/demo_track.gpx. Radice semplice
+`<gpx>` o apertura GPX 1.1 come nella fixture (stesso ordine degli
+attributi, creator ASCII semplice). Solo trk, un trkseg, 3–512 elementi
+`<trkpt lat="45.0000" lon="10.0000"/>`. Decimali con parte intera
+da 1 a 3 cifre e frazione facoltativa da 1 a 7 cifre. Spazio bianco
+tra tag. Nessuna dichiarazione XML, estensione, entità o metadato.
+Massimo 65536 byte complessivi e 159 per tag. Le svolte vanno indicate
+separatamente su vertici interni, numerati da uno. I limiti geometrici
+restano 100 km per asse e 1 km per segmento. File GPX più generali
+possono essere accettati dal PC e rifiutati da questa prova.
+
+| Oggetto | Byte PC | Byte ESP32-S3 |
+| --- | ---: | ---: |
+| BenchGpx con array e tag | 8408 | 8400 |
+| Sessione con due aree, adattatore e lease | 17088 | 17040 |
+| Banda esterna RGB565 240 × 16 | 7680 | 7680 |
+
+Misure sizeof e simboli oggetto Xtensa -Os. Il totale target previsto
+è 24720 byte incluse le due aree e una banda. Esclude ricevitore, I/O
+e stack. La prova -fstack-usage indica 80 byte per append e 288 per
+probe_session, singole funzioni senza chiamate annidate. Sul PC,
+tracemalloc attorno a geometry con BytesIO già creato (CPython 3.12.16)
+ha rilevato picchi di 14357 byte per la fixture e 261811 per 512 punti
+sintetici. Sono allocazioni Python, non misure dell'heap della scheda.
+
+Un solo proprietario serializza parsing, pubblicazione e rendering.
+Chiamare begin, feed a blocchi, turn e finish sullo slot libero.
+publish è esplicita e fallisce durante un prestito. Dopo complete con
+ticket corretto serve un nuovo tentativo. La pubblicazione invalida
+quadro e geometria e richiede un fix successivo. snapshot avvia un nuovo
+quadro. acquire e complete avanzano per bande senza esportare puntatori
+agli array della rotta. La prova host confronta il quadro completo con
+una seconda sessione dopo aver riutilizzato lo slot precedente.
+
+Prossimo passo prima dell'attivazione sul dispositivo: definire il
+passaggio esclusivo dello slot dal worker SD al task di rendering,
+verificare le manovre associate e misurare heap e stack sul banco.
+Mai invocare la sessione simultaneamente dai due task.

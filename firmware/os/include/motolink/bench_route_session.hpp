@@ -1,0 +1,58 @@
+#pragma once
+#include "motolink/bench_gpx.hpp"
+#include "motolink/gnss_demo_route.hpp"
+#include "motolink/navigation_band_lease.hpp"
+
+namespace motolink {
+// Bench proof only. Serialize all calls on one owner. No route pointers escape.
+// Keep the session and its caller-owned band alive through transport completion.
+class BenchRouteSession {
+ public:
+  BenchRouteSession(unsigned size, uint16_t* scratch, size_t words)
+      : output_(size, scratch, words) {}
+
+  void begin() { slots_[next_].begin(); }
+  bool feed(const char* bytes, size_t n) { return slots_[next_].feed(bytes, n); }
+  bool turn(size_t point, TurnCue cue) { return slots_[next_].turn(point, cue); }
+  bool finish() { return slots_[next_].finish(); }
+
+  // Retry explicitly after completion. No implicit publication on release.
+  bool publish(uint32_t now) {
+    if (!slots_[next_].valid() || output_.pending()) return false;
+    output_.invalidate();
+    have_frame_ = false;
+    demo_.reset_route(now);
+    next_ ^= 1;
+    slots_[next_].begin();
+    active_ = true;
+    return true;
+  }
+
+  void toggle_layout() { demo_.toggle_layout(); }
+
+  // Snapshot once per requested redraw, not once per band.
+  NavigationFrame snapshot(const Nmea& receiver, uint32_t now) {
+    frame_ = active_ ? demo_.update_for(receiver, now, slots_[next_ ^ 1].view())
+                     : demo_.update(receiver, now);
+    ++generation_;
+    have_frame_ = true;
+    return frame_;
+  }
+
+  NavigationBandLease::Band acquire() {
+    if (!have_frame_) return {};
+    return output_.acquire(generation_, frame_, &demo_.geometry());
+  }
+
+  bool complete(uint64_t ticket, bool delivered) { return output_.complete(ticket, delivered); }
+
+ private:
+  BenchGpx slots_[2];
+  GnssDemoRoute demo_;
+  NavigationBandLease output_;
+  NavigationFrame frame_{};
+  uint32_t generation_ = 0;
+  unsigned next_ = 0;
+  bool active_ = false, have_frame_ = false;
+};
+}  // namespace motolink

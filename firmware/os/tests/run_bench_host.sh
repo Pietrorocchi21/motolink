@@ -120,6 +120,8 @@ c++ -std=c++11 -Wall -Wextra -Werror -I"$tmp" -Iinclude tests/board_readiness_te
 "$tmp/board_readiness"
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/bench_gpx_test.cpp -o "$tmp/bench_gpx"
 "$tmp/bench_gpx"
+c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/bench_route_session_test.cpp src/nmea.cpp -o "$tmp/route_session"
+"$tmp/route_session"
 python3 -B tests/gpx_demo_test.py
 python3 -B tests/gpx_limit_test.py
 python3 -B tests/bench_profile_test.py
