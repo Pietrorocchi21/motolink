@@ -10,9 +10,10 @@ extern "C" void motolink_bench_panel_reset();
 namespace motolink {
 class BenchLcd {
   using Bridge = EspLcdBandBridge;
-  enum class Slot { empty, queued, failed };
+  enum class Slot { empty, queued, sending, failed };
   Bridge bridge_;
   NavigationBandLease::Band band_{};
+  uint32_t queued_generation_ = 0;  // Main task only.
   std::atomic<Slot> slot_{Slot::empty};
   std::atomic<bool> reset_{false};
 
@@ -22,9 +23,10 @@ class BenchLcd {
     return bridge_.attach(panel, io);
   }
 
-  // IO worker alone may block in the SPI driver. Leave queued until it returns.
+  // IO worker alone may block in the SPI driver. Claim the band before reading it.
   void service() {
-    if (slot_.load() == Slot::queued)
+    auto expected = Slot::queued;
+    if (slot_.compare_exchange_strong(expected, Slot::sending))
       slot_.store(bridge_.send(band_) ? Slot::empty : Slot::failed);
   }
   void reset() { reset_.store(true); }
@@ -39,11 +41,21 @@ class BenchLcd {
   template<class Decorate>
   Bridge::Result poll(uint32_t generation, const NavigationFrame& frame,
                       const MapObservation& map, Decorate decorate) {
-    const auto slot = slot_.load();
-    if (slot == Slot::queued) return Bridge::Result::pending;
+    auto slot = slot_.load();
+    if (slot == Slot::queued) {
+      // Only a band never claimed by the worker can be withdrawn. Losing
+      // the race means waiting for driver return AND hardware completion.
+      if (generation == queued_generation_ ||
+          !slot_.compare_exchange_strong(slot, Slot::empty))
+        return Bridge::Result::pending;
+      bridge_.withdrawUnsubmitted(band_.ticket);
+    } else if (slot == Slot::sending) {
+      return Bridge::Result::pending;
+    }
     if (slot == Slot::failed) bridge_.reject();
     return bridge_.dispatch(generation, frame, &map, [&](const NavigationBandLease::Band& band) {
       decorate(band);
+      queued_generation_ = generation;
       band_ = band;
       slot_.store(Slot::queued);
       return true;

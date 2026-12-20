@@ -236,6 +236,15 @@ LCD
     printf 'LCD callback 2 %s\nLCD callback 3 %s\nDEMO RGB565 arrow %s\n' \
       "$expected" "$expected" "$expected" | cmp - "$tmp/completions"
     echo 'PASS: retained RGB565 bands, last-band reset and complete redraw'
+    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    LCD_LAG=1 SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow \
+      > "$tmp/lag.out" 2> "$tmp/lag.events" || { tail "$tmp/lag.events"; exit 1; }
+    cmp "$tmp/frame.out" "$tmp/lag.out"
+    cmp "$tmp/frame-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
+    mv "$tmp/$profile/logs" "$tmp/lag-logs"
+    cmp <(grep '^GATT ' "$tmp/frame.events") <(grep '^GATT ' "$tmp/lag.events")
+    grep -Fxq 'LCD latest GPS missing frame' "$tmp/lag.events"
     echo 'PASS: integrated GPX and isolated LCD fallback'
     BOOT_NVS_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/nvs.out" 2> "$tmp/nvs.events"
     grep -Fq 'NVS init failed:' "$tmp/nvs.events"

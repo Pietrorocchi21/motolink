@@ -339,6 +339,10 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   } else if (tick % 2 == 0) return 0; // Two loop iterations per position.
 #endif
 #if defined(TEST_SD_NAV) || defined(TEST_NAV_LINK)
+#ifdef TEST_PANEL_FRAME
+  if (std::getenv("LCD_LAG") && tick >= 25)
+    return sentence("GNRMC,101525,V,,,,,,,131226,,,N");
+#endif
   if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) return sentence("GNRMC,101503,V,,,,,,,131226,,,N");
 #ifdef TEST_LOCAL_GPX
   const char* position = tick < 3 ? "4500.015,N,01000.000,E" : "4500.024,N,01000.000,E";
@@ -566,7 +570,7 @@ int esp_read_mac(std::uint8_t* mac, int kind) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
 static void (*lcd_entry)(void*);
 #ifdef TEST_PANEL_FRAME
-extern "C" void finish_panel_band();
+extern "C" void finish_panel_band(unsigned);
 #endif
 #endif
 static void (*sd_entry)(void*);
@@ -644,9 +648,11 @@ void vTaskDelay(int ticks) {
   // separately against the same writer and Storage in storage_host.
   if (worker_running) throw WorkerYield{};
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
-  if (lcd_entry) {
+  // Deschedule just the display worker across recording, a layout change
+  // and loss of fix. GNSS and SD keep their original schedule.
+  if (lcd_entry && !(std::getenv("LCD_LAG") && delays >= 12 && delays < 30)) {
 #ifdef TEST_PANEL_FRAME
-    finish_panel_band();
+    finish_panel_band(delays);
 #endif
     worker_running = true;
     try { lcd_entry(nullptr); std::abort(); }
@@ -976,7 +982,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #else
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (delays == 9 || delays == 20) { assert(pattern == LedPattern::triple_blink); return; }
-    const bool live = delays >= 1 && delays <= overflow_last + 2;
+    const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2);
 #else
     const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :
                       std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);

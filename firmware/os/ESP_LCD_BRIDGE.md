@@ -82,3 +82,33 @@ invalidates confirmation and requests a full redraw without cancelling
 DMA. A lost callback leaves the band reserved. Do not destroy or change
 handles while attached. Verify worker stack, SPI timing, reset sequencing
 and native pixel order on the selected hardware.
+
+## Resource comparison and delayed submission
+
+ESP-IDF 5.4.1, ESP32-S3, clean N16R8 GPX builds differing only in
+CONFIG_MOTOLINK_N16R8_LCD_BENCH. All sizes in bytes. The application
+partition is 1048576 bytes in both builds.
+
+| Bridge | App image | App free | .data + .bss | DIRAM including code | LCD stack requested |
+|---|---:|---:|---:|---:|---:|
+| Off | 948896 | 99680 | 62720 | 144519 | 0 |
+| On | 959328 | 89248 | 70536 | 152335 | 4096 |
+
+The 7816 additional static data bytes include the 7680-byte DMA band.
+Main (3584) and gnss_sd (4096) keep their configured stack sizes.
+LCD stack and task control block are runtime allocations only when a
+worker is created. Build figures do not measure runtime free memory.
+
+For the USB memory cycle described in docs/OMNIRIQ_NAV.md, insert
+`BENCH_STACK_LCD` after `BENCH_STACK_SD` before the closing boot marker
+in all three groups. A null result means no worker and makes the LCD
+comparison inconclusive. Zero is a measured minimum. A rejected draw
+leaves the worker alive, so a stack reading does not certify panel health.
+
+A new generation can replace a queued band only before worker ownership.
+Once claimed, driver return and completion are still required. Normal
+position updates on the same maneuver finish the partial frame first.
+The host replay pauses worker scheduling across recording and fix loss.
+It compares all 15 resumed bands to the GPS-missing reference and checks
+GATT events and V1 bytes against the uninterrupted run. This does not
+establish hardware latency or when a physical panel clears old pixels.

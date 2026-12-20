@@ -102,6 +102,9 @@ class EspLcdBandBridge {
   bool confirmed() const { return lease_.confirmed(); }
 
  private:
+  friend class BenchLcd;
+  // Exclusive deferred owner only, after atomically withdrawing unsent work.
+  void withdrawUnsubmitted(uint64_t ticket) { lease_.complete(ticket, false); }
   static_assert(ATOMIC_BOOL_LOCK_FREE == 2, "ISR flag must be lock-free");
   static bool done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t*, void* ctx) {
     static_cast<EspLcdBandBridge*>(ctx)->finished_.store(true);
