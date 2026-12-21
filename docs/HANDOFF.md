@@ -1,5 +1,22 @@
 # MotoLink — HANDOFF per nuovo account ChatGPT / Codex
 
+## Quale ramo consultare
+
+Confronto puntuale con [master a 6b4757c](https://github.com/Pietrorocchi21/motolink/commit/6b4757c2f4e4b77d9bf47368ef571d6f0333bfb9),
+base comune dei due lavori. La [PR mobile #1](https://github.com/Pietrorocchi21/motolink/pull/1)
+era aperta e non integrata al momento del confronto.
+
+| Area | Fonte di lavoro | Cosa conserva l’altro ramo |
+|---|---|---|
+| Firmware | `codex/omniriq-os-audit` a [8c04d04](https://github.com/Pietrorocchi21/motolink/tree/8c04d04cf3e12555a55c6adf2e9cbee0e7c7dc88/firmware/os), 116 commit oltre la base | La PR conserva l’albero firmware di master. I 280 percorsi firmware modificati sul ramo di banco sono tutti in `firmware/os`. |
+| Android e iOS | `codex/motolink-mobile-baseline` a [585f681](https://github.com/Pietrorocchi21/motolink/tree/585f681398b421de9e6b6dd3b1abecbe3dda2831/app), 3 commit oltre la base. Consultare `app/android`, `app/ios` e `app/src` insieme. | Qui `app` e `api` coincidono con master. La PR contiene anche modifiche API, CI e gitignore. La presenza dei progetti nativi non certifica una build o la ricezione BLE. |
+| Documentazione | Su questo ramo usare le guide `docs/OMNIRIQ_*.md`, [GATT](protocol.md) e [roadmap](roadmap.md). Per la companion seguire la [guida della PR](https://github.com/Pietrorocchi21/motolink/blob/585f681398b421de9e6b6dd3b1abecbe3dda2831/app/README.md). | La PR aggiorna anche `docs/architecture.md` e `docs/decisions.md`. Qui restano le versioni di master. |
+
+I soli file modificati da entrambe le parti rispetto alla base sono
+`README.md`, `docs/HANDOFF.md` e `docs/roadmap.md`. In una futura revisione
+conservare le evidenze di entrambi i rami. I sorgenti hanno modifiche su
+percorsi distinti. La compatibilità operativa tra app e dispositivo resta da provare.
+
 ## Profili firmware del ramo codex/omniriq-os-audit
 
 Il percorso mantenuto per il banco è `firmware/os`. Con ESP-IDF 5.4.1
