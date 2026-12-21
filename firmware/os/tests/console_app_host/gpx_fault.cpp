@@ -1,4 +1,4 @@
-// Host only. Fail the second import after three real 64-byte worker reads.
+// Host only. Inject EIO after three real 64-byte worker reads.
 #include <cassert>
 #include <cerrno>
 #include <cstdio>
@@ -40,8 +40,10 @@ extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
   }
   FILE* source = __real_fopen(path, mode);
   static unsigned attempt = 0;
-  if (std::getenv("GPX_FAULT") && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX")
-      && ++attempt == 2) {
+  const auto moving = std::getenv("GPX_MOVING");
+  const bool first = moving && !std::strcmp(moving, "load");
+  if ((first || std::getenv("GPX_FAULT")) && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX")
+      && ++attempt == (first ? 1u : 2u)) {
     assert(source && !std::strcmp(mode, "rb"));
     cookie_io_functions_t ops{};
     ops.read = read_chunk;

@@ -102,6 +102,47 @@ assert all(p['fix_quality'] == '1' and float(p['latitude_deg']) == 45.00045 and
 VERIFY_RECOVERY
     echo 'PASS: GPX missing, mid-read EIO, close, retained route, V1 points and same-boot retry'
     mv "$tmp/$profile/logs" "$tmp/gpx-fault-logs"
+    GPX_MOVING=reference "$tmp/local" trip-overflow > "$tmp/reference" 2>&1
+    GPX_MOVING=load "$tmp/local" trip-overflow > "$tmp/moving" 2>&1
+    python3 -B tools/export_gnss_log_v1.py "$tmp/$profile"/logs/*.bin > "$tmp/moving-points"
+    python3 -B - "$tmp/reference" "$tmp/moving" "$tmp/moving-points" <<'VERIFY_MOVING'
+import csv
+import sys
+from pathlib import Path
+
+def frames(path):
+    ticks, pending = [], []
+    for line in Path(path).read_text().splitlines():
+        if line.startswith("end "):
+            assert line == f"end {len(ticks)}"
+            ticks.append(pending)
+            pending = []
+        elif line.startswith(("DEMO ", "GPX ", "{")):
+            pending.append(line)
+    assert len(ticks) == 28
+    return ticks
+
+reference, moving = map(frames, sys.argv[1:3])
+def display(tick):
+    return [line for line in tick if line.startswith("DEMO ")]
+
+# Compare every frame checksum and cue transition until the successful publication.
+assert list(map(display, moving[:19])) == list(map(display, reference[:19]))
+assert '{"gpx":"queued"}' in moving[5]
+for tick, cue in [(5, "right 23"), (7, "left 90"), (8, "left 67"), (9, "none 0"), (10, "left 45")]:
+    assert f"DEMO route {cue} m" in moving[tick]
+assert display(moving[9]) == display(moving[3])
+assert moving[12][:3] == ["GPX injected EIO", "GPX reader closed", '{"error":"gpx_io"}']
+assert '{"gpx":"queued"}' in moving[13]
+assert [i for i, tick in enumerate(moving) if '{"gpx":"loaded"}' in tick] == [19]
+assert display(moving[19]) == ["DEMO RGB565 arrow 751f3d6f"]
+assert "DEMO route left 67 m" in moving[20]
+assert '{"gnss_trip":"saved","file":"gnss_21000.bin","dropped":0}' in moving[26]
+points = csv.DictReader(Path(sys.argv[3]).read_text().splitlines())
+assert [int(p["uptime_ms"]) for p in points] == [22000, 23000, 24000]
+VERIFY_MOVING
+    echo 'PASS: live turn and GPS loss during paused GPX read, EIO, fresh retry and V1 recording'
+    mv "$tmp/$profile/logs" "$tmp/moving-logs"
     cmp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     printf '<gpx>' > "$tmp/$profile/DEMO.GPX"
     "$tmp/local" trip-overflow > "$tmp/bad" 2>&1

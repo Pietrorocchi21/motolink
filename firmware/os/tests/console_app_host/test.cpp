@@ -240,6 +240,14 @@ Read overflow_console(std::size_t tick) {
   if (tick == 33) return bytes("GNSS_TRIP_DISPLAY\n");
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (const auto moving = std::getenv("GPX_MOVING")) {
+    if (std::strcmp(moving, "load")) return bytes("");
+    if (tick == 5) return bytes("GPX_LOAD 3 LEFT\n");
+    if (tick == 13) return bytes("GPX_LOAD 3 LEFT\n");
+    if (tick == 21) return bytes("GNSS_TRIP_START\n");
+    if (tick == 25) return bytes("GNSS_TRIP_STOP\n");
+    return bytes("");
+  }
   if (std::getenv("BENCH_COPY"))
     return tick == 0 || tick == 8 || tick == 12 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
   if (std::getenv("GPX_FAULT")) {
@@ -333,7 +341,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 21 || tick == 24) return 0;
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-  if (tick < overflow_first || tick > ((std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY")) ? 27u : 7u)) return 0;
+  if (tick < overflow_first || tick > ((std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY")) ? 27u : 7u)) return 0;
 #else
   if (tick < overflow_first || tick > overflow_last) return 0;
 #endif
@@ -368,6 +376,14 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) return sentence("GNRMC,101503,V,,,,,,,131226,,,N");
 #ifdef TEST_LOCAL_GPX
   const char* position = tick < 3 ? "4500.015,N,01000.000,E" : "4500.024,N,01000.000,E";
+  if (std::getenv("GPX_MOVING") && tick < 18) {
+    if (tick == 9) return sentence("GNRMC,101509,V,,,,,,,131226,,,N");
+    position = tick < 5 ? "0000.036,N,00000.000,E" :
+               tick == 5 ? "0000.048,N,00000.000,E" :
+               tick == 6 ? "0000.060,N,00000.000,E" :
+               tick == 7 ? "0000.060,N,00000.012,E" :
+               tick == 8 ? "0000.060,N,00000.024,E" : "0000.060,N,00000.036,E";
+  }
   if (const auto start = std::getenv("CROSSING_START")) {
     if (tick == 1 && !std::strcmp(start, "cross")) position = "4500.024,N,01000.000,E";
     // First recovery is 1.86 m north of the crossing, still ambiguous.
@@ -725,6 +741,12 @@ void vTaskDelay(int ticks) {
     std::fprintf(stderr, "paused %u\n", delays);
   } else
 #endif
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  // Leave the proposed route half read through the turn and the invalid RMC.
+  if (std::getenv("GPX_MOVING") && delays >= 7 && delays <= 9) {
+    assert(sd_entry);
+  } else
+#endif
   if (sd_entry && (!test_capacity_age || delays == 0 || delays >= 4) &&
       (!test_restart_guard || delays != 15) &&
       (!test_trip_overflow ||
@@ -1031,7 +1053,9 @@ void StatusLed::set_pattern(LedPattern pattern) {
     if (!delays && std::getenv("MARK_MAP")) { assert(pattern == LedPattern::triple_blink); return; }
     const bool live = delays >= 1 && delays != 3;
 #elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-    const bool live = delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY") || delays <= 10) && delays != 3;
+    const bool live = std::getenv("GPX_MOVING") ?
+        delays >= 1 && delays != 3 && delays != 9 :
+        delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY") || delays <= 10) && delays != 3;
 #else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #endif
