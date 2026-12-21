@@ -67,11 +67,17 @@ class BenchRouteImport {
     if (!ready_) {
       // Acquire the slot only after the worker has finished parsing and closed.
       if (!writer_.take_read_result(ready_)) return Result::reading;
-      if (!ready_) {
-        last_failure_ = worker_failure_;  // Synchronized by take_read_result.
-        ticket_ = 0;
-        return Result::failed;
-      }
+    }
+    // Drain the worker before reusing its slot, even after a newer selection.
+    if (superseded_) {
+      ready_ = superseded_ = false;
+      ticket_ = 0;
+      return Result::stale;
+    }
+    if (!ready_) {
+      last_failure_ = worker_failure_;  // Synchronized by take_read_result.
+      ticket_ = 0;
+      return Result::failed;
     }
     return Result::ready;
   }
@@ -85,7 +91,10 @@ class BenchRouteImport {
     return Result::published;
   }
 
-  void handle_button(ButtonEvent event, uint32_t now) { session_.handle_button(event, now); }
+  void handle_button(ButtonEvent event, uint32_t now) {
+    if (ticket_ && event == ButtonEvent::double_click) superseded_ = true;
+    session_.handle_button(event, now);
+  }
   void toggle_layout() { session_.toggle_layout(); }
   NavigationFrame snapshot(const Nmea& receiver, uint32_t now) {
     return session_.snapshot(receiver, now);
@@ -106,6 +115,6 @@ class BenchRouteImport {
   size_t vertex_ = 0;
   TurnCue cue_ = TurnCue::none;
   uint64_t serial_ = 0, ticket_ = 0;
-  bool ready_ = false;
+  bool ready_ = false, superseded_ = false;
 };
 }  // namespace motolink

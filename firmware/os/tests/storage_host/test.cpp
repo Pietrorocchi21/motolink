@@ -479,6 +479,22 @@ static void test_route_import(motolink::Storage& storage) {
     assert(importer.snapshot(receiver, 61).cue.turn == TurnCue::left);
     assert(redraw() == reference);
   }
+  // A newer explicit itinerary selection wins even if the old read succeeds.
+  const auto late = importer.request(3, TurnCue::right);
+  assert(late && importer.service(path));
+  assert(importer.publish(late, 62) == Result::reading);
+  assert(importer.snapshot(receiver, 62).cue.turn == TurnCue::left);
+  importer.handle_button(ButtonEvent::double_click, 63);
+  const auto selected = importer.snapshot(receiver, 63).route;
+  assert(!importer.request(3, TurnCue::left));
+  while (importer.service(path)) {}
+  assert(importer.publish(late, 64) == Result::stale);
+  assert(importer.snapshot(receiver, 64).route == selected);
+  const auto next = importer.request(3, TurnCue::left);
+  assert(next && next != late);
+  while (importer.service(path)) {}
+  assert(importer.publish(next, 65) == Result::published);
+  assert(importer.publish(late, 66) == Result::stale);
   std::puts("PASS: SD handoff, blocked display, fresh fix and rejected replacement");
 }
 

@@ -1090,9 +1090,12 @@ extern "C" void app_main() {
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     bool published = false;
+    local_route.handle_button(evt, now);
     if (local_request) {
       const auto result = local_route.publish(local_request, now);
-      if (result == LocalImport::Result::published || result == LocalImport::Result::failed) {
+      if (result == LocalImport::Result::stale) {
+        local_request = 0;
+      } else if (result == LocalImport::Result::published || result == LocalImport::Result::failed) {
         published = result == LocalImport::Result::published;
         if (published) std::puts("{\"gpx\":\"loaded\"}");
         else {
@@ -1104,7 +1107,6 @@ extern "C" void app_main() {
         local_request = 0;
       }
     }
-    local_route.handle_button(evt, now);
     const auto frame = local_route.snapshot(gnss, now);
 #else
     static motolink::GnssDemoRoute demo;
