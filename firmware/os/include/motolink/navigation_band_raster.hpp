@@ -91,7 +91,7 @@ class NavigationBandRaster {
         }
         if (guide) {
           if (arrow(frame.cue.turn, px, py) ||
-              label_pixel(label, px, py, 137, label.count <= 5 ? 7 : 4)) color = text;
+              label_pixel(label, px, py, 137, label.count <= 7 ? 7 : 4)) color = text;
         } else if (label_pixel(label, px, py, 103, 5) ||
                    label_pixel(detail, px, py, 140, 4)) {
           color = status_text;
@@ -224,6 +224,18 @@ class NavigationBandRaster {
       label.count = 3;
       return label;
     }
+    // Round without adding to the full uint32_t distance. Keep the same
+    // glyph height across 1.0 km / 999 m, including the decimal carry.
+    const bool km = meters >= 1000;
+    const bool decimal = km && meters < 99950;
+    unsigned fraction = 0;
+    if (decimal) {
+      const auto tenths = meters / 100 + (meters % 100 >= 50);
+      fraction = tenths % 10;
+      meters = tenths / 10;
+    } else if (km) {
+      meters = meters / 1000 + (meters % 1000 >= 500);
+    }
     char reversed[10];
     unsigned n = 0;
     while (meters) {
@@ -231,7 +243,12 @@ class NavigationBandRaster {
       meters /= 10u;
     }
     while (n) label.chars[label.count++] = reversed[--n];
+    if (decimal) {
+      label.chars[label.count++] = '.';
+      label.chars[label.count++] = static_cast<char>('0' + fraction);
+    }
     label.chars[label.count++] = ' ';
+    if (km) label.chars[label.count++] = 'k';
     label.chars[label.count++] = 'm';
     return label;
   }
@@ -260,6 +277,7 @@ class NavigationBandRaster {
       case 'U': return 0x5B6F;
       case 'V': return 0x5B6A;
       case 'Z': return 0x72A7;
+      case 'k': return 0x4975;
       case '.': return 0x0002;
       default: return 0;
     }

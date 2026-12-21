@@ -19,6 +19,46 @@ std::vector<uint16_t> render(const NavigationFrame& frame, unsigned size, unsign
   return pixels;
 }
 
+void check_distance(NavigationLayout layout) {
+  NavigationFrame f{};
+  f.status = NavigationFrameStatus::guidance;
+  f.arc_visible = true;
+  f.arc_permyriad = 2500;
+  f.layout = layout;
+  f.minimap_opacity = layout == NavigationLayout::minimap ? 10000 : 0;
+  f.route = 9; f.sequence = 4; f.maneuver = 3; f.sampled_ms = 80;
+  const auto draw = [&](uint32_t meters) {
+    const int half = static_cast<int>(meters) * 500;
+    const uint32_t chain[] = {0, meters * 500, meters * 1000};
+    const MapPointMm points[] = {{0, 0}, {0, half}, {-half, half}};
+    MapObservation obs{9, 4, 3, {true, 0, 0, 80}, chain, points, 3, 2};
+    f.cue = {TurnCue::left, meters};
+    return render(f, 240, 16, &obs);
+  };
+  const auto base = draw(999);
+  assert((std::count(base.begin(), base.end(), 0x7C39) > 0) ==
+         (layout == NavigationLayout::minimap));
+  for (auto m : {1u, 5u, 999u, 1000u, 1001u, 1050u, 12345u, 99949u, 99950u}) {
+    const auto pixels = draw(m);
+    int top = 240, bottom = 0;
+    for (int i = 0; i < 240 * 240; ++i) {
+      const int y = i / 240;
+      if (y < 120 || y >= 170 || base[i] == accent || (base[i] != text && base[i] != 0x0822))
+        assert(pixels[i] == base[i]);
+      if (y >= 120 && pixels[i] == text) {
+        top = std::min(top, y);
+        bottom = std::max(bottom, y);
+      }
+    }
+    assert(bottom - top + 1 == 33);
+  }
+  const auto km = draw(1000);
+  assert(km != base && km == draw(1049) && km != draw(1050));
+  f.status = NavigationFrameStatus::gps_missing;
+  const auto lost = draw(1000);
+  assert(lost == draw(5) && std::count(lost.begin(), lost.end(), text) == 0);
+}
+
 void check_map(unsigned size) {
   NavigationFrame f{};
   f.status = NavigationFrameStatus::guidance;
@@ -204,6 +244,8 @@ void check(unsigned size) {
 }
 
 int main() {
+  check_distance(NavigationLayout::arrow);
+  check_distance(NavigationLayout::minimap);
   check(128);
   check(240);
   check(256);
