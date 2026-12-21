@@ -1,4 +1,7 @@
+import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +12,22 @@ from inspect_pending_log_v1 import inspect_copy
 
 
 class PendingInspection(unittest.TestCase):
+    def test_crc_valid_but_nonforward_record_ends_prefix(self):
+        from export_gnss_log_v1_test import log, record
+        data = log([record(t, t, 0, 0, 1) for t in (1, 2, 2, 3)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gnss_1.part"
+            path.write_bytes(data)
+            tool = Path(__file__).resolve().parents[1] / "tools/inspect_pending_log_v1.py"
+            result = subprocess.run([sys.executable, "-B", tool, "--copied-part", path,
+                                     "--gnss-points", "--gap-ms", "5000"],
+                                    capture_output=True, check=True)
+            report, *rows = map(json.loads, result.stdout.splitlines())
+            self.assertEqual([row["record"] for row in rows], [1, 2])
+            self.assertIn("record 3", report["stop"])
+            self.assertEqual(report["excluded_bytes"], 44)
+            self.assertEqual(path.read_bytes(), data)
+
     def test_only_explicit_copy_is_examined(self):
         blob = log_blob(bytes(range(22)), record_size=22)
         with tempfile.TemporaryDirectory() as tmp:

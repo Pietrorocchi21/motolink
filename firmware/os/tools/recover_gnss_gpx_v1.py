@@ -11,34 +11,47 @@ from export_gnss_log_v1 import GNSS_RECORD
 from validate_log_v1 import CHUNK_SIZE, HEADER, InvalidLog, validate
 
 
-def recover(path, output, gap_ms):
+def inspect_block(path, block):
     match = LOG_NAME.fullmatch(path.name)
     if not match or match[1].lower() != "gnss" or match[2].lower() != "part":
         raise InvalidLog("expected a copied gnss_<number>.part")
+    size_bytes = info = None
+
+    def snapshot(stream):
+        nonlocal size_bytes, info
+        size_bytes = stream.seek(0, 2)
+        stream.seek(0)
+        header = stream.read(HEADER.size)
+        if len(header) != HEADER.size:
+            raise InvalidLog("truncated header")
+        _, _, size, count, *_ = HEADER.unpack(header)
+        if size != GNSS_RECORD.size or not count:
+            raise InvalidLog("no declared GNSS block to verify")
+        block.write(header)
+        # V1 has one CRC. Never search for a shorter match or resume after a gap.
+        left = count * size
+        while left:
+            chunk = stream.read(min(left, CHUNK_SIZE))
+            if not chunk:
+                raise InvalidLog("truncated block without a verifiable prefix")
+            block.write(chunk)
+            left -= len(chunk)
+        block.seek(0)
+        info = validate(block)
+        return info
+
+    report = inspect(path, match, inspect_pending_copy=True, validator=snapshot)
+    if report["status"] == "unreadable":
+        return report, None, None
+    return report, size_bytes, info
+
+
+def recover(path, output, gap_ms):
     if output.suffix.lower() != ".gpx":
         raise InvalidLog("choose a new .gpx file")
 
     with tempfile.TemporaryFile() as block, tempfile.TemporaryFile(mode="w+", encoding="utf-8") as xml:
-        def snapshot(stream):
-            header = stream.read(HEADER.size)
-            if len(header) != HEADER.size:
-                raise InvalidLog("truncated header")
-            _, _, size, count, *_ = HEADER.unpack(header)
-            if size != GNSS_RECORD.size or not count:
-                raise InvalidLog("no declared GNSS block to verify")
-            block.write(header)
-            # V1 has one CRC. Never search for a shorter match or resume after a gap.
-            left = count * size
-            while left:
-                chunk = stream.read(min(left, CHUNK_SIZE))
-                if not chunk:
-                    raise InvalidLog("truncated block without a verifiable prefix")
-                block.write(chunk)
-                left -= len(chunk)
-            block.seek(0)
-            return validate(block)
-
-        report = inspect(path, match, inspect_pending_copy=True, validator=snapshot)
+        report, _, _ = inspect_block(path, block)
         if report["status"] != "intact_unpublished":
             raise InvalidLog(report["reason"])
         block.seek(0)

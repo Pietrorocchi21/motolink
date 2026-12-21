@@ -41,5 +41,12 @@ with tempfile.TemporaryDirectory() as folder:
             assert [len(s) for s in ET.fromstring(xml).findall(".//{*}trkseg")] == [1, 2]
         else:
             assert not xml
+    result = subprocess.run([sys.executable, "-B", "tools/inspect_pending_log_v1.py",
+                             "--copied-part", root / "gnss_1.part", "--gnss-points",
+                             "--gap-ms", "5000"], capture_output=True, check=True)
+    summary, *points = map(json.loads, result.stdout.splitlines())
+    assert summary["points"] == 3 and not summary["gpx_ready"] and not summary["published"]
+    assert [p["segment"] for p in points] == [1, 2, 2]
+    assert all(p["incomplete"] for p in points)
     assert snapshot(root) == before
     print("PASS: mixed SD copy, one eligible trip, two GPX segments, unchanged originals")

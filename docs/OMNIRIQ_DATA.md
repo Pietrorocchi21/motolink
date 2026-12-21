@@ -66,6 +66,27 @@ simulato N16R8 e verifica due segmenti separati, esclusione di parziali,
 CRC errato e log vuoto, e conservazione degli originali. Resta da confrontare
 una copia di banco con i contatori USB della stessa sessione.
 
+### Consultare una copia GNSS incompleta
+
+Da firmware/os, soltanto su una copia locale stabile, eseguire
+
+```sh
+python3 -B tools/inspect_pending_log_v1.py --copied-part copia/logs/gnss_4100.part --gnss-points --gap-ms 5000
+```
+
+La prima riga JSON riporta i record verificati (anche senza fix), i punti,
+il motivo di arresto e i byte esclusi dal prefisso. Senza record verificati
+si esclude tutto il file. Una dimensione non verificabile vale null.
+Seguono i punti incompleti con segmento e tempo relativo all'avvio della
+registrazione. Tenere privato l'output con le coordinate. Il codice 0 indica
+punti disponibili, 1 nessun punto e 2 uso errato o copia illeggibile.
+
+V1 ha un solo CRC per il blocco di record dichiarato. Senza conteggio
+finalizzato, con blocco troncato o CRC errato non si recuperano punti.
+Dopo la verifica CRC la lettura si ferma al primo record incoerente.
+Una perdita di fix separa i segmenti. Il file resta pending ed escluso
+dal normale export GPX. Queste osservazioni non costituiscono un itinerario.
+
 ## Avvio con NVS non disponibile
 
 In src/board.cpp l'inizializzazione BLE è condizionata dal profilo.

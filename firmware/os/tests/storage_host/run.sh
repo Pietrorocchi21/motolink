@@ -158,6 +158,46 @@ assert intact == dict(file="gnss_4100.part", published=False,
                       status="intact_unpublished", type="gnss", records=1)
 assert damaged["status"] == "invalid" and damaged["published"] is False
 PY
+python3 -B - "$root" "$tmp/part-copies" <<'PYPOINTS'
+import json, subprocess, sys
+from pathlib import Path
+
+tools = Path(sys.argv[1]) / "tools"
+copies = Path(sys.argv[2])
+def points(path, expected):
+    cmd = [sys.executable, "-B", tools / "inspect_pending_log_v1.py",
+           "--copied-part", path, "--gnss-points", "--gap-ms", "5000"]
+    result = subprocess.run(cmd, capture_output=True)
+    assert result.returncode == expected, result
+    summary, *rows = map(json.loads, result.stdout.splitlines())
+    assert summary["incomplete"] and not summary["published"] and not summary["gpx_ready"]
+    assert summary["points"] == len(rows)
+    return summary, rows
+
+failed = copies / "gnss_50.part"
+summary, rows = points(failed, 1)
+assert not rows and summary["verified_records"] == 0 and summary["stop"]
+assert summary["excluded_bytes"] == failed.stat().st_size
+source = copies / "gnss_4100.part"
+summary, rows = points(source, 0)
+assert summary["verified_records"] == 1 and summary["excluded_bytes"] == 0
+assert rows == [dict(incomplete=True, record=1, segment=1, offset_ms=0,
+                     latitude_deg="-12.0000000", longitude_deg="179.0000000")], rows
+raw = source.read_bytes()
+extra = copies / "gnss_4101.part"
+extra.write_bytes(raw + b"tail")
+summary, recovered = points(extra, 0)
+assert rows == recovered and summary["excluded_bytes"] == 4
+assert summary["stop"] == "undeclared trailing bytes"
+for i, bad in enumerate((raw[:-1], raw[:-1] + bytes([raw[-1] ^ 1]) + raw)):
+    path = copies / f"gnss_{4200+i}.part"
+    path.write_bytes(bad)
+    summary, rows = points(path, 1)
+    assert not rows and summary["excluded_bytes"] == len(bad)
+    assert ("truncated" if i == 0 else "CRC32") in summary["stop"]
+    assert path.read_bytes() == bad
+print("PASS: copied .part points after rename failure, no guesses after flush failure or CRC loss")
+PYPOINTS
 test ! -e "$tmp/part-copies/gnss_4100.bin"
 cmp "$tmp/mount/logs/gnss_4100.part" "$tmp/part-copies/gnss_4100.part"
 cmp "$tmp/mount/logs/gnss_50.part" "$tmp/part-copies/gnss_50.part"
