@@ -312,7 +312,7 @@ TIMING
     FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/fast-logs"
     python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
-    for cold in slow missing; do
+    for cold in slow missing finalize; do
       COLD_SD="$cold" MAX_GPX=1 "$tmp/console_app" trip-overflow \
         > "$tmp/$cold.cold" 2> "$tmp/$cold.events" || { tail "$tmp/$cold.events"; exit 1; }
       if [[ -d "$tmp/$profile/logs" ]]; then mv "$tmp/$profile/logs" "$tmp/$cold-logs"; fi

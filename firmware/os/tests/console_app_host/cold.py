@@ -7,7 +7,14 @@ import subprocess
 import sys
 
 root = Path(sys.argv[1])
-for case in ("slow", "missing"):
+
+def rejected(row, reason):
+    result = subprocess.run([sys.executable, "-B", "tools/check_trip_usb.py"],
+                            input=json.dumps(row), text=True, capture_output=True)
+    assert result.returncode == 1 and not result.stdout and reason in result.stderr, result.stderr
+
+
+for case in ("slow", "missing", "finalize"):
     rows = [json.loads(line) for line in (root / (case + ".cold")).read_text().splitlines()]
     events = (root / (case + ".events")).read_text().splitlines()
     before = events[:events.index("mount released")]
@@ -17,6 +24,15 @@ for case in ("slow", "missing"):
     assert "GATT accepted 5000" in events
     pending = {"recorder_ready": False, "reason": "sd_mounting"}
     assert rows[:2] == [pending, {"error": "sd_mounting"}]
+    rejected(rows[1], "SD mount in progress")
+    outcome = {"slow": "saved", "missing": "idle", "finalize": "failed"}[case]
+    assert rows[2] == {"trip_badge": "idle"}
+    assert rows[9] == {"trip_badge": "idle" if case == "missing" else "waiting"}
+    ready = ({"recorder_ready": False, "reason": "sd_not_mounted"}
+             if case == "missing" else {"recorder_ready": True})
+    # Availability and the last trip outcome are independent, even after 8 s.
+    assert rows[-4:] == [ready, {"trip_badge": outcome}] * 2
+    rows = [r for r in rows[:-4] if "trip_badge" not in r]
     assert rows[3] == pending
     assert [(r["fix_state"], r["rmc_accepted"]) for r in rows if "fix_state" in r] == [
         ("current", 1), ("current", 3)]
@@ -25,12 +41,17 @@ for case in ("slow", "missing"):
         absent = {"recorder_ready": False, "reason": "sd_not_mounted"}
         assert rows[5:] == [absent, absent, {"error": "sd_not_mounted"},
                             {"error": "gnss_trip_not_accepting_stop"}]
+        rejected(rows[7], "SD not mounted")
         assert not list(logs.glob("gnss_*"))
         continue
     # Ready twice before a second explicit START. No request survived the mount.
-    assert rows[5:] == [{"recorder_ready": True}, {"recorder_ready": True},
-                        {"gnss_trip": "waiting_for_new_fix"}, {"gnss_trip": "draining"},
-                        {"gnss_trip": "saved", "file": "gnss_6000.bin", "dropped": 0}]
+    assert rows[5:-1] == [ready, ready, {"gnss_trip": "waiting_for_new_fix"}, {"gnss_trip": "draining"}]
+    if case == "finalize":
+        assert rows[-1] == {"error": "gnss_trip_write_failed"}
+        rejected(rows[-1], "SD write or finalization failed")
+        assert not list(logs.glob("*.bin"))
+        continue
+    assert rows[-1] == {"gnss_trip": "saved", "file": "gnss_6000.bin", "dropped": 0}
     trip = logs / "gnss_6000.bin"
     assert list(logs.glob("gnss_*")) == [trip]
     data = subprocess.check_output([sys.executable, "-B", "tools/export_gnss_log_v1.py", trip], text=True)

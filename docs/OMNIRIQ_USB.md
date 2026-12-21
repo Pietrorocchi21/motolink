@@ -356,3 +356,15 @@ il montaggio. Dopo `recorder_ready=true` serve un nuovo comando esplicito.
 La disponibilità iniziale non garantisce il salvataggio. Per la prova SD
 seguire i punti 5 e 6. Misurare anche il margine di stack del worker dopo
 il montaggio nei profili che lo espongono.
+
+Nel profilo `n16r8-nav` leggere anche `GNSS_TRIP_DISPLAY`. Dopo un primo
+START rifiutato il valore resta `idle`. Dopo una finalizzazione fallita
+può risultare `failed` anche con `recorder_ready=true`. La disponibilità
+riguarda il prossimo comando. La lettura dello stato non cancella l’esito
+del viaggio precedente.
+
+Da `firmware/os`, passare una sola risposta USB su standard input a
+`python3 -B tools/check_trip_usb.py`. Per un errore di montaggio il controllo
+spiega il rifiuto e termina con codice 1. Anche un errore di scrittura termina
+con codice 1, con un messaggio distinto. Per confermare un salvataggio servono
+la risposta finale e la copia V1 indicata come argomento.

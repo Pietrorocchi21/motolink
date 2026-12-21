@@ -263,10 +263,14 @@ Read overflow_console(std::size_t tick) {
     return tick == 0 || tick == 1 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
 #endif
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
-  if (std::getenv("COLD_SD")) {
-    if (!tick || tick == 6) return bytes("GNSS_TRIP_READY\nGNSS_TRIP_START\n");
+  if (const auto cold = std::getenv("COLD_SD")) {
+    if (!tick || tick == 6) return bytes("GNSS_TRIP_READY\nGNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
     if (tick == 2 || tick == 5) return bytes("GNSS_STATS\nGNSS_TRIP_READY\n");
-    if (tick == 10) return bytes("GNSS_TRIP_STOP\n");
+    if (tick == 10) {
+      if (!std::strcmp(cold, "finalize")) fail_snapshot_rename = true;
+      return bytes("GNSS_TRIP_STOP\n");
+    }
+    if (tick == 13 || tick == read_count - 1) return bytes("GNSS_TRIP_READY\nGNSS_TRIP_DISPLAY\n");
     return bytes("");
   }
   if (std::getenv("GNSS_PROBE")) {

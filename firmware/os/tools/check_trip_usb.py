@@ -11,6 +11,11 @@ from gnss_log_timeline import MAX_FORWARD_MS, timeline, validated_gnss
 def check(row, path, expected, *, inspect_times=None, gap_ms=MAX_FORWARD_MS):
     if not isinstance(row, dict):
         raise ValueError("expected one USB result object")
+    # START and GPX_LOAD share these errors. Neither reports a trip outcome.
+    if row == {"error": "sd_mounting"}:
+        raise ValueError("SD mount in progress, request refused, no trip outcome")
+    if row == {"error": "sd_not_mounted"}:
+        raise ValueError("SD not mounted, request refused, no trip outcome")
     if row == {"error": "gnss_trip_write_failed"}:
         raise ValueError("SD write or finalization failed, no saved trip confirmed")
     status = row.get("gnss_trip")
@@ -47,4 +52,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(check(json.load(sys.stdin), args.log, args.expected_fixes)))
     except (ValueError, OSError) as exc:
-        parser.exit(1, f"trip check: {exc}\\n")
+        parser.exit(1, f"trip check: {exc}\n")
