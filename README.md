@@ -4,7 +4,19 @@
 
 Il ramo di banco raccoglie in [firmware/os](firmware/os) navigazione a bande, GNSS, BMI270, notifiche BLE e registrazione microSD. I due esempi firmware storici restano separati. Consultare [roadmap](docs/roadmap.md), [mappa candidata](docs/OMNIRIQ_GPIO.md) e [procedura USB](docs/OMNIRIQ_USB.md). Nessuna abilitazione per uso stradale.
 
-Dalla radice con Bash, compilatore C++, Python 3 e Node.js eseguire `python3 scripts/validate_project.py` e `bash firmware/os/tests/run_bench_host.sh`. La suite standard usa dati sintetici. L’anteprima grafica privata è facoltativa ed esclusa. Con ESP-IDF 5.4.1 attivo eseguire `bash firmware/os/tools/build_bench_matrix.sh n16r8-nav n16r8-ble` per compilare senza flash. Il codice Bosch conserva [licenza e condizioni di redistribuzione](firmware/os/third_party/bmi270/LICENSE).
+Dalla radice con Bash, compilatore C++, Python 3 e Node.js eseguire `python3 scripts/validate_project.py` e `bash firmware/os/tests/run_bench_host.sh`. La suite standard usa dati sintetici. L’anteprima grafica privata è facoltativa ed esclusa. Il codice Bosch conserva [licenza e condizioni di redistribuzione](firmware/os/third_party/bmi270/LICENSE).
+
+### Scegliere la prova
+
+Dalla radice, con ESP-IDF 5.4.1 attivo, i comandi seguenti compilano senza accedere alla scheda.
+
+| Obiettivo | Comando o profilo |
+|---|---|
+| Primo banco BMI270 e BLE, senza GNSS o microSD | `bash firmware/os/tools/build_bench_matrix.sh imu` |
+| Banco integrato con GNSS, microSD, navigazione e [cattura USB unica](docs/HANDOFF.md#primo-banco-n16r8-nav-con-una-cattura-usb) | `bash firmware/os/tools/build_bench_matrix.sh n16r8-nav` |
+| Import GPX locale o ponte LCD | Profili sperimentali separati `n16r8-gpx` e `n16r8-lcd`, disattivati di default. Nessun pannello selezionato. |
+
+Prima di confrontare risultati leggere [profili e identificazione della build](docs/HANDOFF.md). La mappa IMU cambia tra il profilo minimo e N16R8. L’accettazione GATT sul dispositivo lascia da verificare la ricezione su iPhone. Le simulazioni e le build non certificano il banco fisico.
 
 MotoLink è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
 
@@ -35,13 +47,13 @@ Il progetto include skill locali in .agents/skills/, istruzioni globali in AGENT
 
 - app/: sorgenti iniziali React Native / TypeScript.
 - api/: server Fastify minimale e route placeholder.
-- firmware/ e motolink/firmware/: sorgenti firmware iniziali in due percorsi distinti; percorso canonico da decidere.
+- `firmware/os` contiene il firmware di banco. `firmware/src/main.cpp` e `motolink/firmware/src/motocan.cpp` sono esempi storici.
 - docs/: requisiti, catalogo, wireframe e documentazione di progetto.
 - .agents/skills/: skill specifiche MotoLink.
 - scripts/: controlli deterministici del repository.
 - .github/workflows/: automazioni CI.
 
-## Stato build e test
+## Stato storico di master al 9 dicembre 2026
 
 Al 9 dicembre 2026 non è stata verificata una build completa. I componenti e i servizi app ispezionati sono in gran parte stub; il repository non mostra una configurazione test automatizzata applicativa completa. Non considerare il progetto pronto per APK o uso su moto finché non vengono completati implementazione, test e prove hardware.
 

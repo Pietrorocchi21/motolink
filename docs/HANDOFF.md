@@ -7,10 +7,21 @@ attivo, dalla radice usare `bash firmware/os/tools/build_bench_matrix.sh PROFILO
 
 | Uso | Profili mantenuti |
 |---|---|
-| Riferimento N16R8 per il primo banco | `n16r8-nav` con GNSS, BMI270, BLE, registrazione SD e navigazione, senza import locale o LCD |
+| Primo banco BMI270 e BLE | `imu` senza GNSS o microSD. Non richiede la configurazione N16R8 |
+| Banco integrato con [cattura USB unica](#primo-banco-n16r8-nav-con-una-cattura-usb) | `n16r8-nav` con GNSS, BMI270, BLE, registrazione SD e navigazione, senza import locale o LCD |
 | Integrazione sperimentale | `n16r8-gpx` aggiunge import USB esplicito da SD e indicatore di registrazione. `n16r8-lcd` aggiunge anche il ponte, senza fornire un pannello |
 | Isolamento di moduli N16R8 | `n16r8-async`, `n16r8-ble` |
-| Prove separate di moduli e navigazione | `imu`, `sd`, `gnss`, `gnss-demo`, `gnss-imu`, `gnss-imu-nav`, `gnss-sd`, `gnss-sd-async`, `gnss-sd-nav` |
+| Prove separate di moduli e navigazione | `sd`, `gnss`, `gnss-demo`, `gnss-imu`, `gnss-imu-nav`, `gnss-sd`, `gnss-sd-async`, `gnss-sd-nav` |
+
+Per il banco minimo compilare dalla radice con
+`bash firmware/os/tools/build_bench_matrix.sh imu`. Conservare privatamente
+il rapporto JSON associato alla build. La matrice usa directory temporanee.
+Verificare il profilo nel rapporto e confrontare `elf_sha256` con la risposta completa di `BENCH_INFO`
+della scheda già predisposta. Fermarsi se il digest non coincide.
+Controllare `IMU_HEALTH`, `IMU_POLL_STATS` e `IMU_NOTIFY_STATS`.
+Il profilo minimo non espone `BENCH_BOOT` e non supporta `--usb-cycle`.
+Verificare la [mappa del profilo](OMNIRIQ_GPIO.md) prima di cambiare build.
+`n16r8-ble` include anche GNSS e SD. Le estensioni GPX e LCD sono opt-in.
 
 L'opzione `n16r8-nav --gpx` compila una rotta nella build. Per l'import
 a runtime usare invece uno dei due profili sperimentali. I vecchi esempi
@@ -63,6 +74,8 @@ La baseline corrente è in [roadmap](roadmap.md). Le note del 9 dicembre sotto d
 Per ripetere le prove seguire il README. La suite PC include 120 cicli simulati, 512 punti di rotta, quattro pause del worker SD e quattro riconnessioni BLE. Sono attese 111 notifiche accettate dall’API simulata e due segmenti da 25 punti. L’assenza di ricezione fisica verificata rimane un limite. Con IDF attivo, `bash firmware/os/tests/bench_images.sh` confronta i due profili sul commit HEAD e rifiuta manifest e immagini scambiati. BENCH_INFO riporta il digest ELF, distinto dall’hash del .bin.
 
 La prova PC integrata satura la coda (8 record, 2 scarti), inietta un errore al secondo append e verifica che il viaggio successivo, avviato esplicitamente, coincida byte per byte con il controllo senza guasto. Il primo file fallito resta .part. BLE simulato e navigazione mantengono la sequenza di riferimento. Prima del banco confermare revisione e moduli, poi seguire [la procedura USB](OMNIRIQ_USB.md). Tenere tracce, log e immagini contenenti coordinate fuori da Git.
+
+## Archivio di master · istruzioni storiche
 
 **Ultimo aggiornamento:** 9 dicembre 2026  
 **Repository:** https://github.com/Pietrorocchi21/motolink  
