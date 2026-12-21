@@ -255,6 +255,13 @@ Read overflow_console(std::size_t tick) {
     return tick == 0 || tick == 1 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
 #endif
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+  if (std::getenv("GNSS_PROBE")) {
+    if (!tick) return bytes("GNSS_RX\nGNSS_STATS\nGNSS_TRIP_START\n");
+    if (tick <= 5) return bytes("GNSS_RX\nGNSS_STATS\n");
+    if (tick == 9 && !std::getenv("UART1_FAIL")) return bytes("GNSS_TRIP_STOP\n");
+    if (tick == 12) return bytes("IMU_STATS\n");
+    return bytes("");
+  }
   if (std::getenv("MIXED_IMU") && (tick == 2 || tick == 11))
     return bytes("BENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\n");
   if (std::getenv("IMU_GAP") && (tick == 2 || tick == 4 || tick == 8 || tick == 11))
@@ -344,6 +351,10 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 51) return sentence("GNRMC,101551,V,,,,,,,131226,,,N");
   if (tick > 51 && tick < 59) return 0;
 #endif
+  if (std::getenv("GNSS_PROBE")) {
+    if (tick == 1) { std::memcpy(dst, "noise", 5); return 5; }
+    if (tick == 2) return sentence("GPRMC,broken");
+  }
   if (std::getenv("FAST_FIX")) {
     if (tick == 6) return sentence("GNRMC,101506,V,,,,,,,131226,,,N");
     if (tick > 6) return 0;
@@ -455,6 +466,7 @@ esp_err_t uart_driver_install(int port, int rx, int tx, int queue, void* handle,
 #else
     assert(queue == 0 && !handle);
 #endif
+    if (std::getenv("UART1_FAIL")) return ESP_ERR_INVALID_STATE;
     gps_installed = true;
     return ESP_OK;
   }
@@ -996,6 +1008,12 @@ void StatusLed::set_pattern(LedPattern pattern) {
       assert(pattern == LedPattern::fast_blink);
       return;
     }
+    if (std::getenv("GNSS_PROBE")) {
+      const auto expected = std::getenv("UART1_FAIL") ? LedPattern::fast_blink :
+          delays >= 5 && delays <= 10 ? LedPattern::heartbeat : LedPattern::breathing;
+      assert(pattern == expected);
+      return;
+    }
     if (std::getenv("BOOT_IMU_FAIL") || std::getenv("BOOT_NVS_FAIL")) { assert(pattern == LedPattern::fast_blink); return; }
 #ifdef TEST_SOAK
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
@@ -1190,7 +1208,7 @@ int main(int argc, char** argv) {
 #endif
 #endif
 #ifdef OMNIRIQ_TEST_GNSS_ACTIVE
-    assert(next_gps_read == read_count);
+    assert(next_gps_read == (std::getenv("UART1_FAIL") ? 0u : read_count));
     if (gps_uart.end() != ESP_OK || gps_installed) return 1;
 #endif
   }

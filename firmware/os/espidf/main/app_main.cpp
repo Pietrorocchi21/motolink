@@ -35,6 +35,9 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #endif
 #include "motolink/navigation_band_commit.hpp"
 #endif
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+#include "motolink/gnss_uart.hpp"
+#endif
 #include "motolink/imu.hpp"
 #include "motolink/imu_telemetry.hpp"
 #include "motolink/ble.hpp"
@@ -605,6 +608,17 @@ void command(const char* line, uint32_t now, uint32_t modules) {
     else std::printf("{\"fix\":true,\"lat\":%.7f,\"lon\":%.7f,\"speed_kmh\":%.2f}\n",
                      nav.latitude, nav.longitude, nav.speed_kmh);
 #if CONFIG_MOTOLINK_GNSS_ENABLED
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+  } else if (std::strcmp(line, "GNSS_RX") == 0) {
+    const auto& rx = motolink::bench_gnss_rx();
+    std::printf("{\"uart_started\":%s,\"rx_bytes\":%llu,\"discarded_bytes\":%llu,"
+                "\"read_errors\":%llu,\"rmc_void\":%lu}\n",
+                modules & motolink::MOD_GNSS ? "true" : "false",
+                static_cast<unsigned long long>(rx.bytes),
+                static_cast<unsigned long long>(rx.discarded),
+                static_cast<unsigned long long>(rx.errors),
+                static_cast<unsigned long>(gnss.latest_explicit_void().sequence));
+#endif
   } else if (std::strcmp(line, "GNSS_STATS") == 0) {
     const char* fix = "no_data";
     switch (gnss.fix_state(now)) {

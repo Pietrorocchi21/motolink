@@ -1,3 +1,6 @@
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 #include "motolink/gnss_uart.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -5,6 +8,10 @@
 #include "motolink/nmea.hpp"
 
 namespace motolink {
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+static BenchGnssRx rx_stats;
+const BenchGnssRx& bench_gnss_rx() { return rx_stats; }
+#endif
 namespace {
 constexpr auto port = UART_NUM_1;
 // Local transport policy: longer than the current accepted-fix freshness
@@ -94,11 +101,18 @@ int GnssUart::poll(Nmea& parser, std::uint32_t now_ms) {
   const int count = uart_read_bytes(port, bytes, sizeof(bytes), 0);
   const bool loss_after = check_events();
   if (count < 0 || count > static_cast<int>(sizeof(bytes))) {
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+    ++rx_stats.errors;
+#endif
     // Drop an incomplete frame after a transport error, not the last full fix.
     parser.discard_partial();
     return -1;
   }
   last_observed_rx_ms_ = now_ms;
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+  rx_stats.bytes += count;
+  if (discard_backlog_) rx_stats.discarded += count;
+#endif
   // Stay quarantined across read errors. Only a zero-byte poll ends the
   // drain; a short positive read does not prove that the queue is empty.
   if (discard_backlog_) {

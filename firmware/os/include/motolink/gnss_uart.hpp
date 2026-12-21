@@ -6,6 +6,14 @@
 namespace motolink {
 class Nmea;
 
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+// One UART1 receiver and console on the board loop. Totals since boot.
+struct BenchGnssRx {
+  std::uint64_t bytes = 0, discarded = 0, errors = 0;
+};
+const BenchGnssRx& bench_gnss_rx();
+#endif
+
 // Owns only the UART1 driver installed by this object. Board task only.
 class GnssUart {
  public:

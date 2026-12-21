@@ -7,7 +7,7 @@ Aprire la console USB-UART0 a 115200 baud, 8N1. Inviare un comando per riga con 
 1. **Build e memoria A** — Inviare `BENCH_INFO` e confrontare tutti i 64 caratteri di `elf_sha256` con il report dell’esatta build installata. Se differiscono fermarsi. Salvare `BENCH_STACK` con `task=main`, `min_free_stack_bytes` e `min_free_internal_heap_bytes`. Annotare `GNSS_TRIP_READY` e l’eventuale motivo di indisponibilità.
 2. **IMU** — Ripetere `IMU` e `IMU_STATS` a riposo e dopo una lieve inclinazione del banco. Attesi `valid=true`, accelerazioni distinte e incremento di `valid_samples`. Registrare separatamente eventuali aumenti di `gyro_range_drops`.
 3. **BLE prima e dopo** — Sul telefono attivare Notify sulla caratteristica IMU del servizio MotoLink definita in `firmware/os/include/motolink/ble.hpp`. Acquisire almeno due frame da 18 byte con timestamp crescente (primi quattro byte little-endian) e accelerazioni distinte dopo inclinazione. Confrontare `IMU_STATS` prima e dopo. `notify_queued` indica solo accettazione locale. Disconnettere BLE, verificare che `valid_samples` continui a crescere, riconnettere e sottoscrivere di nuovo. Ripetere la verifica sul telefono con timestamp successivi. Senza acquisizione sul telefono segnare la ricezione come non verificata.
-4. **GNSS** — Ripetere `GNSS_STATS` e `GNSS`. Attesi `rmc_accepted` crescente, `fix_state=current` e `fix=true`. Annotare `frames_rejected`. In assenza di copertura segnare il fix non verificato. Il percorso sintetico è vicino all’equatore, quindi un fix locale può non produrre svolte.
+4. **GNSS** — Ripetere `GNSS_RX` e `GNSS_STATS` senza acquisire coordinate. Attesi `rmc_accepted` crescente e `fix_state=current`. Annotare `frames_rejected`. In assenza di copertura segnare il fix non verificato. Il percorso sintetico è vicino all’equatore, quindi un fix locale può non produrre svolte.
 5. **SD con BLE sottoscritto** — Solo con `GNSS_TRIP_READY` che restituisce `recorder_ready=true`, inviare `GNSS_TRIP_START`. Dopo `waiting_for_new_fix` attendere nuove posizioni e controllare `GNSS_TRIP_DISPLAY` per `recording`. Verificare che proseguano le notifiche. Inviare una volta `GNSS_TRIP_STOP`. Attendere `saved`, nome file e `dropped=0`. `draining` è transitorio. Scarti, file vuoto o errore non superano la prova. Non togliere alimentazione durante la scrittura.
 6. **Memoria B e integrità** — Ripetere `BENCH_INFO`, `BENCH_STACK` e `GNSS_TRIP_READY`. Verificare identità invariata e registratore libero. Per ogni minimo calcolare A meno B in byte. Zero residuo è un allarme. Sono minimi storici del task principale e somma prudenziale dei minimi delle regioni interne, senza misura dello stack del worker. Dopo arresto sicuro verificare una copia del file con `python3 tools/validate_log_v1.py nomefile.bin` da `firmware/os`. Richiedere CRC valido, tipo gnss e record presenti.
 
@@ -321,3 +321,23 @@ Per ripetere la verifica target con ESP-IDF 5.4.1 usare
 `bash tools/build_bench_matrix.sh gnss-sd-nav n16r8-nav gnss-sd-async`.
 La prova fisica deve verificare anche che il collegamento USB rimanga
 nello stesso avvio e che il file sia leggibile dalla microSD reale.
+
+## Diagnosi UART1 prima del fix
+
+Nel profilo sperimentale n16r8-nav confrontare due coppie di letture nello
+stesso avvio. I contatori sono cumulativi e i comandi sono sequenziali.
+
+- `uart_started=false` indica inizializzazione non riuscita. Un nuovo fix
+  richiede prima un avvio riuscito della UART.
+- Con UART avviata, `rx_bytes` fermo indica che il driver non ha consegnato
+  altri byte. Verificare anche `read_errors`. Un errore di lettura rende
+  inconcludente la diagnosi di silenzio.
+- `rx_bytes` include i byte drenati dopo una discontinuità. Sottrarre
+  l'incremento di `discarded_bytes` per contare quelli inoltrati al parser.
+  Se arrivano byte senza incremento di `rmc_accepted`, possono essere frammenti,
+  messaggi diversi da RMC o dati illeggibili. Controllare `frames_rejected`.
+- `rmc_void` crescente conferma RMC con stato V accettate dal parser.
+  Il ricevitore comunica assenza di fix. Il solo `no_fix` può seguire anche
+  una RMC malformata. `stale` indica una posizione non utilizzabile come attuale.
+
+Queste osservazioni non identificano da sole un guasto elettrico o il baud.
