@@ -406,6 +406,40 @@ assert [e.split()[-1] for e in events if e.startswith("DEMO RGB565")] == [
 print("PASS: integrated GPX straight vertex and both sides")
 PYVERTEX
     mv "$tmp/$profile/logs" "$tmp/vertex-logs"
+    # Earlier eastbound leg crosses the later northbound leg at 45.0004.
+    python3 -B tools/gpx_demo.py tests/crossing_track.gpx --turn 2:right --turn 5:left > "$tmp/local-route/motolink/demo_primary.inc"
+    "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/cross-app"
+    for start in middle cross; do
+      CROSSING_START=$start RECONNECT_GATT=1 "$tmp/cross-app" trip-overflow > "$tmp/$start.out" 2> "$tmp/$start.events"
+      cmp "$tmp/local.out" "$tmp/$start.out"
+      cmp <(grep '^GATT ' "$tmp/local.events") <(grep '^GATT ' "$tmp/$start.events")
+      python3 -B tools/export_gnss_gpx_v1.py "$tmp/$profile/logs/gnss_0.bin" --gap-ms 5000 > "$tmp/$start.gpx"
+      mv "$tmp/$profile/logs" "$tmp/$start-logs"
+    done
+    python3 -B - "$tmp" <<'PYCROSS'
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+root = Path(sys.argv[1])
+# RGB565 digests distinguish checking position from missing GPS.
+checking, missing = "751f3d6f", "790042e9"
+for start in ("middle", "cross"):
+    events = (root / (start + ".events")).read_text().splitlines()
+    cues = [line for line in events if line.startswith("DEMO route")]
+    frames = [line.split()[-1] for line in events if line.startswith("DEMO RGB565 arrow")]
+    middle = start == "middle"
+    prefix = ["DEMO route left 84 m", "DEMO route none 0 m"] if middle else []
+    assert cues == prefix + ["DEMO route left 51 m", "DEMO route none 0 m"], events
+    assert frames == ["a27ec80b" if middle else checking, missing, checking, "972d84a3", missing], events
+    assert events.index("GATT accepted 7000") < events.index("DEMO route left 51 m") < events.index("GATT accepted 8000")
+    segments = ET.parse(root / (start + ".gpx")).findall(".//{*}trkseg")
+    latitudes = [[float(p.get("lat")) for p in segment] for segment in segments]
+    assert [len(s) for s in segments] == [1, 2], latitudes
+    expected = [45.00025 if middle else 45.0004, 45 + .025 / 60, 45.00055]
+    assert all(abs(x-y) < 1e-7 for x, y in zip(latitudes[0]+latitudes[1], expected)), latitudes
+print("PASS: mid-route and crossing starts, ambiguous recovery, fresh left cue and segmented V1")
+PYCROSS
     python3 -B tools/gpx_demo.py tests/curve_track.gpx --turn 3:left > "$tmp/local-route/motolink/demo_primary.inc"
     "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/curve-app"
     VERTEX_FIX=1 "$tmp/curve-app" trip-overflow > "$tmp/curve.out" 2> "$tmp/curve.events"

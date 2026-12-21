@@ -352,6 +352,12 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) return sentence("GNRMC,101503,V,,,,,,,131226,,,N");
 #ifdef TEST_LOCAL_GPX
   const char* position = tick < 3 ? "4500.015,N,01000.000,E" : "4500.024,N,01000.000,E";
+  if (const auto start = std::getenv("CROSSING_START")) {
+    if (tick == 1 && !std::strcmp(start, "cross")) position = "4500.024,N,01000.000,E";
+    // First recovery is 1.86 m north of the crossing, still ambiguous.
+    if (tick == 5) position = "4500.025,N,01000.000,E";
+    if (tick >= 7) position = "4500.033,N,01000.000,E";
+  }
   if (std::getenv("MAX_GPX")) {
 #ifdef TEST_SOAK
     position = tick < 29 ? "4500.015,N,01000.000,E" :

@@ -1,0 +1,10 @@
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Synthetic bench">
+  <trk><trkseg>
+    <trkpt lat="45.0004" lon="9.9990"/>
+    <trkpt lat="45.0004" lon="10.0010"/>
+    <trkpt lat="45.0000" lon="10.0010"/>
+    <trkpt lat="45.0000" lon="10.0000"/>
+    <trkpt lat="45.0010" lon="10.0000"/>
+    <trkpt lat="45.0010" lon="9.9990"/>
+  </trkseg></trk>
+</gpx>
