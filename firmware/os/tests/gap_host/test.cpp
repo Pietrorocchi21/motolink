@@ -55,9 +55,29 @@ int esp_ble_gatts_register_callback(GattCallback cb) { gatt = cb; return ESP_OK;
 int esp_ble_gatts_app_register(uint16_t id) { assert(id == 0); return app_result; }
 int esp_ble_gatts_create_attr_tab(const esp_gatts_attr_db_t* db, esp_gatt_if_t iface, uint16_t n, uint8_t) {
   assert(iface == profile && n == 4);
-  assert(std::memcmp(db[0].desc.value, motolink::SERVICE_UUID, 16) == 0);
-  assert(std::memcmp(db[2].desc.uuid_p, motolink::CHAR_IMU_UUID, 16) == 0);
-  assert(db[2].desc.perm == 0 && db[3].control.auto_rsp == ESP_GATT_RSP_BY_APP);
+  // Independent discovery expectations in ESP-IDF byte order (docs/protocol.md).
+  constexpr uint8_t service_id[16] = {0x4D,0x4F,0x54,0x4F,0x4C,0x49,0x4E,0x4B};
+  constexpr uint8_t imu_id[16] = {0x49,0x4D,0x55,0,0,0,0,0,0,0,0,0,0,0,0,2};
+  auto expect_type = [&](unsigned i, uint16_t type) {
+    assert(db[i].desc.uuid_length == sizeof(type) && db[i].desc.uuid_p);
+    assert(std::memcmp(db[i].desc.uuid_p, &type, sizeof(type)) == 0);
+  };
+  expect_type(0, 0x2800);
+  expect_type(1, 0x2803);
+  expect_type(3, 0x2902);
+  assert(db[0].desc.length == sizeof(service_id) && db[0].desc.value);
+  assert(std::memcmp(db[0].desc.value, service_id, sizeof(service_id)) == 0);
+  assert(db[1].desc.length == 1 && db[1].desc.value);
+  assert(*db[1].desc.value == ESP_GATT_CHAR_PROP_BIT_NOTIFY);
+  const auto& imu = db[2].desc;
+  assert(imu.uuid_length == sizeof(imu_id) && imu.uuid_p);
+  assert(std::memcmp(imu.uuid_p, imu_id, sizeof(imu_id)) == 0);
+  assert(imu.perm == 0 && imu.max_len == 18 && imu.length == 0);
+  const auto& subscription = db[3].desc;
+  assert(db[3].control.auto_rsp == ESP_GATT_RSP_BY_APP);
+  assert(subscription.perm == (ESP_GATT_PERM_READ | ESP_GATT_PERM_WRITE));
+  assert(subscription.length == 2 && subscription.max_len == 2 && subscription.value);
+  assert(subscription.value[0] == 0 && subscription.value[1] == 0);
   return ESP_OK;
 }
 int esp_ble_gatts_start_service(uint16_t handle) { assert(handle == service); return ESP_OK; }
@@ -376,6 +396,8 @@ int main() {
   assert(last_status == ESP_GATT_OK);
   e.read = {cccd, 0, 7, 2}; gatt(ESP_GATTS_READ_EVT, profile, &e);
   assert(last_response.attr_value.len == 2 && last_response.attr_value.value[0] == 1);
+  // Subscribing to IMU must not enable the unregistered NAV path.
+  assert(!ble.notify_nav({}) && notify_calls == 0);
   motolink::ImuPayload sample{}; sample.gx = -123; sample.timestamp_ms = 25;
   motolink::ImuTelemetry telemetry{};
   motolink::ImuSample raw{};
