@@ -2,6 +2,10 @@
 #include <cstring>
 #include <cstdint>
 #include "sdkconfig.h"
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE && CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
+#include <atomic>
+#define OMNIRIQ_WORKER_MOUNT 1
+#endif
 #if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE && CONFIG_MOTOLINK_BENCH_BUILD_ID
 #include "esp_random.h"
 #define MOTOLINK_USB_BOOT_MARKER 1
@@ -162,6 +166,11 @@ unsigned long legacy_capacity(uint64_t bytes) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
 TaskHandle_t sd_worker_handle = nullptr;  // Worker lives until reboot.
 #endif
+#ifdef OMNIRIQ_WORKER_MOUNT
+enum class Mount { pending, failed, ready };
+std::atomic<Mount> mount_result{Mount::pending};
+Mount console_mount = Mount::pending;
+#endif
 bool sd_worker_ready = false;  // Console task only.
 #else
 #if CONFIG_MOTOLINK_GNSS_TRIP_BENCH
@@ -317,8 +326,15 @@ bool raster_digest(const motolink::NavigationFrame& frame,
 
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
 void sd_task(void*) {
-  // Mounting is complete before task creation; no console call touches
-  // Storage afterwards. All potentially slow calls below share one owner.
+#ifdef OMNIRIQ_WORKER_MOUNT
+  // Keep even a stalled mount off the input loop. No retry or media polling.
+  if (mount_result.load() == Mount::pending) {
+    const bool mounted = storage.begin(now_ms());
+    mount_result.store(mounted ? Mount::ready : Mount::failed);
+    if (!mounted) ESP_LOGE(tag, "SD mount failed");
+  }
+  while (mount_result.load() == Mount::failed) vTaskDelay(pdMS_TO_TICKS(1000));
+#endif
   static uint32_t last_sync = now_ms();
   static uint32_t last_cache = last_sync - 1000;
   while (true) {
@@ -641,6 +657,10 @@ void command(const char* line, uint32_t now, uint32_t modules) {
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
   } else if (std::strcmp(line, "GPX_LOAD 3 LEFT") == 0) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
+#ifdef OMNIRIQ_WORKER_MOUNT
+    else if (console_mount != Mount::ready)
+      std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
+#endif
     else if (local_request || !(local_request = local_route.request(3, motolink::TurnCue::left)))
       std::puts("{\"error\":\"gpx_busy\"}");
     else std::puts("{\"gpx\":\"queued\"}");
@@ -665,6 +685,10 @@ void command(const char* line, uint32_t now, uint32_t modules) {
   } else if (std::strcmp(line, "GNSS_TRIP_READY") == 0) {
     // Boot prerequisites, not a media/latency check. No SD access from UART.
     const char* reason = !(modules & motolink::MOD_GNSS) ? "gnss_unavailable"
+#ifdef OMNIRIQ_WORKER_MOUNT
+                       : !sd_worker_ready ? "worker_unavailable"
+                       : console_mount == Mount::pending ? "sd_mounting"
+#endif
                        : !(modules & motolink::MOD_STORAGE) ? "sd_not_mounted"
                        : !sd_worker_ready ? "worker_unavailable"
                        : async_trip.busy() ? "trip_busy" : nullptr;
@@ -682,6 +706,10 @@ void command(const char* line, uint32_t now, uint32_t modules) {
       std::printf("{\"error\":\"gnss_unavailable\"}\n");
     } else if (!sd_worker_ready) {
       std::printf("{\"error\":\"gnss_trip_worker_unavailable\"}\n");
+#ifdef OMNIRIQ_WORKER_MOUNT
+    } else if (console_mount != Mount::ready) {
+      std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
+#endif
     } else if (!async_trip.start(now)) {
       std::printf("{\"error\":\"gnss_trip_busy\"}\n");
     } else {
@@ -940,8 +968,13 @@ extern "C" void app_main() {
   board_cfg.btn_active_low = CONFIG_MOTOLINK_BTN_ACTIVE_LOW;
 
   // Initialize board peripherals
-  const uint32_t modules = motolink::board_init(board_cfg, boot_time,
-                                          &gnss, &imu, &ble, &storage, &can,
+#ifdef OMNIRIQ_WORKER_MOUNT
+  auto* boot_storage = static_cast<motolink::Storage*>(nullptr);
+#else
+  auto* boot_storage = &storage;
+#endif
+  uint32_t modules = motolink::board_init(board_cfg, boot_time,
+                                          &gnss, &imu, &ble, boot_storage, &can,
                                           &motocan, &power, &status_led, &service_btn);
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
   init_lcd();
@@ -951,7 +984,11 @@ extern "C" void app_main() {
 #endif
 
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
+#ifdef OMNIRIQ_WORKER_MOUNT
+  if (CONFIG_MOTOLINK_STORAGE_ENABLED) {
+#else
   if (modules & motolink::MOD_STORAGE) {
+#endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     auto* handle = &sd_worker_handle;
 #else
@@ -986,6 +1023,12 @@ extern "C" void app_main() {
 
   while (true) {
     const uint32_t now = now_ms();
+#ifdef OMNIRIQ_WORKER_MOUNT
+    if (sd_worker_ready && console_mount == Mount::pending) {
+      console_mount = mount_result.load();
+      if (console_mount == Mount::ready) modules |= motolink::MOD_STORAGE;
+    }
+#endif
     core.tick(now);
 
     // Board update (LED, button, BLE, CAN, storage sync)

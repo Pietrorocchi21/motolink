@@ -263,6 +263,12 @@ Read overflow_console(std::size_t tick) {
     return tick == 0 || tick == 1 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
 #endif
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+  if (std::getenv("COLD_SD")) {
+    if (!tick || tick == 6) return bytes("GNSS_TRIP_READY\nGNSS_TRIP_START\n");
+    if (tick == 2 || tick == 5) return bytes("GNSS_STATS\nGNSS_TRIP_READY\n");
+    if (tick == 10) return bytes("GNSS_TRIP_STOP\n");
+    return bytes("");
+  }
   if (std::getenv("GNSS_PROBE")) {
     if (!tick) return bytes("GNSS_RX\nGNSS_STATS\nGNSS_TRIP_START\n");
     if (tick <= 5) return bytes("GNSS_RX\nGNSS_STATS\n");
@@ -662,6 +668,14 @@ extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* fi
 }
 #endif
 struct WorkerYield {};
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+static std::thread mounting;
+void hold_mount() {
+  assert(worker_running);
+  blocked.set_value();
+  resume.get_future().wait();
+}
+#endif
 int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* arg,
                 unsigned priority, void* handle) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
@@ -683,11 +697,22 @@ int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* ar
   ++worker_attempts;
   if (fail_sd_worker) return 0;
   sd_entry = entry;
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  auto step = [] {
+    worker_running = true;
+    try { sd_entry(nullptr); std::abort(); } catch (const WorkerYield&) {}
+    worker_running = false;
+  };
+  if (std::getenv("COLD_SD")) {
+    mounting = std::thread(step);
+    assert(blocked.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+  } else step();
+#endif
   return 1;
 }
 #endif
 void vTaskDelay(int ticks) {
-  assert(ticks == 10);
+  assert(ticks == 10 || (ticks == 1000 && std::getenv("COLD_SD")));
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
   // Deterministic alternate scheduling; concurrent stalled I/O is tested
   // separately against the same writer and Storage in storage_host.
@@ -712,6 +737,14 @@ void vTaskDelay(int ticks) {
   constexpr unsigned resume_writer = overflow_last;
 #endif
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  if (mounting.joinable()) {
+    if (delays == 4) {
+      resume.set_value();
+      mounting.join();
+    }
+    ++delays;
+    return;
+  }
   static std::thread writer;
   if (!schedule_each_tick() && delays == 1) {
     writer = std::thread([] {
@@ -851,28 +884,31 @@ uint32_t board_init(const BoardConfig& config, uint32_t now, Nmea*, Imu*, Ble* b
   (void)ble;
   const uint32_t gps = gps_uart.begin(config.gnss_rx, config.gnss_baud) == ESP_OK ? MOD_GNSS : 0u;
 #ifdef OMNIRIQ_TEST_GNSS_SD
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  assert(!storage);
+#else
   const bool mounted = storage->begin(now);
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
   assert(mounted == !fail_sd_mount);
 #else
   assert(mounted);
 #endif
+#endif
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
-  assert(mounted);
 #ifdef TEST_SD_BLE
   if (std::getenv("BOOT_NVS_FAIL")) {
     assert(!ble->begin(now) && ble->state() == BleState::failed);
-    return gps | MOD_STORAGE | MOD_IMU;
+    return gps | MOD_IMU;
   }
   assert(ble->begin(now));
   subscribe_demo_peer();
   // Keep the fake peer running but withhold board readiness from diagnostics.
   if (std::getenv("USB_BOOT_CASE") && !std::strcmp(std::getenv("USB_BOOT_CASE"), "missing"))
-    return gps | MOD_STORAGE | MOD_IMU;
-  if (std::getenv("BOOT_IMU_FAIL")) return gps | MOD_STORAGE | MOD_BLE;
-  return gps | MOD_STORAGE | MOD_IMU | MOD_BLE;
+    return gps | MOD_IMU;
+  if (std::getenv("BOOT_IMU_FAIL")) return gps | MOD_BLE;
+  return gps | MOD_IMU | MOD_BLE;
 #else
-  return gps | MOD_STORAGE | MOD_IMU;
+  return gps | MOD_IMU;
 #endif
 #else
   return gps | (mounted ? MOD_STORAGE : 0u);
@@ -989,6 +1025,7 @@ static bool view_press() {
 }
 #endif
 ButtonEvent ServiceButton::poll(uint32_t) {
+  if (std::getenv("COLD_SD") && delays == 2) std::fprintf(stderr, "button poll 2\n");
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   if (delays == 9 || delays == 20) return ButtonEvent::short_press;
 #endif

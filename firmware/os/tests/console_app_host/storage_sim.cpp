@@ -18,6 +18,16 @@ int esp_vfs_fat_sdmmc_mount(const char* path, sdmmc_host_t*, sdmmc_slot_config_t
                            esp_vfs_fat_mount_config_t* mount, sdmmc_card_t** out) {
   assert(std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH) == 0);
   assert(slot->width == 1 && !mount->format_if_mount_failed);
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  static unsigned mounts = 0;
+  assert(++mounts == 1);
+  if (const auto cold = std::getenv("COLD_SD")) {
+    extern void hold_mount();
+    hold_mount();
+    std::fprintf(stderr, "mount released\n");
+    if (!std::strcmp(cold, "missing")) return -1;
+  }
+#endif
   if (fail_sd_mount) return -1;
   *out = &card;
   return ESP_OK;

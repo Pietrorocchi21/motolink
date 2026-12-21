@@ -341,3 +341,18 @@ stesso avvio. I contatori sono cumulativi e i comandi sono sequenziali.
   una RMC malformata. `stale` indica una posizione non utilizzabile come attuale.
 
 Queste osservazioni non identificano da sole un guasto elettrico o il baud.
+
+### Avvio a freddo del banco N16R8 con registratore asincrono
+
+Il worker SD tenta il montaggio una sola volta. Consultare `GNSS_TRIP_READY`
+anche se il GPS ha già un fix e la telemetria è attiva.
+
+- `sd_mounting` indica un tentativo ancora in corso. Ripetere la sola verifica di disponibilità.
+- `sd_not_mounted` indica che il tentativo è fallito. La causa fisica resta da verificare a banco spento.
+- `worker_unavailable` indica che il task non è disponibile.
+
+Il firmware scarta le richieste di avvio e di import GPX ricevute durante
+il montaggio. Dopo `recorder_ready=true` serve un nuovo comando esplicito.
+La disponibilità iniziale non garantisce il salvataggio. Per la prova SD
+seguire i punti 5 e 6. Misurare anche il margine di stack del worker dopo
+il montaggio nei profili che lo espongono.
