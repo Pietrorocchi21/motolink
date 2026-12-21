@@ -62,11 +62,13 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     grep -Fxq '{"error":"gpx_missing"}' "$tmp/missing"
     if grep -Fq '"gpx":"loaded"' "$tmp/missing"; then exit 1; fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
-    "$tmp/local" trip-overflow > "$tmp/load" 2>&1 || { cat "$tmp/load"; exit 1; }
+    GPX_COMMAND_CHECK=1 "$tmp/local" trip-overflow > "$tmp/load" 2>&1 || { cat "$tmp/load"; exit 1; }
     python3 -B - "$tmp/load" <<'VERIFY_LOAD'
 import sys
 from pathlib import Path
 lines = Path(sys.argv[1]).read_text().splitlines()
+assert [line for line in lines if line.startswith('{')] == [
+    '{"error":"unknown_command"}', '{"gpx":"queued"}', '{"error":"gpx_busy"}', '{"gpx":"loaded"}']
 expected = ['{"gpx":"queued"}', '{"error":"gpx_busy"}', '{"gpx":"loaded"}',
             'end 6', 'DEMO RGB565 arrow 04617b2f', 'DEMO route left 67 m', 'end 7']
 indices = [lines.index(item) for item in expected]

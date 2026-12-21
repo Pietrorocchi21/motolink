@@ -8,9 +8,10 @@
 #include <vector>
 using namespace motolink;
 
-static void fix(Nmea& receiver, unsigned second, uint32_t now) {
+static void fix(Nmea& receiver, unsigned second, uint32_t now,
+                const char* position = "4500.015,N,01000.000,E") {
   std::string body = "GNRMC,12000" + std::to_string(second) +
-                     ",A,4500.015,N,01000.000,E,1,0,230324";
+                     ",A," + position + ",1,0,230324";
   unsigned checksum = 0;
   for (char ch : body) checksum ^= ch;
   char line[100];
@@ -99,5 +100,42 @@ int main() {
   assert(session.snapshot(receiver, 60).cue.turn == TurnCue::none);
   fix(receiver, 4, 70);
   assert(session.snapshot(receiver, 70).cue.turn == TurnCue::straight);
+  // North, east, north. Supply explicit turns in reverse order to verify
+  // that the session follows vertex order, independent of the input order.
+  auto bends = xml;
+  const std::string last = "45.0010\" lon=\"10.0010";
+  bends.replace(bends.find(last), last.size(), "45.0015\" lon=\"10.0005");
+  auto propose = [&] {
+    session.begin();
+    assert(session.feed(bends.data(), bends.size()));
+    assert(session.turn(4, TurnCue::left));
+  };
+  propose();
+  assert(session.turn(3, TurnCue::right) && session.finish() && session.publish(80));
+  assert(session.snapshot(receiver, 80).cue.turn == TurnCue::none);
+  fix(receiver, 5, 90);
+  const auto first = session.snapshot(receiver, 90);
+  assert(first.cue.turn == TurnCue::right && first.cue.meters == 84);
+  const auto before = drain();
+  for (unsigned index : {0u, 1u, 4u, 5u, 6u}) {
+    propose();
+    assert(!session.turn(index, TurnCue::right));
+    assert(!session.finish() && !session.publish(91));
+    assert(session.snapshot(receiver, 91).route == first.route);
+    assert(drain() == before);
+  }
+  fix(receiver, 6, 100, "4500.060,N,01000.015,E");
+  const auto second = session.snapshot(receiver, 100);
+  assert(second.route == first.route && second.maneuver != first.maneuver);
+  assert(second.cue.turn == TurnCue::left && second.cue.meters == 20);
+  const auto after = drain();
+  // Compare the arrow region with known single-maneuver images from above.
+  const auto arrow = [](const std::vector<uint16_t>& image, const std::vector<uint16_t>& ref) {
+    for (int y = 58; y < 112; ++y)
+      for (int x = 76; x < 164; ++x) assert(image[y*240+x] == ref[y*240+x]);
+  };
+  arrow(before, pixels);
+  arrow(after, original);
+  std::puts("PASS: two explicit turns, rejected replacements and RGB565 arrow sequence");
   std::printf("PASS: delayed map band and explicit replacement, %zu bytes on host\n", sizeof(session));
 }

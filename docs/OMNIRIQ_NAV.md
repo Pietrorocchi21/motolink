@@ -121,9 +121,18 @@ gestione degli array ancora in uso dal renderer e prove di latenza e RAM.
 
 ### Parser C++ e proprietà delle rotte sperimentali
 
-BenchGpx e BenchRouteSession sono prove compilabili fuori dall'app.
-Nessun profilo le istanzia o importa file automaticamente. La build
-n16r8-nav verifica il percorso esistente dopo il riuso dell'adattatore.
+La sessione interna `BenchRouteSession` passa ogni chiamata a `turn` al
+parser `BenchGpx` dopo la chiusura della geometria. Si possono indicare
+più manovre esplicite prima di `finish`, una per vertice interno.
+La guida segue l'ordine dei vertici anche se le manovre sono fornite
+in ordine inverso. Una ripetizione o un indice fuori intervallo invalida
+l'intero candidato. La rotta pubblicata resta attiva.
+
+La prova PC `tests/bench_route_session_test.cpp` verifica le due frecce
+RGB565 e il rifiuto della sostituzione. Nel banco microSD il preparatore,
+`BenchRouteImport` e la console restano limitati a una manovra per import.
+L'unico comando accettato per il caricamento è `GPX_LOAD 3 LEFT`.
+Nessun profilo importa automaticamente.
 Per compilare separatamente la prova Xtensa con ESP-IDF 5.4.1 attivo,
 eseguire `bash tests/bench_gpx_size.sh` da firmware/os.
 
@@ -169,7 +178,8 @@ Mai invocare la sessione simultaneamente dai due task.
 ### Passaggio dal worker alla sessione
 
 BenchRouteImport collega GnssTripWriter e BenchRouteSession nel banco
-sperimentale C++. In app_main richiede MOTOLINK_LOCAL_GPX_BENCH. Il proprietario del
+sperimentale C++. In app_main richiede `MOTOLINK_LOCAL_GPX_BENCH` oppure
+`MOTOLINK_N16R8_GPX_BENCH`. Il proprietario del
 renderer chiama request con un vertice interno e una svolta esplicita.
 Zero indica rifiuto. Una sola richiesta può essere pendente e un solo
 importatore usa le API di lettura del writer. Nessun annullamento implicito.

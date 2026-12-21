@@ -258,6 +258,8 @@ Read overflow_console(std::size_t tick) {
       default: return bytes("");
     }
   }
+  if (!tick && std::getenv("GPX_COMMAND_CHECK"))
+    return bytes("GPX_LOAD 3 LEFT 4 RIGHT\nGPX_LOAD 3 LEFT\n");
   if (!tick && std::getenv("LOAD_BUSY")) return bytes("GNSS_TRIP_START\nGPX_LOAD 3 LEFT\n");
   if (!std::getenv("LOAD_BUSY"))
     return tick == 0 || tick == 1 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
