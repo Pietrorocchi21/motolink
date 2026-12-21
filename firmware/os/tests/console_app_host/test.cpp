@@ -280,6 +280,11 @@ Read overflow_console(std::size_t tick) {
       return bytes("BENCH_BOOT\nIMU_HEALTH\nGNSS_TIME\nBENCH_BOOT\n");
     return bytes("");
   }
+  if (std::getenv("USB_SUMMARY")) {
+    if (tick == 24 || tick == 33 || tick == 41)
+      return bytes("BENCH_BOOT\nBENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\nBENCH_STACK\nBENCH_BOOT\n");
+    if (tick != 31) return bytes("");
+  }
   if (std::getenv("USB_IMU_CYCLE") && (tick == 24 || tick == 31 || tick == 33 || tick == 41))
     return bytes("BENCH_BOOT\nBENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\nBENCH_BOOT\n");
   if (std::getenv("CAPTURE_MEMORY")) {
@@ -1050,7 +1055,9 @@ std::size_t heap_caps_get_minimum_free_size(std::uint32_t caps) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 14u : 28u));
 #else
-  if (std::getenv("CAPTURE_MEMORY")) {
+  if (std::getenv("USB_SUMMARY")) {
+    assert(next_read == (heap_queries == 0 ? 25u : heap_queries == 1 ? 34u : 42u));
+  } else if (std::getenv("CAPTURE_MEMORY")) {
     assert(next_read == (heap_queries == 0 ? 1u : heap_queries == 1 ? 41u : read_count));
   } else {
     assert(next_read == (heap_queries == 0 ? 1u : read_count));

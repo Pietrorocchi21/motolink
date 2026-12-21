@@ -6,6 +6,92 @@ from pathlib import Path
 import re
 
 
+def read_snapshot(path):
+    from compare_imu_snapshots import LIMIT
+    with path.open("rb") as stream:
+        return stream.read(LIMIT + 1)
+
+
+def imu_report(data, report_bytes, snapshots, cycle, require_notify, phone_values=None):
+    from compare_imu_snapshots import LIMIT, compare, parse_rows, unique_keys
+    evidence = {"manifest_sha256": hashlib.sha256(report_bytes).hexdigest()}
+    from bench_boot import BootContinuity
+    boot = BootContinuity()
+    readings = []
+    notifications = []
+    roles = ("baseline", "before", "offline", "after") if cycle else ("before", "after")
+    times = []
+    for role, raw in zip(roles, snapshots):
+        if len(raw) > LIMIT:
+            raise ValueError("IMU snapshot too large")
+        evidence[role + "_sha256"] = hashlib.sha256(raw).hexdigest()
+        lines = raw.decode("utf-8").splitlines()
+        if len(lines) == (7 if require_notify else 6):
+            bounds = [json.loads(lines.pop(i), object_pairs_hook=unique_keys) for i in (0, -1)]
+            if not all(isinstance(row, dict) for row in bounds):
+                raise ValueError("invalid boot marker")
+            boot.observe(*bounds)
+            times.append(tuple(row["uptime_ms"] for row in bounds))
+        else:
+            boot.observe()
+        if require_notify:
+            from compare_imu_snapshots import decode
+            if len(lines) != 5:
+                raise ValueError("missing notification evidence")
+            notifications.append(decode(lines.pop(3), ("notify_queued", "not_connected",
+                "not_subscribed", "congested", "stack_rejected", "unavailable")))
+        if len(lines) != 4:
+            raise ValueError("expected BENCH_INFO and three IMU responses")
+        if json.loads(lines[0], object_pairs_hook=unique_keys) != {"elf_sha256": data["elf_sha256"]}:
+            raise ValueError("snapshot ELF digest mismatch")
+        readings.append(parse_rows(lines[1:]))
+    intervals = {}
+    for i, phase in enumerate(roles[1:]):
+        delta = compare(readings[i], readings[i+1])
+        if not delta["poll_delta"]["attempts"]:
+            raise ValueError("no polling between snapshots")
+        if notifications:
+            a, b = notifications[i:i+2]
+            changes = {key: b[key] - a[key] for key in a}
+            if min(changes.values()) < 0:
+                raise ValueError("notification counters decreased")
+            delta["notify_delta"] = changes
+        intervals[phase] = delta
+    for counters, (_, stats) in zip(notifications, readings):
+        if (counters["notify_queued"] != stats["notify_queued"] or
+                sum(counters.values()) + stats["gyro_range_drops"] != stats["valid_samples"]):
+            raise ValueError("inconsistent notification evidence")
+    if cycle:
+        from check_bench_usb import compare as check_usb
+        pattern = check_usb([json.dumps(stats) for _, stats in readings])
+        connected_again = (pattern["gatt_pattern"] and
+                           intervals["offline"]["notify_delta"]["not_connected"] > 0)
+        delta = {"intervals": intervals, "valid_samples_progress": pattern["samples_progress"],
+                 "gatt_accepts": {k: v["notify_delta"]["notify_queued"] for k, v in intervals.items()},
+                 "reconnect_pattern": (connected_again if boot.report()["boot_verified"] else None),
+                 "iphone_receipt": "unverified", "phone_values": "absent"}
+        if phone_values:
+            from check_imu_notification_values import check
+            with phone_values[0].open(encoding="ascii") as early, \
+                    phone_values[1].open(encoding="ascii") as late:
+                phone = check(early, late)
+            for phase, i in (("before", 0), ("after", 2)):
+                part = phone[phase]
+                first = part["first"]["uptime_ms"]
+                if (not part["axis_changes"] or part["packets"] > delta["gatt_accepts"][phase] or
+                        (times and not times[i][1] <= first <= first + part["span_ms"] <= times[i+1][0])):
+                    raise ValueError(f"{phase}: phone values inconsistent with cycle or unchanged")
+            delta["phone_values"] = {"source_verified": False,
+                                     "timing_checked": bool(times),
+                                     "packets": [phone[k]["packets"] for k in ("before", "after")]}
+    else:
+        delta = intervals["after"]
+    delta.update(boot.report())
+    return {"profile": data["profile"], "commit": data["commit"],
+            "elf_sha256": data["elf_sha256"], "imu": delta,
+            "evidence": evidence}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile")
@@ -22,7 +108,10 @@ def main():
     parser.add_argument("--imu-cycle", nargs=4, type=Path,
                         metavar=("BASELINE", "BEFORE", "OFFLINE", "AFTER"))
     parser.add_argument("--phone-values", nargs=2, type=Path, metavar=("BEFORE_HEX", "AFTER_HEX"))
+    parser.add_argument("--usb-cycle", type=Path, help="single ordered n16r8-nav USB capture")
     args = parser.parse_args()
+    if args.usb_cycle and (args.imu_cycle or args.memory_cycle or args.imu_snapshots or args.create is not None):
+        parser.error("use --usb-cycle alone with an existing manifest")
     if args.phone_values and not args.imu_cycle:
         parser.error("phone values require --imu-cycle")
     if args.imu_cycle:
@@ -34,7 +123,8 @@ def main():
         parser.error("notification analysis requires paired IMU snapshots")
     try:
         report_bytes = args.report.read_bytes()
-        data = json.loads(report_bytes.decode("utf-8"))
+        from compare_imu_snapshots import unique_keys
+        data = json.loads(report_bytes.decode("utf-8"), object_pairs_hook=unique_keys)
         if not isinstance(data, dict) or data.get("profile") != args.profile:
             raise ValueError("wrong profile")
         if not re.fullmatch("[a-f0-9]{40}", args.commit):
@@ -68,6 +158,16 @@ def main():
         if args.bench_info:
             if json.loads(args.bench_info.read_text()) != {"elf_sha256": data["elf_sha256"]}:
                 raise ValueError("BENCH_INFO ELF digest mismatch")
+        if args.usb_cycle:
+            if args.profile != "n16r8-nav":
+                raise ValueError("USB cycle requires n16r8-nav")
+            from bench_usb_cycle import summarize
+            with args.usb_cycle.open("rb") as stream:
+                raw = stream.read(16385)
+            result = summarize(raw, data, report_bytes, imu_report)
+            print(json.dumps(result, indent=2))
+            return int(any(result["checks"][key] != "verified" for key in result["checks"]
+                           if key != "iphone_receipt"))
         if args.memory_cycle:
             from bench_memory import compare_memory
             if args.create is not None or args.imu_snapshots or args.profile != "n16r8-nav":
@@ -81,91 +181,14 @@ def main():
                     "evidence": {"manifest_sha256": hashlib.sha256(report_bytes).hexdigest(),
                                  "capture_sha256": hashlib.sha256(raw).hexdigest()}}
         elif args.imu_snapshots:
-            from compare_imu_snapshots import LIMIT, compare, parse_rows, unique_keys
             if args.create is not None or args.profile != "n16r8-nav":
                 raise ValueError("IMU snapshots require an existing n16r8-nav manifest")
-            evidence = {"manifest_sha256": hashlib.sha256(report_bytes).hexdigest()}
-            from bench_boot import BootContinuity
-            boot = BootContinuity()
-            readings = []
-            notifications = []
-            roles = ("baseline", "before", "offline", "after") if args.imu_cycle else ("before", "after")
-            times = []
-            for role, path in zip(roles, args.imu_snapshots):
-                with path.open("rb") as stream:
-                    raw = stream.read(LIMIT + 1)
-                if len(raw) > LIMIT:
-                    raise ValueError("IMU snapshot too large")
-                evidence[role + "_sha256"] = hashlib.sha256(raw).hexdigest()
-                lines = raw.decode("utf-8").splitlines()
-                if len(lines) == (7 if args.require_notify else 6):
-                    bounds = [json.loads(lines.pop(i), object_pairs_hook=unique_keys) for i in (0, -1)]
-                    if not all(isinstance(row, dict) for row in bounds):
-                        raise ValueError("invalid boot marker")
-                    boot.observe(*bounds)
-                    times.append(tuple(row["uptime_ms"] for row in bounds))
-                else:
-                    boot.observe()
-                if args.require_notify:
-                    from compare_imu_snapshots import decode
-                    if len(lines) != 5:
-                        raise ValueError("missing notification evidence")
-                    notifications.append(decode(lines.pop(3), ("notify_queued", "not_connected",
-                        "not_subscribed", "congested", "stack_rejected", "unavailable")))
-                if len(lines) != 4:
-                    raise ValueError("expected BENCH_INFO and three IMU responses")
-                if json.loads(lines[0], object_pairs_hook=unique_keys) != {"elf_sha256": data["elf_sha256"]}:
-                    raise ValueError("snapshot ELF digest mismatch")
-                readings.append(parse_rows(lines[1:]))
-            intervals = {}
-            for i, phase in enumerate(roles[1:]):
-                delta = compare(readings[i], readings[i+1])
-                if not delta["poll_delta"]["attempts"]:
-                    raise ValueError("no polling between snapshots")
-                if notifications:
-                    a, b = notifications[i:i+2]
-                    changes = {key: b[key] - a[key] for key in a}
-                    if min(changes.values()) < 0:
-                        raise ValueError("notification counters decreased")
-                    delta["notify_delta"] = changes
-                intervals[phase] = delta
-            for counters, (_, stats) in zip(notifications, readings):
-                if (counters["notify_queued"] != stats["notify_queued"] or
-                        sum(counters.values()) + stats["gyro_range_drops"] != stats["valid_samples"]):
-                    raise ValueError("inconsistent notification evidence")
-            if args.imu_cycle:
-                from check_bench_usb import compare as check_usb
-                pattern = check_usb([json.dumps(stats) for _, stats in readings])
-                connected_again = (pattern["gatt_pattern"] and
-                                   intervals["offline"]["notify_delta"]["not_connected"] > 0)
-                delta = {"intervals": intervals, "valid_samples_progress": pattern["samples_progress"],
-                         "gatt_accepts": {k: v["notify_delta"]["notify_queued"] for k, v in intervals.items()},
-                         "reconnect_pattern": (connected_again if boot.report()["boot_verified"] else None),
-                         "iphone_receipt": "unverified", "phone_values": "absent"}
-                if args.phone_values:
-                    from check_imu_notification_values import check
-                    with args.phone_values[0].open(encoding="ascii") as early, \
-                            args.phone_values[1].open(encoding="ascii") as late:
-                        phone = check(early, late)
-                    for phase, i in (("before", 0), ("after", 2)):
-                        part = phone[phase]
-                        first = part["first"]["uptime_ms"]
-                        if (not part["axis_changes"] or part["packets"] > delta["gatt_accepts"][phase] or
-                                (times and not times[i][1] <= first <= first + part["span_ms"] <= times[i+1][0])):
-                            raise ValueError(f"{phase}: phone values inconsistent with cycle or unchanged")
-                    delta["phone_values"] = {"source_verified": False,
-                                             "timing_checked": bool(times),
-                                             "packets": [phone[k]["packets"] for k in ("before", "after")]}
-            else:
-                delta = intervals["after"]
-            delta.update(boot.report())
-            data = {"profile": args.profile, "commit": args.commit,
-                    "elf_sha256": data["elf_sha256"], "imu": delta,
-                    "evidence": evidence}
+            data = imu_report(data, report_bytes, map(read_snapshot, args.imu_snapshots),
+                              args.imu_cycle, args.require_notify, args.phone_values)
         print(json.dumps(data, sort_keys=True))
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

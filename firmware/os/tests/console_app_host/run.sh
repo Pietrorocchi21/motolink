@@ -570,6 +570,9 @@ PYMEM
       mv "$tmp/$profile/logs" "$tmp/$boot-cycle-logs"
     done
     python3 -B tests/console_app_host/cycle.py "$tmp"
+    USB_SUMMARY=1 USB_BOOT_CASE=first USB_IMU_CYCLE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
+      "$tmp/soak" trip-overflow > "$tmp/summary.usb" 2> "$tmp/summary.events" || { tail "$tmp/summary.events"; exit 1; }
+    python3 -B tests/console_app_host/summary.py "$tmp"
     USB_TIMELINE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
       "$tmp/soak" trip-overflow > "$tmp/time.usb" 2> "$tmp/time.events" || { tail "$tmp/time.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/time-logs"

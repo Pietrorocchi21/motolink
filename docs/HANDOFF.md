@@ -27,6 +27,35 @@ Sul commit `fc14e5e` la sequenza è passata con immagini da 942816 byte
 (nav) e 959328 byte (LCD). Il prossimo controllo al banco è confrontare
 il digest ELF di BENCH_INFO con il manifesto della build scelta.
 
+## Primo banco n16r8-nav con una cattura USB
+
+Da `firmware/os` usare il manifest privato della build attesa e il suo
+commit completo. Salvare in un solo JSONL le sole risposte dei comandi
+seguenti, una per riga, senza eco o log. Usare lo stesso avvio della scheda.
+
+1. Acquisire quattro gruppi in ordine. Partire con la sottoscrizione attiva,
+   ripetere prima di disconnettere il telefono, poi durante la disconnessione,
+   infine dopo riconnessione e nuova sottoscrizione. Lasciare passare nuovi
+   campioni tra gruppi. Non riavviare la scheda.
+2. Per ogni gruppo inviare in ordine `BENCH_BOOT`, `BENCH_INFO`,
+   `IMU_POLL_STATS`, `IMU_STATS`, `IMU_NOTIFY_STATS`, `IMU_POLL_STATS`,
+   `BENCH_STACK`, `BENCH_BOOT`. Omettere solo `BENCH_STACK` nel secondo
+   gruppo. Inviare insieme i quattro comandi IMU per mantenere stabili
+   i contatori. Ripetere la cattura se cambiano tra le due letture di poll.
+3. Verificare le 31 risposte senza dividerle in file o aggiungere marcatori.
+
+```sh
+python3 -B tools/bench_manifest.py n16r8-nav "$COMMIT" manifest.json --usb-cycle cattura.jsonl
+```
+
+`verified` indica evidenza coerente per la singola voce, `failed` un controllo
+fallito e `unknown` prove insufficienti. Il codice 0 riguarda solo le verifiche
+USB, 1 indica risultati mancanti o negativi, 2 un errore di input o manifest.
+La memoria riguarda la coerenza dei minimi di stack principale e heap interno.
+Controllare separatamente `zero_minimum` e i cali in byte. Nessuna soglia
+di sicurezza è certificata. La ricezione iPhone richiede una prova indipendente.
+Non pubblicare catture o manifest.
+
 ## Aggiornamento del 19 dicembre 2026 · ramo di banco
 
 La baseline corrente è in [roadmap](roadmap.md). Le note del 9 dicembre sotto descrivono master. Il banco usa `firmware/os`. App e API sono verificate separatamente sui branch indicati nella roadmap. Nessuna integrazione end-to-end dimostrata.

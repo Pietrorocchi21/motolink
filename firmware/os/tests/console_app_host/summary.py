@@ -1,0 +1,41 @@
+"""One unedited stream from simulated n16r8-nav app_main."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+root = Path(sys.argv[1])
+source = root / "summary.usb"
+cmd = [sys.executable, "-B", "tools/bench_manifest.py", "n16r8-nav", "b"*40,
+       root / "memory.json", "--usb-cycle"]
+
+
+def check(path, code):
+    before = path.read_bytes()
+    run = subprocess.run(cmd + [path], capture_output=True)
+    assert run.returncode == code, run
+    assert before == path.read_bytes() and b"boot_id" not in run.stdout
+    report = json.loads(run.stdout)
+    assert report["checks"]["iphone_receipt"] == "unknown" and not report["physical_source_verified"]
+    return report
+
+
+positive = check(source, 0)
+assert positive["zero_minimum"] and positive["memory_drop_bytes"]["min_free_internal_heap_bytes"] == 22222
+assert positive["gatt_accepts"]["offline"] == 0
+rows = source.read_bytes().splitlines()
+original = rows.copy()
+bad = root / "mixed.usb"
+bad.write_bytes(b"\n".join(rows[:-1]))
+assert set(check(bad, 1)["checks"].values()) == {"unknown"}
+marker = json.loads(rows[-1])
+marker["boot_id"] = "e"*32 if marker["boot_id"] != "e"*32 else "d"*32
+rows[-1] = json.dumps(marker).encode()
+bad.write_bytes(b"\n".join(rows))
+mixed = check(bad, 1)["checks"]
+assert mixed["boot"] == "failed" and mixed["gatt_reconnect"] == "unknown"
+original[1] = json.dumps({"elf_sha256": "f"*64}).encode()
+bad.write_bytes(b"\n".join(original))
+wrong = check(bad, 1)["checks"]
+assert wrong["build"] == "failed" and wrong["imu_valid_progress"] == "unknown"
+print("PASS: single USB capture, interrupted and mixed-boot rejection")
