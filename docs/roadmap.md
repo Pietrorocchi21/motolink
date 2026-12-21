@@ -1,8 +1,49 @@
 # MotoLink — Roadmap basata sul repository
 
-## Avanzamento dopo la baseline del 19 dicembre
+## Evidenze attuali del ramo di banco · da ae02302 a b422353
 
-La prova PC in `firmware/os/tests/console_app_host/run.sh` soddisfa il criterio di isolamento dopo errore SD integrato (+2). Firmware 12/27 (44,4%, residuo 15), totale 22/100 (precedente 20, delta +2, residuo 78). Altre aree invariate. Nessun credito per collaudo fisico. La tabella seguente conserva la baseline iniziale.
+**Progetto intero 22/100 (22%)** · precedente 22/100 · delta 0 · restano 78.
+La baseline storica di 20/100 è riportata sotto. I due punti successivi
+premiano l’[isolamento dopo errore SD](../firmware/os/tests/console_app_host/run.sh).
+Le nuove prove estendono criteri PC e build già conteggiati. Nessuna chiude
+una tappa fisica, mobile o di distribuzione ancora aperta.
+
+| Area | Punti | % area | Restano | Evidenza disponibile | Prossima verifica |
+|---|---:|---:|---:|---|---|
+| Design | 2/8 | 25% | 6 | Bande e perdita fix simulate [ae02302], pattern RGB565 [55fea09] | Leggibilità sul pannello |
+| Firmware | 12/27 | 44,4% | 15 | GNSS e V1 su PC (4), IMU e GATT simulati (3), build target (3), isolamento SD (2) | Banco sensori e SD, BLE reale, strada, aggiornamento e ripristino |
+| Hardware | 2/20 | 10% | 18 | [Mappa candidata](OMNIRIQ_GPIO.md), vincoli LCD [c48b0a8] e guardia SPI [6a29629] | Revisione elettrica e prototipo alimentato |
+| Android | 1/10 | 10% | 9 | Progetto Android e test condivisi [585f681] | Build installabile e prova su telefono Android |
+| iOS | 1/10 | 10% | 9 | Progetto iOS e stessi test condivisi [585f681] | Build installabile e ricezione su iPhone dopo riconnessione |
+| Backend | 2/8 | 25% | 6 | Health e catalogo locali [6931794] | Isolamento dati, persistenza e monitoraggio |
+| Sito | 1/5 | 20% | 4 | Versione 5 ad accesso personalizzato, evidenza esterna della baseline | Mobile, accessibilità e percorso pubblico |
+| Validazione e conformità | 1/9 | 11,1% | 8 | [Procedura USB](OMNIRIQ_USB.md) e cattura unica simulata [a8b8e94] | Verbali di banco e strada, privacy e conformità |
+| Commercializzazione | 0/3 | 0% | 3 | Nessuna tappa accettata | Costi, fornitura e assistenza |
+
+### Prove firmware e limiti
+
+- **PC** · [a230359] verifica il rilascio SPI e un tentativo esplicito dopo errore BMI270. [f4e6ec9] verifica la chiusura del viaggio con IMU indisponibile. [ea00b87] copre partenza a metà rotta e incrocio ambiguo. [8be8822] verifica i punti leggibili da copie incomplete senza promuoverle a viaggi salvati.
+- **ESP32-S3 con ESP-IDF 5.4.1** · [fc14e5e] verifica l’isolamento delle build e il rifiuto di immagini scambiate. I [profili mantenuti](HANDOFF.md) sono distinti dagli esempi storici [76c3547]. Le dimensioni seguenti appartengono a revisioni diverse, con partizione applicativa di 1.048.576 byte.
+- **Profilo n16r8-lcd** · [988fca9] aggiunge `IMU_TIMING`. Immagine 959.808 byte, margine 88.768. Ritardi e rollover verificati con clock simulato. Cadenza fisica da misurare.
+- **Profilo n16r8-nav** · [b422353] aggiunge `GNSS_RX`. Immagine 943.136 byte, margine 105.440. UART, RMC senza fix e ripresa verificati su PC. Nessuna misura su ricevitore reale.
+
+Le evidenze di app, API e sito sono quelle della baseline separata. Nessuna nuova verifica su dispositivo o sul sito in questo intervallo.
+
+[55fea09]: https://github.com/Pietrorocchi21/motolink/commit/55fea092fb6014f6a28ea39c683e2f5f17913a95
+[585f681]: https://github.com/Pietrorocchi21/motolink/commit/585f681398b421de9e6b6dd3b1abecbe3dda2831
+[6931794]: https://github.com/Pietrorocchi21/motolink/commit/6931794f8a76894906d73e4553297e2610ac8638
+[6a29629]: https://github.com/Pietrorocchi21/motolink/commit/6a29629339863693728527b341f91e5c4177e6e7
+[76c3547]: https://github.com/Pietrorocchi21/motolink/commit/76c35470d1361022121fa815f0c156e1550353e0
+[8be8822]: https://github.com/Pietrorocchi21/motolink/commit/8be8822a368984c02fdad9a767f341d23e172507
+[988fca9]: https://github.com/Pietrorocchi21/motolink/commit/988fca9a512f6822ab386f5b60273f5e62a0ea0e
+[a230359]: https://github.com/Pietrorocchi21/motolink/commit/a230359d5c4484686361864bf54e9506e07dd5d2
+[a8b8e94]: https://github.com/Pietrorocchi21/motolink/commit/a8b8e944913eb8caaacd2a495e730d25f159ceab
+[ae02302]: https://github.com/Pietrorocchi21/motolink/commit/ae02302ef376b897ae2b2a18eaae1589d6eb5f3e
+[b422353]: https://github.com/Pietrorocchi21/motolink/commit/b422353a0f7d83c803c4f966dd66d4229422d84e
+[c48b0a8]: https://github.com/Pietrorocchi21/motolink/commit/c48b0a80c9ab2642128e0ab68293751dc18b0191
+[ea00b87]: https://github.com/Pietrorocchi21/motolink/commit/ea00b870a8877b27e0c88f41993cceebd4049631
+[f4e6ec9]: https://github.com/Pietrorocchi21/motolink/commit/f4e6ec9116720af0c9c940e3091f1c059b00d49d
+[fc14e5e]: https://github.com/Pietrorocchi21/motolink/commit/fc14e5eaa8f677213d78335b7c7e41ffefbb71b9
 
 ## Prontezza al lancio · baseline del 19 dicembre 2026
 
