@@ -146,6 +146,10 @@ printf '%s\n' 'PASS: offline OBD fault response ticket, source, timeout and disc
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/obd_fault_presentation_test.cpp -o "$tmp/obd_fault_presentation"
 "$tmp/obd_fault_presentation"
 printf '%s\n' 'PASS: offline fault presentation preserves unknown codes and requires an exact cited profile'
+c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tools/dtc_replay.cpp -o "$tmp/dtc_replay"
+"$tmp/dtc_replay" > "$tmp/dtc.out"
+diff -u tests/dtc_replay.expected "$tmp/dtc.out"
+printf '%s\n' 'PASS: synthetic DTC exact vehicle, no cross-model references, silence distinct from empty reply'
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/service_interval_test.cpp -o "$tmp/service_interval"
 "$tmp/service_interval"
 printf '%s\n' 'PASS: offline service schedule distinguishes incomplete evidence and does not use GPX mileage'

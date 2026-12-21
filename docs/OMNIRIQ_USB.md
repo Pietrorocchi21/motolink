@@ -368,3 +368,21 @@ Da `firmware/os`, passare una sola risposta USB su standard input a
 spiega il rifiuto e termina con codice 1. Anche un errore di scrittura termina
 con codice 1, con un messaggio distinto. Per confermare un salvataggio servono
 la risposta finale e la copia V1 indicata come argomento.
+
+### MotoCAN · replay sintetico solo su PC
+
+Il comando USB `DTC_REPLAY` verifica stati sintetici senza catalogo.
+Per vedere il confronto con un catalogo fittizio, da `firmware/os` su PC
+eseguire in Bash con un compilatore C++11
+
+```bash
+tmp=$(mktemp -d) &&
+c++ -std=c++11 -Iinclude tools/dtc_replay.cpp -o "$tmp/dtc_replay" &&
+"$tmp/dtc_replay"
+```
+
+Tutti gli esempi sono sintetici. Il codice usato dal replay non identifica
+una moto. Solo la corrispondenza esatta di marca, modello, anno e versione
+della simulazione mostra un circuito da controllare. Una risposta vuota
+vale solo per quella lettura. Se manca la risposta, l’esito è sconosciuto.
+Nessun adattatore, collegamento esterno o dato del veicolo è richiesto.
