@@ -109,3 +109,16 @@ delle pagine ESP-IDF. Prossima verifica su banco dedicato con soli dati
 sintetici, confrontare avvio iniziale e riavvio con stato persistente,
 messaggi USB e disponibilità dei moduli. Tenere separata ogni decisione
 di migrazione o ripristino.
+
+### Distanza campionata V1
+
+Da `firmware/os`, eseguire `python3 -B tools/report_gnss_coverage_v1.py viaggio.bin --gap-ms 100 --distance`.
+Usare la stessa soglia dell’export GPX (100 ms è solo un esempio).
+Solo con `--distance`, `observed_distance_m` somma gli archi orizzontali
+su sfera di raggio 6 371 000 m fra punti consecutivi nello stesso segmento.
+Tre decimali indicano l’arrotondamento. Il risultato risente del rumore GPS.
+Con coppie ferme vale zero. Senza coppie vale `null` (`insufficient`).
+`partial` segnala interruzioni con almeno una coppia utile.
+`observed_only` descrive i soli record osservati e non garantisce che tutti
+i campioni siano stati salvati. Il tempo entro segmenti include le soste.
+Nessuna interpolazione, nessun recupero di file .part.

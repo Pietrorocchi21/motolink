@@ -55,6 +55,31 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual((info["segments"], info["first_to_last_valid_point_ms"],
                           info["same_segment_point_intervals_ms"]), (1, 0, 0))
 
+    def test_observed_distance(self):
+        def measure(*rows):
+            return coverage(io.BytesIO(recording(rows)), 100, distance=True)
+
+        a = record(10, 0, 1799999000, 0, 1)
+        b = record(110, 0, -1799999000, 0, 1)
+        far = record(211, 450000000, 0, 0, 1)
+        self.assertEqual(measure(a, far)["coverage"], "insufficient")
+        self.assertIsNone(measure(a, far)["observed_distance_m"])
+        self.assertEqual(measure(a, b)["coverage"], "observed_only")
+        self.assertEqual(measure(a, b, far)["coverage"], "partial")
+        self.assertAlmostEqual(measure(a, b, far)["observed_distance_m"], 22.239, places=3)
+        self.assertEqual(measure(a, record(11, 0, 1799999000, 0, 1))["observed_distance_m"], 0)
+
+    def test_distance_excludes_both_breaks(self):
+        data = recording([record(t, 0, lon, 0, fix) for t, lon, fix in [
+            (10, 0, 1), (110, 10000, 1), (120, 0, 0), (130, 10000000, 1),
+            (230, 10020000, 1), (331, 20000000, 1)]])
+        info = coverage(io.BytesIO(data), 100, distance=True)
+        self.assertEqual(info.pop("observed_distance_m"), 333.585)
+        self.assertEqual(info.pop("coverage"), "partial")
+        self.assertEqual(info, coverage(io.BytesIO(data), 100))
+        self.assertEqual((info["segments"], info["same_segment_point_intervals_ms"],
+                          info["between_segments_ms"]), (3, 200, 121))
+
     def test_invalid_timeline(self):
         a = record(10, 0, 0, 0, 1)
         for data in (recording([a, a]), recording([a], 11, 100),
