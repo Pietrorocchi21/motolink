@@ -11,6 +11,7 @@ def summarize(raw, manifest, report_bytes, imu_report):
     checks = dict.fromkeys(("build", "boot", "imu_valid_progress", "gatt_reconnect",
                             "memory_readings", "iphone_receipt"), "unknown")
     result = dict(profile=manifest["profile"], commit=manifest["commit"], checks=checks,
+                  manifest_sha256=hashlib.sha256(report_bytes).hexdigest(),
                   physical_source_verified=False)
     if len(raw) > 16384:
         return dict(result, reason="capture too large")

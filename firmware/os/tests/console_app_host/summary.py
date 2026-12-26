@@ -1,4 +1,5 @@
 """One unedited stream from simulated n16r8-nav app_main."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -16,6 +17,8 @@ def check(path, code):
     assert run.returncode == code, run
     assert before == path.read_bytes() and b"boot_id" not in run.stdout
     report = json.loads(run.stdout)
+    assert report["manifest_sha256"] == hashlib.sha256((root / "memory.json").read_bytes()).hexdigest()
+    assert report["capture_sha256"] == hashlib.sha256(before).hexdigest()
     assert report["checks"]["iphone_receipt"] == "unknown" and not report["physical_source_verified"]
     return report
 
