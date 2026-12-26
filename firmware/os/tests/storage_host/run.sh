@@ -15,6 +15,31 @@ mkdir -p "$tmp/mount/config"
 cp "$root/tests/demo_track.gpx" "$tmp/mount/config/demo.gpx"
 sed 's/10.0010/bad/' "$root/tests/demo_track.gpx" > "$tmp/mount/config/bad.gpx"
 "$tmp/storage_bridge"
+python3 -B - "$root/tools" "$tmp/mount/logs" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+tracks = []
+for start, status, meters, within, lengths in (
+        (50000, "observed_only", 44.478, 4000, [4]),
+        (60000, "partial", 22.239, 2000, [2, 2])):
+    def run(script, *args):
+        return subprocess.check_output([
+            sys.executable, "-B", Path(sys.argv[1]) / script,
+            Path(sys.argv[2]) / f"gnss_{start}.bin", "--gap-ms", "2000", *args])
+    r = json.loads(run("report_gnss_coverage_v1.py", "--distance"))
+    assert (r["coverage"], r["observed_distance_m"]) == (status, meters)
+    assert (r["same_segment_point_intervals_ms"], r["between_segments_ms"]) == (within, 4000 - within)
+    segments = ET.fromstring(run("export_gnss_gpx_v1.py")).findall(".//{*}trkseg")
+    assert len(segments) == r["segments"] == len(lengths)
+    assert [len(seg.findall("{*}trkpt")) for seg in segments] == lengths
+    tracks.append([point.attrib for seg in segments for point in seg.findall("{*}trkpt")])
+assert tracks[0] == tracks[1]
+print("PASS: V1 distance and GPX agree on continuous and interrupted recordings")
+PY
 cmp "$root/tests/demo_track.gpx" "$tmp/mount/config/demo.gpx"
 python3 -B "$t/read_gpx.py" "$tmp/storage_bridge"
 for expected in evt:events gnss:gnss imu:imu; do

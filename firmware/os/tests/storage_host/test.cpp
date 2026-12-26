@@ -236,6 +236,36 @@ static void test_gnss_trip(motolink::Storage& storage) {
   assert(trip.stop() == Stop::empty && !exists("gnss_18001.part"));
 }
 
+static void test_coverage_pair(motolink::Storage& storage) {
+  using namespace motolink;
+  using Writer = GnssTripWriter<8>;
+  for (uint32_t start : {50000u, 60000u}) {
+    Writer writer(storage);
+    Nmea receiver;
+    assert(writer.start(start));
+    const char* minutes[] = {"000", "006", "", "018", "024"};
+    for (int tick = 1; tick <= 5; ++tick) {
+      ms = start + tick * 1000;
+      const auto utc = "12000" + std::to_string(tick);
+      if (tick == 3) {
+        if (start == 50000) continue;
+        send(receiver, "GNRMC," + utc + ",V,,,,,,,141226,,,N", ms);
+      } else {
+        const auto pos = std::string("0000.000,N,00000.") + minutes[tick - 1] + ",E";
+        send(receiver, "GPRMC," + utc + ",A," + pos + ",1,0,141226", ms);
+        send(receiver, "GPGGA," + utc + "," + pos + ",1,09,1.1,100,M", ms);
+      }
+      assert(writer.offer(receiver, ms) == (tick == 3 ? Writer::Offer::ignored : Writer::Offer::queued));
+      while (writer.service_one()) {}
+    }
+    ms = start + 6000;
+    assert(writer.request_stop());
+    while (writer.service_one()) {}
+    Writer::Result result{};
+    assert(writer.take_result(result) && result.outcome == Writer::Outcome::saved && !result.dropped);
+  }
+}
+
 static void test_async_gnss_trip(motolink::Storage& storage) {
   using namespace motolink;
   using Writer = GnssTripWriter<2>;
@@ -737,6 +767,7 @@ int main(int argc, char** argv) {
   test_route_import(storage);
   test_exclusive_read(storage);
   test_async_gnss_trip(storage);
+  test_coverage_pair(storage);
   unmount_error = 1;
   const int before_failed_unmount = unmount_calls;
   storage.end();
