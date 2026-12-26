@@ -415,3 +415,21 @@ gnss_sd che legge e registra. Un worker assente restituisce null e
 impedisce il confronto. Senza conferma dell'avvio il risultato rimane
 inconcludente. I minimi di main, worker e heap interno possono riferirsi
 a istanti diversi. I task interni dello stack Bluetooth restano esclusi.
+
+### Controllo offline di più manovre
+
+Da `firmware/os` con Python 3 e un compilatore C++11 su PC:
+
+```sh
+python3 -B tools/preflight_gpx.py tests/demo_track.gpx --turn 2:straight --turn 3:right
+```
+
+Il controllo prepara in memoria la geometria normalizzata e compila in una
+directory temporanea il parser e la sessione del firmware. Mostra le svolte
+esplicite in ordine di percorso, con punto GPX da 1, vertice interno da 0 e
+distanza cumulativa geometrica in millimetri (`chain_mm`). Non verifica la
+direzione su strada. Non crea un file da trasferire né contatta la scheda.
+
+`usb_command: null` indica che il comando attuale non rappresenta la sequenza.
+Solo `--turn 3:left` da sola corrisponde a `GPX_LOAD 3 LEFT` dopo la
+preparazione separata di DEMO.GPX. Le manovre restano esterne al file.

@@ -25,12 +25,19 @@ def prepare(source, output, turns):
         raise ValueError("only one explicit maneuver is supported")
     if turns != ["3:left"]:
         raise ValueError("USB bench supports only --turn 3:left")
+    payload, directions = canonical(source, turns)
+    with output.open("xb") as stream:
+        stream.write(payload)
+    return len(directions)
+
+
+def canonical(source, turns):
     data = source.read_bytes()
     root = ET.fromstring(data)
     if any((name.text or "").strip() == "Recovered - incomplete"
            for name in root.findall("./{*}trk/{*}name")):
         raise ValueError("recovered incomplete recording")
-    geometry(BytesIO(data), turns)
+    _, _, directions, *_ = geometry(BytesIO(data), turns)
     points = root.findall("./{*}trk/{*}trkseg/{*}trkpt")
     lines = ['<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Bench">',
              "<trk><trkseg>"]
@@ -41,9 +48,7 @@ def prepare(source, output, turns):
     payload = ("\n".join(lines) + "\n").encode("ascii")
     if len(payload) > 65536:
         raise ValueError("output exceeds 65536 bytes")
-    with output.open("xb") as stream:
-        stream.write(payload)
-    return len(points)
+    return payload, directions
 
 
 if __name__ == "__main__":

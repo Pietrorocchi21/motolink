@@ -1,5 +1,6 @@
 """CLI checks, including exclusive creation and exact coordinate preservation."""
 from decimal import Decimal
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -53,3 +54,25 @@ with tempfile.TemporaryDirectory() as folder:
                 for p in ET.parse(path).findall(".//{*}trkpt")]
     assert coords(source) == coords(output) and b"<ele>" not in saved
 print("PASS: exact GPX copy, explicit maneuver, no overwrite, 512/513 points")
+
+with tempfile.TemporaryDirectory() as folder:
+    source = Path(folder) / "turns.gpx"
+    source.write_text("""<gpx><trk><trkseg>
+        <trkpt lat="0" lon="0"/><trkpt lat="0.001" lon="0"/>
+        <trkpt lat="0.001" lon="0.001"/><trkpt lat="0.002" lon="0.001"/>
+        <trkpt lat="0.003" lon="0.001"/></trkseg></trk></gpx>""")
+    before = source.read_bytes()
+    verify = [sys.executable, "-B", root / "tools/preflight_gpx.py", source]
+    turns = ["--turn", "4:straight", "--turn", "2:right", *turn]
+    report = json.loads(subprocess.check_output(verify + turns))
+    assert report["firmware_session"] == "accepted_on_host" and report["points"] == 5
+    assert report["usb_command"] is None
+    assert report["maneuvers"] == [
+        dict(point=2, vertex=1, turn="right", chain_mm=111320),
+        dict(point=3, vertex=2, turn="left", chain_mm=222640),
+        dict(point=4, vertex=3, turn="straight", chain_mm=333960)]
+    assert json.loads(subprocess.check_output(verify + turn))["usb_command"] == "GPX_LOAD 3 LEFT"
+    duplicate = subprocess.run(verify + turns + ["--turn", "2:left"], capture_output=True)
+    assert duplicate.returncode and not duplicate.stdout and b"duplicate turn" in duplicate.stderr
+    assert source.read_bytes() == before and list(source.parent.iterdir()) == [source]
+print("PASS: offline maneuver indices and chainage, distinct USB capability")
