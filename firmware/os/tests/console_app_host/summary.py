@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 
@@ -11,9 +12,9 @@ cmd = [sys.executable, "-B", "tools/bench_manifest.py", "n16r8-nav", "b"*40,
        root / "memory.json", "--usb-cycle"]
 
 
-def check(path, code):
+def check(path, code, *extra):
     before = path.read_bytes()
-    run = subprocess.run(cmd + [path], capture_output=True)
+    run = subprocess.run(cmd + [path, *extra], capture_output=True)
     assert run.returncode == code, run
     assert before == path.read_bytes() and b"boot_id" not in run.stdout
     report = json.loads(run.stdout)
@@ -42,3 +43,21 @@ bad.write_bytes(b"\n".join(original))
 wrong = check(bad, 1)["checks"]
 assert wrong["build"] == "failed" and wrong["imu_valid_progress"] == "unknown"
 print("PASS: single USB capture, interrupted and mixed-boot rejection")
+
+# Synthetic phone-format values cannot certify their physical source.
+def values(path, start):
+    path.write_text("\n".join(struct.pack("<I7h", start + 1000*i, i, 0, 1000, 0, 0, 0, 2400).hex()
+                              for i in range(2)))
+
+
+early, late = root / "summary-before.hex", root / "summary-after.hex"
+args = ["--phone-values", early, late]
+values(early, 25000)
+values(late, 90000)
+failed = check(source, 1, *args)
+assert not failed["phone_values"]["consistent"] and failed["checks"] == positive["checks"]
+values(late, 35000)
+paired = check(source, 0, *args)
+assert paired["phone_values"] == dict(consistent=True, source_verified=False,
+                                      timing_checked=True, packets=[2, 2])
+assert paired["gatt_accepts"] == positive["gatt_accepts"]

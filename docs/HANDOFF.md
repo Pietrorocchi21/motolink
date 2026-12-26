@@ -78,10 +78,18 @@ python3 -B tools/bench_manifest.py n16r8-nav "$COMMIT" manifest.json --usb-cycle
 
 `verified` indica evidenza coerente per la singola voce, `failed` un controllo
 fallito e `unknown` prove insufficienti. Il codice 0 riguarda solo le verifiche
-USB, 1 indica risultati mancanti o negativi, 2 un errore di input o manifest.
+USB senza file aggiuntivi, 1 indica risultati mancanti o negativi, 2 un errore di input o manifest.
 La memoria riguarda la coerenza dei minimi di stack principale e heap interno.
 Controllare separatamente `zero_minimum` e i cali in byte. Nessuna soglia
 di sicurezza è certificata. La ricezione iPhone richiede una prova indipendente.
+Per confrontare anche i valori esportati prima e dopo la riconnessione,
+aggiungere `--phone-values prima.hex dopo.hex` allo stesso comando.
+Usare un valore di notifica esadecimale per riga, con variazioni degli assi
+in ciascuna fase. Confrontare `phone_values.packets` (prima, dopo) con
+`gatt_accepts.before` e `gatt_accepts.after`. Il codice 1 segnala anche
+file mancanti o incoerenti con i conteggi o gli intervalli di uptime.
+`consistent` verifica la compatibilità dei dati. La provenienza resta
+da verificare sul telefono e `iphone_receipt` rimane `unknown`.
 Non pubblicare catture o manifest.
 
 ## Aggiornamento del 19 dicembre 2026 · ramo di banco

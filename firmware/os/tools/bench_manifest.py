@@ -112,8 +112,8 @@ def main():
     args = parser.parse_args()
     if args.usb_cycle and (args.imu_cycle or args.memory_cycle or args.imu_snapshots or args.create is not None):
         parser.error("use --usb-cycle alone with an existing manifest")
-    if args.phone_values and not args.imu_cycle:
-        parser.error("phone values require --imu-cycle")
+    if args.phone_values and not (args.imu_cycle or args.usb_cycle):
+        parser.error("phone values require --imu-cycle or --usb-cycle")
     if args.imu_cycle:
         if args.memory_cycle or args.imu_snapshots:
             parser.error("select one capture mode")
@@ -164,8 +164,10 @@ def main():
             from bench_usb_cycle import summarize
             with args.usb_cycle.open("rb") as stream:
                 raw = stream.read(16385)
-            result = summarize(raw, data, report_bytes, imu_report)
+            result = summarize(raw, data, report_bytes, imu_report, args.phone_values)
             print(json.dumps(result, indent=2))
+            if args.phone_values and not result.get("phone_values", {}).get("consistent"):
+                return 1
             return int(any(result["checks"][key] != "verified" for key in result["checks"]
                            if key != "iphone_receipt"))
         if args.memory_cycle:

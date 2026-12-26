@@ -7,7 +7,7 @@ from bench_memory import compare_memory
 from compare_imu_snapshots import unique_keys
 
 
-def summarize(raw, manifest, report_bytes, imu_report):
+def summarize(raw, manifest, report_bytes, imu_report, phone_values=None):
     checks = dict.fromkeys(("build", "boot", "imu_valid_progress", "gatt_reconnect",
                             "memory_readings", "iphone_receipt"), "unknown")
     result = dict(profile=manifest["profile"], commit=manifest["commit"], checks=checks,
@@ -64,4 +64,12 @@ def summarize(raw, manifest, report_bytes, imu_report):
     if all(d["telemetry_delta"]["valid_samples"] > d["telemetry_delta"]["gyro_range_drops"]
            for d in imu["intervals"].values()):
         checks["gatt_reconnect"] = "verified" if imu["reconnect_pattern"] else "failed"
+    if phone_values:
+        # Run only after USB analysis so bad phone data cannot erase its evidence.
+        result["phone_values"] = {"source_verified": False, "consistent": False}
+        try:
+            paired = imu_report(manifest, report_bytes, snapshots, True, True, phone_values)["imu"]
+            result["phone_values"] = dict(paired["phone_values"], consistent=True)
+        except (ValueError, OSError):
+            result["reason"] = "phone values unavailable or inconsistent with USB intervals"
     return result
