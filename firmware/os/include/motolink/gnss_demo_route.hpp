@@ -77,22 +77,48 @@ class GnssDemoRoute {
     RoutePosition match{false, 0, 0, fix.updated_ms};
     const double north = (fix.latitude - route.latitude) * 111320000;
     const double east = (fix.longitude - route.longitude) * route.east_scale;
-    bool distant = false;
+    constexpr uint32_t radius = 8000, separation = 3000;
+    bool distant = false, loop_end = false;
     if (std::abs(north) <= 100000000 && std::abs(east) <= 100000000) {
       const MapPointMm point{static_cast<int32_t>(std::lround(east)),
                              static_cast<int32_t>(std::lround(north))};
-      const auto projection = project_local_route(points, chain, route.count, point, fix.updated_ms, 8000, 3000);
+      const auto projection = project_local_route(points, chain, route.count, point, fix.updated_ms, radius, separation);
       match = projection.position;
+      // Display only. Never promote an ambiguous position to guidance.
+      const auto end = points[route.count - 1];
+      if (projection.status == LocalProjectionStatus::ambiguous &&
+          (finish_ == Finish::closing || finish_ == Finish::arrived) &&
+          point.east == end.east && point.north == end.north &&
+          end.east == points[0].east && end.north == points[0].north) {
+        loop_end = true;
+        // Only the first and last segments may meet here.
+        for (std::size_t i = 1; i + 2 < route.count; ++i) {
+          const uint32_t local[] = {0, chain[i + 1] - chain[i]};
+          if (project_local_route(points + i, local, 2, point, fix.updated_ms,
+                                  radius, separation).status != LocalProjectionStatus::too_far) {
+            loop_end = false;
+            break;
+          }
+        }
+      }
       distant = projection.status == LocalProjectionStatus::too_far;
     }
     confirmed_outside_ = outside_ && distant;
     outside_ = distant;
     // A unique projection may clamp to the endpoint even on the first fix.
     // Require a previous interior observation on this same final segment.
-    Finish next = Finish::unknown;
+    Finish next = loop_end ? Finish::arrived : Finish::unknown;
     if (match.confirmed && match.segment + 2 == route.count) {
       const auto length = chain[match.segment + 1] - chain[match.segment];
-      if (match.offset_mm > 0 && match.offset_mm < length) next = Finish::approach;
+      if (match.offset_mm > 0 && match.offset_mm < length) {
+        const auto remaining = length - match.offset_mm;
+        // Two unique interior fixes. The last step to the seam must fit
+        // both the existing projection radius and the observed advance.
+        const bool progressing = (finish_ == Finish::approach || finish_ == Finish::closing) &&
+            remaining_mm_ <= radius && remaining * 2 <= remaining_mm_;
+        next = progressing ? Finish::closing : Finish::approach;
+        remaining_mm_ = remaining;
+      }
       if (match.offset_mm == length && finish_ != Finish::unknown) next = Finish::arrived;
     }
     auto vertex = static_cast<uint32_t>(match.segment + 1);
@@ -107,7 +133,8 @@ class GnssDemoRoute {
         : MapObservation{};
   }
 
-  enum class Finish : uint8_t { unknown, approach, arrived };
+  enum class Finish : uint8_t { unknown, approach, closing, arrived };
+  uint32_t remaining_mm_ = 0;
   Finish finish_ = Finish::unknown;
   MapObservation geometry_{};
   ManeuverTracker tracker_;

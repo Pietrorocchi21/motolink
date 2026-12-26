@@ -130,7 +130,7 @@ Pixels raster(const NavigationFrame& frame, const MapObservation& geometry) {
     assert(NavigationBandRaster{}.render(frame, 240, y, 16, pixels.data() + y * 240, 16 * 240, &geometry));
   return pixels;
 }
-void replay(bool interrupted, bool loop = false) {
+void replay(bool interrupted, int loop = 0) {
   Nmea rx;
   GnssDemoRoute demo;
   uint32_t now = 0;
@@ -179,18 +179,33 @@ void replay(bool interrupted, bool loop = false) {
     assert(make_map_slice(settled.update(rx, now + 260), demo.geometry(), slice));
   };
   if (loop) {
-    // The shared vertex remains ambiguous even after a fresh final approach.
+    // A jump from one terminal fix is insufficient.
     const char* seam = "A,0000.000,N,00000.000,E,1,0,230324";
     sample(seam, TurnCue::none, 0, 0);
-    sample("A,0000.012,N,00000.000,E,1,0,230324", TurnCue::right, 34, 1);
-    sample("A,0000.030,N,00000.018,E,1,90,230324", TurnCue::right, 23, 2);
-    sample("A,0000.012,N,00000.030,E,1,180,230324", TurnCue::right, 23, 3);
+    if (loop == 1) {
+      sample("A,0000.012,N,00000.000,E,1,0,230324", TurnCue::right, 34, 1);
+      sample("A,0000.030,N,00000.018,E,1,90,230324", TurnCue::right, 23, 2);
+      sample("A,0000.012,N,00000.030,E,1,180,230324", TurnCue::right, 23, 3);
+    }
     sample("A,0000.000,N,00000.012,E,1,270,230324", TurnCue::none, 0, 0);
+    const auto approach_loop = [&]() {
+      sample("A,0000.000,N,00000.0042,E,12,270,230324", TurnCue::none, 0, 0);
+      sample("A,0000.000,N,00000.002,E,12,270,230324", TurnCue::none, 0, 0);
+    };
+    if (interrupted) {
+      sample(seam, TurnCue::none, 0, 0);
+      approach_loop();
+      sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
+      sample(seam, TurnCue::none, 0, 0);
+    }
+    approach_loop();
     if (interrupted) {
       now += 4000;
       assert(demo.update(rx, now).status == NavigationFrameStatus::gps_missing);
     }
+    expect_arrival = !interrupted && loop == 1;
     sample(seam, TurnCue::none, 0, 0);
+    if (expect_arrival) assert(arrival != checking && arrival != gps);
     return;
   }
   // 47.23 m diagonal plus 33.4 m north, rounded up, not the 75 m chord.
@@ -259,8 +274,8 @@ void replay(bool interrupted, bool loop = false) {
   sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
 }
 int main(int argc, char**) {
-  replay(false, argc > 1);
-  replay(true, argc > 1);
+  replay(false, argc - 1);
+  replay(true, argc - 1);
 }
 """)
     subprocess.run(["c++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
@@ -278,5 +293,14 @@ int main(int argc, char**) {
                     "-I", work / "include", source, root / "src/nmea.cpp",
                     "-o", work / "loop"], check=True)
     subprocess.run([work / "loop", "loop"], check=True)
+    # A third segment crossing the shared vertex vetoes the same approach.
+    track.write_text(track.read_text().replace('<trkpt lat="0" lon="0.0005"/>',
+        '<trkpt lat="0.0005" lon="0.0001"/><trkpt lat="-0.0005" lon="-0.0001"/><trkpt lat="0" lon="0.0005"/>'))
+    crossing = subprocess.check_output(cli + [track, "--turn", "2:right"])
+    (work / "include/motolink/demo_primary.inc").write_bytes(crossing)
+    subprocess.run(["c++", "-std=c++11", "-Wall", "-Wextra", "-Werror",
+                    "-I", work / "include", source, root / "src/nmea.cpp",
+                    "-o", work / "crossing"], check=True)
+    subprocess.run([work / "crossing", "loop", "crossing"], check=True)
 print("PASS: no false arrival at shared GPX start and finish")
 print("PASS: close GPX turns and ambiguous hairpin through NMEA in both layouts")
