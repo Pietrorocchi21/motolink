@@ -571,6 +571,7 @@ int uart_read_bytes(int port, void* dst, unsigned cap, int wait) {
     if (tick == 1 || tick == 3 || tick == 7) {
       console_events = tick == 7 ? 8 : 1;
       console_event_type = tick == 7 ? UART_DATA : UART_FIFO_OVF;
+      if (tick == 1 && std::getenv("CONSOLE_BREAK")) console_event_type = UART_BREAK;
     }
     const auto read = tick == 0 ? bytes("PI") : tick == 1 ? bytes("NG\n") :
         tick == 2 || tick == 4 || tick == 6 || tick == 7 || tick == 9 ? bytes("PING\n") : bytes("");

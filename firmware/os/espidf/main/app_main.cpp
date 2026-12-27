@@ -543,8 +543,8 @@ bool console_input_lost(QueueHandle_t queue) {
   bool loss = false;
   for (int i = 0; i < console_events_per_poll; ++i) {
     if (xQueueReceive(queue, &event, 0) != pdTRUE) return loss;
-    loss |= event.type == UART_FIFO_OVF || event.type == UART_FRAME_ERR ||
-            event.type == UART_PARITY_ERR;
+    loss |= event.type == UART_BREAK || event.type == UART_FIFO_OVF ||
+            event.type == UART_FRAME_ERR || event.type == UART_PARITY_ERR;
   }
   return true;
 }

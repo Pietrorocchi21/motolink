@@ -980,6 +980,8 @@ PYJOINT
   if [[ "$profile" == gnss ]]; then
     "$tmp/console_app" console-loss > "$tmp/console-loss.jsonl"
     diff -u tests/console_app_host/expected-console-loss.jsonl "$tmp/console-loss.jsonl"
+    CONSOLE_BREAK=1 "$tmp/console_app" console-loss > "$tmp/console-break.jsonl"
+    diff -u tests/console_app_host/expected-console-loss.jsonl "$tmp/console-break.jsonl"
   fi
   if [[ "$profile" == gnss-sd-async ]]; then
     mv "$tmp/$profile/logs" "$tmp/ordinary-logs"
