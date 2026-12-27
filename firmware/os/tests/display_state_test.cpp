@@ -53,7 +53,13 @@ static void speed_preview(bool print) {
   step(800, "GPRMC,120006,A,0000.00,N,00000.00,E,15,,010126", "measurement", 27.78);
   step(3800, nullptr, "unchanged");
   step(3801, nullptr, "expired");
+  if (!print) {
+    step(3810, "GPGGA,120010,0001.00,N,00000.00,E,1,08,0.9,100,M", "expired");
+    step(3820, "GPRMC,120006,A,0000.00,N,00000.00,E,15,,010126", "expired");
+  }
   step(3900, "GPRMC,120010,A,0000.00,N,00000.00,E,25,,010126", "measurement", 46.30);
+  GnssFixDetails details;
+  assert(!receiver.fix_details(3900, details));  // Same UTC, conflicting latitude.
 }
 
 int main(int argc, char** argv) {

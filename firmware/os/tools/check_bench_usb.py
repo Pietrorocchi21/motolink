@@ -1,5 +1,6 @@
 """Compare four IMU_STATS readings in one uninterrupted boot."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -27,9 +28,32 @@ def compare(lines):
     return result
 
 
+def init_events(lines):
+    """Decode only driver startup events, never infer the current session state."""
+    # Values from third_party/bmi270/bmi2_defs.h and bmi2_sec_init.
+    causes = {-3: "chip_id_mismatch", -2: "communication_failed", -9: "config_load_failed"}
+    for number, line in enumerate(lines, 1):
+        text = re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip())
+        text = re.sub(r"^(?:E +\([^)]+\) +)?imu: ", "", text)
+        match = re.fullmatch(r"BMI270 (initialization|motion configuration|motion readback) failed: (-?[0-9]{1,3})", text)
+        if match:
+            code = int(match[2])
+            yield dict(line=number, stage=match[1], code=code, cause=causes.get(code, "unknown"))
+        elif text == "BMI270 motion configuration did not latch":
+            yield dict(line=number, stage="motion readback", cause="configuration_not_retained")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--imu-init":
+        try:
+            with Path(sys.argv[2]).open(encoding="utf-8") as stream:
+                events = list(init_events(stream))
+        except (OSError, UnicodeError) as error:
+            sys.exit(str(error))
+        print(json.dumps(dict(imu_init_errors=events, current_state="unknown")))
+        sys.exit(0 if events else 1)
     if len(sys.argv) != 2:
-        sys.exit("usage: check_bench_usb.py stats.jsonl")
+        sys.exit("usage: check_bench_usb.py stats.jsonl | --imu-init boot.log")
     try:
         report = compare(Path(sys.argv[1]).read_text().splitlines())
     except (ValueError, OSError) as error:

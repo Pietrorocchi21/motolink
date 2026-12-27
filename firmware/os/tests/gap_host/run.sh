@@ -30,3 +30,14 @@ c++ -std=c++17 -Wall -Wextra -Wno-unused-parameter -I"$tmp/gap" -I"$t" -I"$root/
 grep '^BMI270 initialization failed:' "$tmp/events" | cmp - <(printf '%s\n' \
   'BMI270 initialization failed: -3' 'BMI270 initialization failed: -2')
 echo 'PASS: wrong ID and transient SPI failure, clean release and explicit owner retry'
+python3 -B "$root/tools/check_bench_usb.py" --imu-init "$tmp/events" > "$tmp/init.json"
+python3 -B - "$tmp/init.json" <<'PY'
+import json, sys
+from pathlib import Path
+report = json.loads(Path(sys.argv[1]).read_text())
+assert report["current_state"] == "unknown"
+assert [(e["code"], e["cause"]) for e in report["imu_init_errors"]] == [
+    (-3, "chip_id_mismatch"), (-2, "communication_failed")]
+PY
+printf '%s\n' '{"imu":"active","ble":"off"}' '{"read_failed":1}' > "$tmp/runtime"
+if python3 -B "$root/tools/check_bench_usb.py" --imu-init "$tmp/runtime"; then exit 1; fi
