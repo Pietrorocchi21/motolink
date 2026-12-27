@@ -20,5 +20,5 @@ esp_err_t uart_driver_delete(int);
 
 int uart_read_bytes(int, void*, unsigned, int);
 
-enum uart_event_type_t { UART_DATA, UART_FIFO_OVF, UART_BUFFER_FULL, UART_FRAME_ERR, UART_PARITY_ERR };
+enum uart_event_type_t { UART_DATA, UART_FIFO_OVF, UART_BUFFER_FULL, UART_FRAME_ERR, UART_PARITY_ERR, UART_BREAK };
 struct uart_event_t { uart_event_type_t type; };

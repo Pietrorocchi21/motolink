@@ -26,7 +26,8 @@ bool rx_discontinuous(QueueHandle_t queue) {
   for (int i = 0; i < event_depth; ++i) {
     if (xQueueReceive(queue, &event, 0) != pdTRUE) return loss;
     // Ring-buffer pressure alone is not evidence that bytes were lost.
-    loss |= event.type == UART_FIFO_OVF;
+    // A line break also splits the stream even when the FIFO did not overflow.
+    loss |= event.type == UART_FIFO_OVF || event.type == UART_BREAK;
   }
   // With a full batch, the driver might have dropped an event. Do not rely
   // on the batch proving continuity, even if it had only data events.

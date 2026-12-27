@@ -299,6 +299,18 @@ static void test_driver_discontinuity() {
   assert(uart.poll(parser, 270) == 0);
   serial_data = rmc("123524") + gga("123524");
   assert(uart.poll(parser, 280) > 0 && parser.fix_details(280, details));
+
+  // A line break can precede a receiver restart without FIFO overflow.
+  events = {UART_BREAK};
+  assert(uart.poll(parser, 290) == 0);
+  assert(parser.fix_state(290) == NavigationFix::stale && !parser.fix_details(290, details));
+  serial_data = rmc("123525") + gga("123525");
+  assert(uart.poll(parser, 300) == 0 && !parser.navigation(300).valid);
+  assert(uart.poll(parser, 310) == 0);
+  serial_data = rmc("123526");
+  assert(uart.poll(parser, 320) > 0 && !parser.navigation(320).valid);
+  serial_data = gga("123526");
+  assert(uart.poll(parser, 330) > 0 && parser.fix_details(330, details));
   assert(uart.end() == ESP_OK && !monitored && events.empty());
 }
 
