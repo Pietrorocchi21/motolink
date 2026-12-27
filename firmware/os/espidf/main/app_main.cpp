@@ -1302,7 +1302,9 @@ extern "C" void app_main() {
       if (button_feedback && now - button_feedback_started >= button_feedback_ms) {
         button_feedback = false;
       }
-      if (button_feedback || (nav.valid && ble.state() == motolink::BleState::advertising)) {
+      if (button_feedback && evt == motolink::ButtonEvent::short_press) {
+        status_led.begin_button_feedback();
+      } else if (button_feedback || (nav.valid && ble.state() == motolink::BleState::advertising)) {
         status_led.set_pattern(motolink::LedPattern::triple_blink);
       } else if (nav.valid) {
         status_led.set_pattern(motolink::LedPattern::heartbeat);

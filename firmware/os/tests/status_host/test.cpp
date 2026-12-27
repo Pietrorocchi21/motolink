@@ -216,6 +216,29 @@ int main() {
   assert(idle == 1);
   s.begin(1, true);
   assert(duty == 0);
+  // GPS fix + advertising already selects triple blink. Press during its dark tail.
+  s.set_brightness(100);
+  s.set_pattern(LedPattern::triple_blink);
+  s.update(1000);
+  assert(duty == 100);
+  s.update(1800);
+  assert(duty == 0);
+  s.begin_button_feedback();
+  for (unsigned dt = 0; dt < 450; dt += 10) {
+    s.set_pattern(LedPattern::triple_blink);
+    s.update(1810 + dt);
+    const bool lit = dt < 80 || (dt > 160 && dt < 240) || (dt > 320 && dt < 400);
+    assert(duty == (lit ? 100u : 0u));
+  }
+  s.begin_button_feedback();
+  s.set_pattern(LedPattern::fast_blink);
+  s.update(2260);
+  assert(duty == 100);
+  s.update(2385);
+  assert(duty == 0);
+  s.set_pattern(LedPattern::heartbeat);
+  s.update(2395);
+  assert(duty == 100);
   s.end();
   assert(idle == 0);
 }

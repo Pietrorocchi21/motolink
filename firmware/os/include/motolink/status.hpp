@@ -19,6 +19,12 @@ class StatusLed {
   void end();
   bool initialized() const { return initialized_; }
   void set_pattern(LedPattern pattern);
+  // A new press must be visible even when advertising uses the same pattern.
+  void begin_button_feedback() {
+    set_pattern(LedPattern::triple_blink);
+    pattern_clock_started_ = false;
+    phase_ms_ = 0;
+  }
   void set_brightness(uint8_t brightness);  // 0-255
   void update(uint32_t now_ms);
 
