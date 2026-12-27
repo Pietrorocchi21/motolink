@@ -50,3 +50,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(p["incomplete"] for p in points)
     assert snapshot(root) == before
     print("PASS: mixed SD copy, one eligible trip, two GPX segments, unchanged originals")
+
+    # A failed rename can leave a CRC-valid file with an unpublished name.
+    alias = root / "gnss_4.bin"
+    alias.symlink_to("gnss_1.part")
+    for tool in ("export_gnss_log", "export_gnss_gpx", "report_gnss_coverage"):
+        args = [] if tool == "export_gnss_log" else ["--gap-ms", "5000"]
+        result = subprocess.run([sys.executable, "-B", f"tools/{tool}_v1.py", alias, *args],
+                                capture_output=True, timeout=15)
+        assert result.returncode == 1 and not result.stdout and b"not published" in result.stderr
+    assert alias.is_symlink() and alias.read_bytes() == data
+    assert all(snapshot(root)[name] == value for name, value in before.items())

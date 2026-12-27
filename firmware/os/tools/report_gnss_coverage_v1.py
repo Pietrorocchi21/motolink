@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from gnss_log_timeline import MAX_FORWARD_MS, check_gap, recording_duration, timeline, validated_gnss
-from validate_log_v1 import InvalidLog
+from validate_log_v1 import require_published_path, InvalidLog
 
 
 def arc_m(a, b):
@@ -77,8 +77,7 @@ def main():
     if not 1 <= args.gap_ms <= MAX_FORWARD_MS:
         parser.error(f"--gap-ms must be between 1 and {MAX_FORWARD_MS}")
     try:
-        if args.file.suffix.lower() == ".part":
-            raise InvalidLog("recording was not published as a completed log")
+        require_published_path(args.file)
         with args.file.open("rb") as source:
             report = coverage(source, args.gap_ms, distance=args.distance)
     except (OSError, InvalidLog) as exc:

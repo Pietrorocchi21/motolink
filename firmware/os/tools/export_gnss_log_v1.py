@@ -8,7 +8,7 @@ import struct
 import sys
 import tempfile
 
-from validate_log_v1 import HEADER, InvalidLog, validate
+from validate_log_v1 import require_published_path, HEADER, InvalidLog, validate
 
 GNSS_RECORD = struct.Struct("<IiihhhBBBB")
 FIELDS = ("uptime_ms", "fix_quality", "latitude_deg", "longitude_deg", "speed_kmh", "satellites")
@@ -50,8 +50,7 @@ def main():
     parser.add_argument("file", type=Path)
     args = parser.parse_args()
     try:
-        if args.file.suffix.lower() == ".part":
-            raise InvalidLog("recording was not published as a completed log")
+        require_published_path(args.file)
         with args.file.open("rb") as source:
             export(source, sys.stdout)
     except (OSError, InvalidLog) as exc:

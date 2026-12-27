@@ -8,7 +8,7 @@ import tempfile
 
 from export_gnss_log_v1 import decimal
 from gnss_log_timeline import MAX_FORWARD_MS, check_gap, timeline, validated_gnss
-from validate_log_v1 import InvalidLog
+from validate_log_v1 import require_published_path, InvalidLog
 
 GPX_NS = "http://www.topografix.com/GPX/1/1"
 
@@ -60,8 +60,7 @@ def main():
     if not 1 <= args.gap_ms <= MAX_FORWARD_MS:
         parser.error(f"--gap-ms must be between 1 and {MAX_FORWARD_MS}")
     try:
-        if args.file.suffix.lower() == ".part":
-            raise InvalidLog("recording was not published as a completed log")
+        require_published_path(args.file)
         with args.file.open("rb") as source:
             export_gpx(source, sys.stdout, args.gap_ms)
     except (OSError, InvalidLog) as exc:

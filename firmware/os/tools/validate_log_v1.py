@@ -16,6 +16,16 @@ class InvalidLog(ValueError):
     """The input is not a complete log in the supported V1 layout."""
 
 
+def require_published_path(path):
+    """Check the publication suffix on both the selected name and its target."""
+    try:
+        pending = path.suffix.lower() == ".part" or path.resolve(strict=True).suffix.lower() == ".part"
+    except RuntimeError as exc:
+        raise InvalidLog("cannot resolve recording path") from exc
+    if pending:
+        raise InvalidLog("recording was not published as a completed log")
+
+
 def validate(stream):
     raw_header = stream.read(HEADER.size)
     if len(raw_header) != HEADER.size:
