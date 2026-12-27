@@ -7,10 +7,32 @@ other_profile=n16r8-ble
 case "$*" in
   "") ;;
   --isolation) other_profile=n16r8-lcd ;;
-  *) echo "Usage: bash tests/bench_images.sh [--isolation]" >&2; exit 2 ;;
+  --imu-delivery) ;;
+
+  *) echo "Usage: bash tests/bench_images.sh [--isolation|--imu-delivery]" >&2; exit 2 ;;
 esac
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
+if [[ ${1:-} == --imu-delivery ]]; then
+  dest="$out/private imu"
+  bash tools/build_bench_matrix.sh --keep-imu "$dest"
+  check=(python3 -B tools/bench_manifest.py imu "$rev" "$dest/manifest.json" --imu-artifacts "$dest")
+  "${check[@]}" >/dev/null
+  if bash tools/build_bench_matrix.sh --keep-imu "$dest" 2>"$out/error"; then exit 1; fi
+  grep -q 'expected a new directory' "$out/error"
+  for name in motolink.bin motolink.elf bootloader/bootloader.bin partition_table/partition-table.bin; do
+    mv "$dest/$name" "$out/original"
+    other=motolink.bin
+    if [[ $name == motolink.bin ]]; then other=bootloader/bootloader.bin; fi
+    cp "$dest/$other" "$dest/$name"
+    if "${check[@]}" >"$out/result" 2>"$out/error"; then exit 1; fi
+    grep -Eq 'wrong .bin size|wrong motolink.elf|mismatched manifest entry' "$out/error"
+    mv "$out/original" "$dest/$name"
+  done
+  "${check[@]}" >/dev/null
+  echo 'PASS: private imu delivery, exclusive destination and four mismatched artifacts'
+  exit 0
+fi
 git archive "$rev" -- . | tar -x -C "$out"
 git -C ../.. archive "$rev" docs/OMNIRIQ_USB.md docs/OMNIRIQ_GPIO.md | tar -x -C "$out"
 cd "$out"

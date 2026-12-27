@@ -31,10 +31,26 @@ attivo, dalla radice usare `bash firmware/os/tools/build_bench_matrix.sh PROFILO
 | Prove separate di moduli e navigazione | `sd`, `gnss`, `gnss-demo`, `gnss-imu`, `gnss-imu-nav`, `gnss-sd`, `gnss-sd-async`, `gnss-sd-nav` |
 
 Per il banco minimo compilare dalla radice con
-`bash firmware/os/tools/build_bench_matrix.sh imu`. La matrice verifica la compilazione e
+`bash firmware/os/tools/build_bench_matrix.sh imu`. Per impostazione predefinita la matrice verifica la compilazione e
 elimina i binari temporanei. Per identificare la scheda serve il rapporto JSON
 privato della compilazione che ha prodotto l’immagine installata. Se manca,
 l’identità resta da verificare anche ricompilando lo stesso commit.
+Per conservare la build minima, dalla radice con ESP-IDF 5.4.1 attivo e
+dipendenze già installate, scegliere una destinazione nuova fuori dal checkout.
+La matrice usa i sorgenti del commit HEAD, ignorando le modifiche locali.
+
+```bash
+rev=$(git rev-parse HEAD)
+dest="$HOME/omniriq-imu-$rev"
+bash firmware/os/tools/build_bench_matrix.sh --keep-imu "$dest" &&
+  python3 -B firmware/os/tools/bench_manifest.py imu "$rev" "$dest/manifest.json" --imu-artifacts "$dest"
+```
+
+Conservare privatamente il manifesto originale e i quattro artefatti, incluso
+l’ELF che può contenere percorsi di compilazione. Per ricontrollarli usare
+solo il comando Python con la revisione originale. Una cartella senza manifesto
+è incompleta. La verifica presuppone un manifesto fidato e non accede alla scheda.
+
 Verificare il profilo nel rapporto e confrontare `elf_sha256` con la risposta completa di `BENCH_INFO`
 della scheda già predisposta. Fermarsi se il digest non coincide.
 Controllare `IMU_HEALTH`, `IMU_POLL_STATS` e `IMU_NOTIFY_STATS`.

@@ -98,7 +98,9 @@ def main():
     parser.add_argument("commit")
     parser.add_argument("report", type=Path)
     parser.add_argument("--create", metavar="IDF_VERSION")
-    parser.add_argument("--bin", type=Path)
+    images = parser.add_mutually_exclusive_group()
+    images.add_argument("--bin", type=Path)
+    images.add_argument("--imu-artifacts", type=Path, help="verify all four private imu build outputs")
     parser.add_argument("--bench-info", type=Path)
     parser.add_argument("--memory-cycle", type=Path, help="one before/during/after USB capture")
     parser.add_argument("--imu-snapshots", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
@@ -151,6 +153,19 @@ def main():
                                  f"{data['bytes'] - capacity}")
             if free != capacity - data["bytes"]:
                 raise ValueError("inconsistent application partition margin")
+        if args.imu_artifacts:
+            if args.profile != "imu" or args.create is not None:
+                raise ValueError("expected an existing imu manifest")
+            root = args.imu_artifacts
+            args.bin = root / "motolink.bin"
+            elf = root / "motolink.elf"
+            if not elf.stat().st_size or hashlib.sha256(elf.read_bytes()).hexdigest() != data["elf_sha256"]:
+                raise ValueError("wrong motolink.elf SHA-256")
+            for name in ("bootloader/bootloader.bin", "partition_table/partition-table.bin"):
+                artifact = (root / name).read_bytes()
+                if not artifact or data.get(name) != {
+                        "bytes": len(artifact), "sha256": hashlib.sha256(artifact).hexdigest()}:
+                    raise ValueError(f"missing or mismatched manifest entry: {name}")
         if args.bin:
             image = args.bin.read_bytes()
             if len(image) != data["bytes"] or hashlib.sha256(image).hexdigest() != data["sha256"]:

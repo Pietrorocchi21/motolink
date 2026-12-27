@@ -5,6 +5,24 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v idf.py >/dev/null || { echo 'Load ESP-IDF 5.4.1 first.' >&2; exit 1; }
 version="$(idf.py --version)"
 [[ "$version" == 'ESP-IDF v5.4.1' ]] || { printf 'Expected ESP-IDF v5.4.1, got %s\n' "$version" >&2; exit 1; }
+delivery=
+if [[ ${1:-} == --keep-imu ]]; then
+  [[ $# == 2 && -n "$2" ]] || { echo 'Usage: --keep-imu NEW_DIRECTORY' >&2; exit 2; }
+  delivery=$(python - "$2" "$(git -C "$root" rev-parse --show-toplevel)" <<'PYDIR'
+from pathlib import Path
+import sys
+target = Path(sys.argv[1])
+if target.exists() or target.is_symlink() or not target.parent.is_dir():
+    sys.exit("expected a new directory under an existing parent")
+target = target.resolve()
+if "\n" in str(target) or Path(sys.argv[2]).resolve() in target.parents:
+    sys.exit("keep private artifacts outside the checkout")
+print(target)
+PYDIR
+)
+  revision=$(git -C "$root" rev-parse HEAD)
+  set -- imu
+fi
 size_report=0
 if [[ ${1:-} == --size-report ]]; then
   size_report=1
@@ -29,6 +47,11 @@ done
 
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
+if [[ -n "$delivery" ]]; then
+  mkdir "$scratch/snapshot"
+  git -C "$root" archive "$revision" -- . | tar -x -C "$scratch/snapshot"
+  root="$scratch/snapshot"
+fi
 mkdir "$scratch/source"
 # Copy only source and pinned inputs; do not carry a previous sdkconfig or build.
 cp -R "$root/include" "$root/src" "$root/third_party" "$scratch/source/"
@@ -76,8 +99,9 @@ while (($#)); do
   grep -Eq '^Checksum: .+\(valid\)' "$scratch/image"
   grep -Eq '^Validation hash: .+\(valid\)' "$scratch/image"
   python "$root/tools/verify_bench_profile.py" "$profile" "$build" >"$scratch/report"
-  python - "$scratch/report" "$scratch/image" "$build/motolink.elf" "$log" <<'PYIDENTITY'
+  KEEP_IMU="$delivery" python - "$scratch/report" "$scratch/image" "$build/motolink.elf" "$log" <<'PYIDENTITY'
 import hashlib
+import os
 import json
 from pathlib import Path
 import re
@@ -97,7 +121,7 @@ used, capacity, free = (int(value, 16) for value in sizes[0])
 if used != report["bytes"] or used + free != capacity:
     sys.exit(f"{report['profile']}: inconsistent application size report")
 report.update(app_partition_bytes=capacity, app_free_bytes=free)
-if report["profile"] in ("n16r8-nav", "n16r8-ble", "n16r8-gpx", "n16r8-lcd"):
+if os.environ["KEEP_IMU"] or report["profile"] in ("n16r8-nav", "n16r8-ble", "n16r8-gpx", "n16r8-lcd"):
     for name, limit in (("bootloader/bootloader.bin", 0x8000),
                         ("partition_table/partition-table.bin", 0x1000)):
         artifact = (elf.parent / name).read_bytes()
@@ -114,8 +138,21 @@ if report["profile"] in {"imu", "gnss-imu-nav", "gnss-imu", "gnss-sd-async", "gn
     if found != [expected]:
         sys.exit(f"Embedded ELF digest {found!r} differs from the built motolink.elf ({expected})")
     report["elf_sha256"] = expected
-print(json.dumps(report, sort_keys=True))
+report_file.write_text(json.dumps(report, sort_keys=True) + "\n")
 PYIDENTITY
+  if [[ -n "$delivery" ]]; then
+    python -B "$root/tools/bench_manifest.py" imu "$revision" "$scratch/report" \
+      --create "$version" --bin "$build/motolink.bin" > "$scratch/manifest.json"
+    mkdir -m 700 -- "$delivery"
+    mkdir "$delivery/bootloader" "$delivery/partition_table"
+    for file in motolink.bin motolink.elf bootloader/bootloader.bin partition_table/partition-table.bin; do
+      (set -C; cat "$build/$file" > "$delivery/$file")
+    done
+    python -B "$root/tools/bench_manifest.py" imu "$revision" "$scratch/manifest.json" \
+      --imu-artifacts "$delivery" >/dev/null
+    (set -C; cat "$scratch/manifest.json" > "$delivery/manifest.json")
+  fi
+  cat "$scratch/report"
   if (( size_report )); then
     printf 'ESP-IDF size report %s\n' "$profile" >&2
     python -m esp_idf_size --archives --format csv "$build/motolink.map" >&2
