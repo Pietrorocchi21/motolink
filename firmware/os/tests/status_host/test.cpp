@@ -107,6 +107,20 @@ int main() {
   sample(b, 0, 22270, ButtonEvent::short_press);
   sample(b, 1, 22300); sample(b, 1, 22320);
   sample(b, 1, 22720, ButtonEvent::short_press);
+  ServiceButton clicks;
+  clicks.begin(1);
+  sample(clicks, 1, 22750);
+  // A second release stabilizes exactly when the first click expires.
+  // The next poll already sees a third press. None lasted a full second.
+  sample(clicks, 0, 22800); sample(clicks, 0, 22820);
+  sample(clicks, 1, 22860); sample(clicks, 1, 22880);
+  sample(clicks, 0, 22960); sample(clicks, 0, 22980);
+  sample(clicks, 1, 23260); sample(clicks, 1, 23280, ButtonEvent::short_press);
+  sample(clicks, 0, 23290); sample(clicks, 0, 23310);
+  sample(clicks, 0, 23680, ButtonEvent::short_press);
+  sample(clicks, 1, 24190); sample(clicks, 1, 24210);
+  sample(clicks, 1, 24610, ButtonEvent::short_press);
+
   // Exact hold thresholds and no repeated events.
   sample(b, 0, 23000); sample(b, 0, 23020);
   sample(b, 1, 24000); sample(b, 1, 24020, ButtonEvent::long_press);

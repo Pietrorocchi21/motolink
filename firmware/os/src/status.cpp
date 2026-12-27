@@ -182,7 +182,14 @@ ButtonEvent ServiceButton::poll(uint32_t now_ms) {
     press_start_ms_ = now_ms;
   }
   if (short_pending_ && now_ms - last_release_ms_ >= DOUBLE_CLICK_MS) {
-    short_pending_ = false;
+    // A new short release can stabilize on the same poll. Keep its
+    // timestamp now, before another down edge can hide the release.
+    if (edge && !pressed && now_ms - press_start_ms_ < LONG_PRESS_MS) {
+      stable_state_ = false;
+      last_release_ms_ = now_ms;
+    } else {
+      short_pending_ = false;
+    }
     return ButtonEvent::short_press;
   }
   if (!edge || pressed) return ButtonEvent::none;
