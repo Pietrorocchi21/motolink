@@ -1175,8 +1175,20 @@ extern "C" void app_main() {
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (published) rendered = false;
 #endif
+    bool new_sample = frame.sequence != last.sequence;
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+    // Only a confirmed arrow frame can ignore sequence-only updates.
+    // Even a fading map still depends on the new projection.
+    if (new_sample && lcd_active && rendered && lcd.confirmed() &&
+        frame.layout == motolink::NavigationLayout::arrow &&
+        !frame.minimap_opacity && !last.minimap_opacity &&
+        frame.maneuver == last.maneuver && frame.cue.turn == last.cue.turn &&
+        frame.cue.meters == last.cue.meters && frame.arc_visible == last.arc_visible &&
+        frame.arc_permyriad == last.arc_permyriad)
+      new_sample = false;
+#endif
     const bool changed = frame.status != last.status || frame.layout != last.layout ||
-                         frame.route != last.route || frame.sequence != last.sequence;
+                         frame.route != last.route || new_sample;
     // Opacity advances between fixes. Finish a partial frame before refreshing it.
     if (!rendered || changed || frame.minimap_opacity != last.minimap_opacity) {
       uint32_t digest = 0;

@@ -383,7 +383,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #endif
 #if defined(TEST_SD_NAV) || defined(TEST_NAV_LINK)
 #ifdef TEST_PANEL_FRAME
-  if (std::getenv("LCD_LAG") && tick >= 25)
+  if ((std::getenv("LCD_LAG") || (std::getenv("LCD_IDLE") && tick < 65)) && tick >= 25)
     return sentence("GNRMC,101525,V,,,,,,,131226,,,N");
 #endif
   if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) return sentence("GNRMC,101503,V,,,,,,,131226,,,N");
@@ -1086,7 +1086,8 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #else
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (delays == 9 || delays == 20) { assert(pattern == LedPattern::triple_blink); return; }
-    const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2);
+    const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2) &&
+                      !(std::getenv("LCD_IDLE") && delays >= 25 && delays < 65);
 #else
     const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :
                       std::getenv("FAST_FIX") ? delays >= 1 && delays < 6 : (delays >= 1 && delays <= 2) || (delays >= 5 && delays <= 10);

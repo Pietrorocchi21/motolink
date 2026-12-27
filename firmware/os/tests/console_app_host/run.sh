@@ -284,6 +284,30 @@ LCD
     printf 'LCD callback 2 %s\nLCD callback 3 %s\nDEMO RGB565 arrow %s\n' \
       "$expected" "$expected" "$expected" | cmp - "$tmp/completions"
     echo 'PASS: retained RGB565 bands, last-band reset and complete redraw'
+    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    LCD_IDLE=1 SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow \
+      > "$tmp/idle.out" 2> "$tmp/idle.events" || { tail "$tmp/idle.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/idle-logs"
+    cmp "$tmp/frame-logs/gnss_10000.bin" "$tmp/idle-logs/gnss_10000.bin"
+    cmp <(grep '^GATT ' "$tmp/frame.events") <(grep '^GATT ' "$tmp/idle.events")
+    python3 -B - "$tmp/idle.events" "$expected" <<'IDLE'
+from pathlib import Path
+import sys
+
+events = Path(sys.argv[1]).read_text().splitlines()
+bands = [tuple(map(int, line.split()[1:])) for line in events if line.startswith("band ")]
+waiting = [(t, y) for t, y in bands if 25 <= t < 65]
+guided = [(t, y) for t, y in bands if 65 <= t < 120]
+digests = [line.split()[-1] for line in events if line.startswith("LCD callback ")]
+print("LCD bands: GPS missing", len(waiting), "reacquired", len(guided), "digests", digests, flush=True)
+# One complete transfer per change, including the first available band.
+for start, group in ((26, waiting), (65, guided)):
+    assert group == [(start + 2*i, 16*i) for i in range(15)], group
+assert (120, 0) in bands  # Expired fix must invalidate the steady arrow immediately.
+assert len(digests) == 2 and digests[0] != digests[1] == sys.argv[2]
+assert [line.split()[-1] for line in events if line.startswith("DEMO RGB565 ")] == digests
+IDLE
     for lag in queued held; do
       flags=()
       if [[ $lag == held ]]; then flags=(LCD_HOLD=1); fi

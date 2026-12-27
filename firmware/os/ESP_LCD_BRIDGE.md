@@ -202,3 +202,26 @@ A callback may appear as `completed` or `late` before retirement.
 poll observations, not a wall-clock timeout. Reading never retires a
 ticket, releases DMA memory or resets the panel. The host fixture uses
 two polls solely to exercise this distinction.
+
+### Stationary arrow check (host)
+
+Run `bash tests/console_app_host/run.sh` from `firmware/os`. The LCD_IDLE
+case counts actual fake driver draws in app_main. Each draw uses a freshly
+rendered 240 × 16 RGB565 band. The worker runs every tick and this case
+does not withdraw queued bands. A callback holds the buffer for one loop.
+
+| Synthetic ticks | ee48b70 | Sequence-only redraw suppressed |
+| --- | ---: | ---: |
+| 25–64, GPS missing | 15 | 15 |
+| 65–119, fresh fixes at the same position | 27 | 15 |
+
+The first rows start at ticks 26 and 65. Expiry starts another redraw at
+120 in both runs. Frame digests were 790042e9 and dbf172c7 respectively.
+The 12 extra draws were part of an unfinished repeat. The baseline can
+be replayed by running the same tests in a disposable checkout with only
+`espidf/main/app_main.cpp` taken from ee48b70. The count is printed before
+the single-frame assertion fails. This measures host work only.
+
+The skip requires a confirmed panel frame, unchanged visible arrow and
+arc, and zero map opacity in both frames. Layout, route, status, trip mark,
+publication, reset and outstanding transfers retain their existing handling.
