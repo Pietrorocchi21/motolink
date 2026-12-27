@@ -212,6 +212,9 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE && !CONFIG_MOTOLINK_BLE_ENABLED
+  if (tick == 2) return bytes("BENCH_MODULES\n");
+#endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   switch (tick) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
@@ -267,8 +270,8 @@ Read overflow_console(std::size_t tick) {
 #endif
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
   if (const auto cold = std::getenv("COLD_SD")) {
-    if (!tick || tick == 6) return bytes("GNSS_TRIP_READY\nGNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
-    if (tick == 2 || tick == 5) return bytes("GNSS_STATS\nGNSS_TRIP_READY\n");
+    if (!tick || tick == 6) return bytes("BENCH_MODULES\nGNSS_TRIP_READY\nGNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
+    if (tick == 2 || tick == 5) return bytes("BENCH_MODULES\nGNSS_STATS\nGNSS_TRIP_READY\n");
     if (tick == 10) {
       if (!std::strcmp(cold, "finalize")) fail_snapshot_rename = true;
       return bytes("GNSS_TRIP_STOP\n");
@@ -277,8 +280,8 @@ Read overflow_console(std::size_t tick) {
     return bytes("");
   }
   if (std::getenv("GNSS_PROBE")) {
-    if (!tick) return bytes("GNSS_RX\nGNSS_STATS\nGNSS_TRIP_START\n");
-    if (tick <= 5) return bytes("GNSS_RX\nGNSS_STATS\n");
+    if (!tick) return bytes("BENCH_MODULES\nGNSS_RX\nGNSS_STATS\nGNSS_TRIP_START\n");
+    if (tick <= 5) return bytes("BENCH_MODULES\nGNSS_RX\nGNSS_STATS\n");
     if (tick == 9 && !std::getenv("UART1_FAIL")) return bytes("GNSS_TRIP_STOP\n");
     if (tick == 12) return bytes("IMU_STATS\n");
     return bytes("");
@@ -287,7 +290,8 @@ Read overflow_console(std::size_t tick) {
     return bytes("BENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\n");
   if (std::getenv("IMU_GAP") && (tick == 2 || tick == 4 || tick == 8 || tick == 11))
     return bytes("STATUS\nIMU\nIMU_POLL_STATS\nIMU_STATS\nIMU_POLL_STATS\nIMU_HEALTH\n");
-  if (std::getenv("BOOT_IMU_FAIL") && tick == 2) return bytes("BENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
+  if (std::getenv("BOOT_NVS_FAIL") && tick == 2) return bytes("BENCH_MODULES\n");
+  if (std::getenv("BOOT_IMU_FAIL") && tick == 2) return bytes("BENCH_MODULES\nBENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
 #ifdef TEST_SOAK
 #ifdef MEMORY_CYCLES
   if (std::getenv("MULTI_TRIP")) {

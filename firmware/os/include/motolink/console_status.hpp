@@ -6,11 +6,7 @@
 
 namespace motolink {
 
-// Console protocol 1: retain field names, value types and line framing.
-inline void write_console_status(std::FILE* stream, const Status& status,
-    std::uint32_t heap_free, bool gnss_enabled, bool fix, bool imu_active,
-    BleState ble, bool storage_mounted, bool can_running,
-    const std::uint8_t (&mac)[6]) {
+inline const char* console_ble_state(BleState ble) {
   const char* ble_status = "off";
   switch (ble) {
     case BleState::starting: ble_status = "starting"; break;
@@ -20,6 +16,15 @@ inline void write_console_status(std::FILE* stream, const Status& status,
     case BleState::failed: ble_status = "failed"; break;
     case BleState::off: break;
   }
+  return ble_status;
+}
+
+// Console protocol 1: retain field names, value types and line framing.
+inline void write_console_status(std::FILE* stream, const Status& status,
+    std::uint32_t heap_free, bool gnss_enabled, bool fix, bool imu_active,
+    BleState ble, bool storage_mounted, bool can_running,
+    const std::uint8_t (&mac)[6]) {
+  const char* ble_status = console_ble_state(ble);
   std::fprintf(stream, "{\"state\":%u,\"fault\":%u,\"uptime_ms\":%lu,"
               "\"heap_free\":%lu,\"gnss_enabled\":%s,\"fix\":%s,"
               "\"imu\":\"%s\",\"ble\":\"%s\",\"storage\":\"%s\",\"can\":\"%s\","

@@ -16,6 +16,14 @@ def rejected(row, reason):
 
 for case in ("slow", "missing", "finalize"):
     rows = [json.loads(line) for line in (root / (case + ".cold")).read_text().splitlines()]
+    modules = [r["bench_modules"] for r in rows if "bench_modules" in r]
+    rows = [r for r in rows if "bench_modules" not in r]
+    end = "mount_failed" if case == "missing" else "mounted"
+    assert [m["sd"] for m in modules] == ["mounting", "mounting", end, end], modules
+    assert modules[0]["imu"] == "no_fresh_sample"
+    assert modules[0]["gnss"] == "uart_no_current_fix"
+    assert modules[1]["gnss"] == modules[-1]["gnss"] == "current"
+    assert all(m["ble"] == "connected" for m in modules)
     events = (root / (case + ".events")).read_text().splitlines()
     before = events[:events.index("mount released")]
     assert "button poll 2" in before

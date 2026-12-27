@@ -9,6 +9,9 @@ import sys
 root = Path(sys.argv[1])
 for case in ("unavailable", "recovery"):
     rows = [json.loads(line) for line in (root / (case + ".rx")).read_text().splitlines()]
+    gps = [r["bench_modules"]["gnss"] for r in rows if "bench_modules" in r]
+    assert gps == (["init_failed"] * 6 if case == "unavailable" else
+                   ["uart_no_current_fix"] * 5 + ["current"]), gps
     rx = [r for r in rows if "uart_started" in r]
     states = [r for r in rows if "fix_state" in r]
     assert len(rx) == len(states) == 6

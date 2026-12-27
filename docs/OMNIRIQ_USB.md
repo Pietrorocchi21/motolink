@@ -413,3 +413,23 @@ c++ -std=c++11 -Iinclude tests/display_state_test.cpp src/nmea.cpp -o /tmp/omnir
 Ogni riga riporta millisecondi simulati, evento ed eventuale nuova misura. RMC fornisce nodi, convertiti in km/h moltiplicando per 1,852. A coordinate costanti, 10 nodi danno 18,52 km/h e zero esplicito dà 0,00. Lo zero indica quanto riporta il ricevitore, senza certificare l’immobilità.
 
 Il modello dashboard può conservare il valore corrente fino a 3000 ms inclusi dall’inizio della frase. L’anteprima non ripete il numero su `unchanged` (nessuna nuova misura). Dopo 3000 ms indica `expired`. Le prove con velocità vuota e negativa danno `rejected` (frase scartata, causa generica), RMC V dà `fix_lost`. Entrambi possono apparire come assenza di fix sulla console ordinaria. La distinzione usa gli eventi del parser sul PC, senza nuovi comandi USB.
+
+### Avvio parziale sui profili sperimentali N16R8
+
+Inviare `BENCH_MODULES` su USB dopo l’avvio e ripeterlo dopo le prime
+letture. Il comando restituisce un oggetto `bench_modules` senza identificativi.
+`STATUS` resta invariato e può indicare `off` anche durante il montaggio SD
+o dopo un errore di inizializzazione.
+
+- `disabled` indica esclusione dal profilo. `init_failed` indica un modulo
+  richiesto che non ha completato l’inizializzazione. Consultare il log di
+  avvio per la causa, senza dedurre che il dispositivo sia assente.
+- IMU restituisce `fresh` oppure `no_fresh_sample`. Nel secondo caso, dove
+  disponibile, usare `IMU_HEALTH` per distinguere primo poll e lettura fallita.
+- GNSS distingue `current` da `uart_no_current_fix`. Con UART avviata,
+  consultare `GNSS_STATS` e, dove disponibile, `GNSS_RX` per la ricezione.
+- BLE dopo l’inizializzazione usa gli stessi stati di `STATUS`. La connessione
+  da sola non dimostra sottoscrizione o ricezione sul telefono.
+- SD distingue `worker_unavailable`, `mounting`, `mount_failed` e `mounted`.
+  Sono stati di avvio, senza interrogare la scheda. Per sapere se si può
+  iniziare un viaggio usare `GNSS_TRIP_READY`.

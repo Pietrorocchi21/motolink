@@ -436,7 +436,10 @@ i = next(i for i, row in enumerate(offline) if "fault" in row)
 build, status, sample, counts = offline[i-1:i+3]
 assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in offline
 assert [row for row in offline if "valid_samples" in row] == [counts, counts]
-print("PASS: disabled IMU after startup failure, no GATT attempts, identical route and trip")
+assert offline[i-2]["bench_modules"]["imu"] == "init_failed"
+assert any(json.loads(line).get("bench_modules", {}).get("ble") == "init_failed"
+           for line in (root / "nvs.out").read_text().splitlines())
+print("PASS: IMU startup failure distinct from disabled, no GATT attempts, identical route and trip")
 assert build == identity and status["fault"] == 101 and status["imu"] == "off", status
 assert sample == {"valid": False} and counts == dict(valid_samples=0, gyro_range_drops=0, notify_queued=0)
 ready = {"recorder_ready": True}
@@ -880,6 +883,7 @@ PYSPACE
   fi
   if [[ "$profile" == gnss-sd-n16 ]]; then
     "$tmp/console_app" trip-overflow > "$tmp/n16.out"
+    grep -Fq '"ble":"disabled"' "$tmp/n16.out"
     grep -Fxq '{"gnss_trip":"saved_with_drops","file":"gnss_0.bin","dropped":1}' "$tmp/n16.out"
     python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_0.bin"
     echo "PASS: N16R8 app_main sampled IMU while first GNSS append was blocked"

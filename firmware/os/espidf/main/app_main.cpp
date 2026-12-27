@@ -613,6 +613,25 @@ void command(const char* line, uint32_t now, uint32_t modules) {
 
   if (std::strcmp(line, "PING") == 0) {
     std::printf("{\"reply\":\"PONG\",\"protocol\":1}\n");
+#ifdef OMNIRIQ_WORKER_MOUNT
+  } else if (std::strcmp(line, "BENCH_MODULES") == 0) {
+    // Use the same loop snapshot as STATUS. Never probe the card from UART.
+    const char* sensor = !CONFIG_MOTOLINK_IMU_ENABLED ? "disabled"
+                       : !(modules & motolink::MOD_IMU) ? "init_failed"
+                       : motolink::imu_sample_is_fresh(imu_sample, now) ? "fresh" : "no_fresh_sample";
+    const char* gps = !CONFIG_MOTOLINK_GNSS_ENABLED ? "disabled"
+                    : !(modules & motolink::MOD_GNSS) ? "init_failed"
+                    : nav.valid ? "current" : "uart_no_current_fix";
+    const char* radio = !CONFIG_MOTOLINK_BLE_ENABLED ? "disabled"
+                      : !(modules & motolink::MOD_BLE) ? "init_failed"
+                      : motolink::console_ble_state(ble.state());
+    const char* sd = !CONFIG_MOTOLINK_STORAGE_ENABLED ? "disabled"
+                   : !sd_worker_ready ? "worker_unavailable"
+                   : console_mount == Mount::pending ? "mounting"
+                   : console_mount == Mount::failed ? "mount_failed" : "mounted";
+    std::printf("{\"bench_modules\":{\"imu\":\"%s\",\"gnss\":\"%s\",\"ble\":\"%s\",\"sd\":\"%s\"}}\n",
+                sensor, gps, radio, sd);
+#endif
   } else if (std::strcmp(line, "STATUS") == 0) {
     print_json_status(now, modules);
   } else if (std::strcmp(line, "DISPLAY_STATUS") == 0) {
