@@ -198,6 +198,8 @@ void Nmea::parse(std::uint32_t now_ms) {
   // An incomplete or invalid RMC must never preserve a previously valid fix.
   if (count < 10) { nav_.valid = false; ++rejected_; return; }
   if (std::strcmp(fields[2], "V") == 0) {
+    // A pre-loss GGA cannot complete a fresh pair after an explicit void.
+    if (waiting_for_fresh_pair_) gga_valid_ = false;
     nav_.valid = false;
     ++explicit_void_.sequence;
     explicit_void_.observed_ms = now_ms;

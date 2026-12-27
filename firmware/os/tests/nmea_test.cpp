@@ -54,6 +54,15 @@ static void transport_recovery() {
   check(!p.navigation(tick + 150).valid);
   rmc("101503", tick + 160);
   check(p.reported_fix_time(tick + 160, clock) && p.navigation(tick + 160).valid);
+  // A receiver reporting no fix interrupts an otherwise matching pair.
+  p.transport_discontinuity();
+  gga("101504", "1200.000", tick + 170);
+  send(p, "GNRMC,,V,,,,,,,,,,N", tick + 180);
+  check(p.fix_state(tick + 180) == NavigationFix::no_fix);
+  rmc("101504", tick + 190);
+  check(!p.navigation(tick + 190).valid && !p.fix_details(tick + 190, detail));
+  gga("101504", "1200.000", tick + 200);
+  check(p.navigation(tick + 200).valid && p.fix_details(tick + 200, detail));
 }
 
 int main() {
