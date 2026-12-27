@@ -63,7 +63,7 @@ class GnssTripWriter {
     if (phase_ != Phase::idle) return false;
     start_ms_ = last_seen_ms_ = now_ms;
     head_ = count_ = dropped_ = 0;
-    have_position_ = break_pending_ = false;
+    have_position_ = break_pending_ = check_break_tick_ = false;
     phase_ = Phase::running;
     return true;
   }
@@ -87,16 +87,20 @@ class GnssTripWriter {
     };
     // A verified RMC V can be overwritten by a valid RMC in a single read.
     // The local poll tick is shared; do not fabricate sub-tick ordering.
-    const bool marked = new_explicit_void && mark(reported.observed_ms);
+    // GGA can complete the recovery fix after the worker consumes the
+    // break. Keep the timestamp check independent of the queue lifetime.
+    if (new_explicit_void && mark(reported.observed_ms)) check_break_tick_ = true;
     if (!loggable) {
       if (position_lost) mark(now_ms);
       return Offer::ignored;
     }
-    if (marked && entry.timestamp_ms == break_ms_) {
+    if (check_break_tick_ && entry.timestamp_ms == break_ms_) {
+      check_break_tick_ = false;
       count_drop();
       return Offer::skipped_same_tick;
     }
     if (!is_forward(entry.timestamp_ms, last_seen_ms_)) return Offer::ignored;
+    check_break_tick_ = false;
     last_seen_ms_ = entry.timestamp_ms;
     // Keep an observed break behind older queued fixes and ahead of every
     // later one. When full, retain one metadata marker outside the fix queue.
@@ -215,7 +219,7 @@ class GnssTripWriter {
   Phase phase_ = Phase::idle;
   Result result_{Outcome::empty, 0, 0, {}};
   bool file_open_ = false;
-  bool have_position_ = false, break_pending_ = false;
+  bool have_position_ = false, break_pending_ = false, check_break_tick_ = false;
   uint32_t break_ms_ = 0, seen_void_sequence_ = 0;
 };
 }  // namespace motolink

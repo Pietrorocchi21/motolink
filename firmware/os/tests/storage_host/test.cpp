@@ -429,6 +429,25 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   assert(writer.service_one() && writer.service_one());
   assert(writer.take_result(result) && result.outcome == Outcome::saved_with_drops && result.dropped == 1);
 
+  // RMC V and recovery share a tick, but the matching GGA arrives after
+  // the worker has already written the break. Count the lost fix just once.
+  assert(writer.start(27000));
+  assert(fix("101722", 27001, "18") == Offer::queued && writer.service_one());
+  send(receiver, "GNRMC,101723,V,,,,,,,141226,,,N", 27002);
+  send(receiver, "GPRMC,101724,A,1200.000,S,17900.000,E,19,45.25,141226", 27002);
+  assert(writer.offer(receiver, 27002) == Offer::ignored && writer.service_one());
+  send(receiver, "GPGGA,101724,1200.000,S,17900.000,E,1,09,1.1,100,M", 27003);
+  GnssEntry eligible{};
+  assert(make_gnss_log_entry(receiver, 27003, eligible) && eligible.timestamp_ms == 27002);
+  const auto delayed = writer.offer(receiver, 27003);
+  assert(writer.offer(receiver, 27004) == Offer::ignored);
+  assert(fix("101725", 27005, "20") == Offer::queued && writer.service_one());
+  assert(writer.request_stop());
+  ms = 27006;
+  assert(writer.service_one() && writer.take_result(result));
+  assert(delayed == Offer::skipped_same_tick);
+  assert(result.outcome == Outcome::saved_with_drops && result.dropped == 1);
+
 
 }
 

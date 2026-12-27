@@ -270,12 +270,18 @@ assert [(r["uptime_ms"], r["fix_quality"]) for r in rows] == [
 assert all(not rows[2][k] for k in ("latitude_deg", "longitude_deg", "speed_kmh")), rows
 PYBREAK
 python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_26000.bin" > "$tmp/same-tick-break.csv"
-python3 -B - "$tmp/same-tick-break.csv" <<'PYSAMETICK'
+python3 -B "$root/tools/export_gnss_log_v1.py" "$tmp/mount/logs/gnss_27000.bin" > "$tmp/delayed-gga.csv"
+python3 -B - "$tmp/same-tick-break.csv" "$tmp/delayed-gga.csv" <<'PYSAMETICK'
 import csv
 import sys
 with open(sys.argv[1], newline="") as file:
     rows = list(csv.DictReader(file))
 assert [(r["uptime_ms"], r["fix_quality"]) for r in rows] == [
     ("26001", "1"), ("26002", "0"), ("26004", "1"),
+], rows
+with open(sys.argv[2], newline="") as file:
+    rows = list(csv.DictReader(file))
+assert [(r["uptime_ms"], r["fix_quality"]) for r in rows] == [
+    ("27001", "1"), ("27002", "0"), ("27005", "1"),
 ], rows
 PYSAMETICK
