@@ -5,6 +5,20 @@
 #include <fstream>
 #include <string>
 
+static const char* status_name(motolink::NavigationFrameStatus status) {
+  using Status = motolink::NavigationFrameStatus;
+  switch (status) {
+    case Status::guidance: return "guidance";
+    case Status::gps_missing: return "gps_missing";
+    case Status::matching: return "matching";
+    case Status::unavailable: return "unavailable";
+    case Status::idle: return "idle";
+    case Status::off_route: return "off_route";
+    case Status::arrived: return "arrived";
+  }
+  return "unknown";
+}
+
 int main(int argc, char** argv) {
   using namespace motolink;
   if (argc != 2 && argc < 4) return 1;
@@ -43,12 +57,15 @@ int main(int argc, char** argv) {
     const unsigned now = (i - 2) * 500;
     for (char ch : std::string(argv[i]) + "\r\n") rx.feed(ch, now);
     const auto fix = rx.navigation(now);
-    if (!fix.valid || fix.updated_ms != now) return 2;
+    // Each sentence gets a distinct nonzero tick. A previous V cannot excuse a bad line.
+    if (!(fix.valid && fix.updated_ms == now) && rx.latest_explicit_void().observed_ms != now)
+      return 2;
     const auto frame = session.snapshot(rx, now);
     const auto turn = frame.cue.turn;
     const char* name = turn == TurnCue::left ? "left" : turn == TurnCue::right ? "right" :
                        turn == TurnCue::straight ? "straight" : "none";
-    std::cout << frame.maneuver << ' ' << name << ' ' << frame.cue.meters << '\n';
+    std::cout << frame.maneuver << ' ' << name << ' ' << frame.cue.meters << ' '
+              << status_name(frame.status) << '\n';
     for (unsigned y = 0; y < 240;) {
       const auto b = session.acquire();
       if (!b.ticket || b.row != y || !b.rows || b.words != b.rows * 240) return 3;

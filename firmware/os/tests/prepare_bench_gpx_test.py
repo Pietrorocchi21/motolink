@@ -75,8 +75,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert json.loads(subprocess.check_output(verify + turn))["usb_command"] == "GPX_LOAD 3 LEFT"
     duplicate = subprocess.run(verify + turns + ["--turn", "2:left"], capture_output=True)
     assert duplicate.returncode and not duplicate.stdout and b"duplicate turn" in duplicate.stderr
-    def sentence(second, lat, lon):
+    def sentence(second, lat=None, lon=None):
         body = f"GNRMC,1200{second:02},A,0000.{lat},N,00000.{lon},E,1,0,230324"
+        if lat is None:
+            body = f"GNRMC,1200{second:02},V,,,,,,,230324,,,N"
         checksum = 0
         for byte in body.encode():
             checksum ^= byte
@@ -110,6 +112,26 @@ with tempfile.TemporaryDirectory() as folder:
                 assert (direction, meters) == (frames[i]["turn"], frames[i]["meters"])
                 expected = decode(struct.pack("<57600H", *pixels))
                 assert sheet.crop((0, 240*i, 240, 240*i+240)).tobytes() == expected.tobytes()
+            recovered = sheet.crop((0, 480, 240, 720)).tobytes()
+            guidance_colors = {decode(struct.pack("<H", p) * 57600).getpixel((0, 0))
+                               for p in (0xBAFE, 0xF79F)}
+        preview.unlink()
+        # A verified loss must render and allow the next fix on this same route.
+        lost = sentence(2)
+        interrupted = [*verify, *turns, "--preview", preview, "--rmc", fixes[0], "--rmc", lost]
+        broken = lost[:-2] + ("00" if lost[-2:] != "00" else "FF")
+        bad = subprocess.run(interrupted + ["--rmc", broken], capture_output=True)
+        assert bad.returncode and not preview.exists() and not bad.stdout
+        result = subprocess.check_output(interrupted + ["--rmc", fixes[2]])
+        sequence = json.loads(result)["simulated_frames"]
+        assert [f["status"] for f in sequence] == ["guidance", "gps_missing", "guidance"]
+        assert frames[1]["status"] == "matching"
+        assert sequence[1]["turn"] == "none"
+        assert sequence[0] == frames[0] and sequence[2] == frames[2]
+        with Image.open(preview) as sheet:
+            assert sheet.crop((0, 480, 240, 720)).tobytes() == recovered
+            blank = sheet.crop((0, 240, 240, 480))
+            assert all(color not in guidance_colors for _, color in blank.getcolors(57600))
         preview.unlink()
         print("PASS: session replay, ambiguous vertex and pixel comparison")
     assert source.read_bytes() == before and list(source.parent.iterdir()) == [source]

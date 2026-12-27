@@ -27,7 +27,7 @@ def check(source, turns, preview=None, fixes=()):
         extra = [raw, *fixes] if preview else []
         result = subprocess.run([binary, codes, *extra], input=payload, stdout=subprocess.PIPE)
         if result.returncode == 2:
-            raise ValueError("expected fresh valid RMC fixes with checksums")
+            raise ValueError("expected a checksummed RMC fix or explicit V at each step")
         if result.returncode:
             raise ValueError("firmware rejected the normalized track or maneuver list")
         pixels = raw.read_bytes() if preview else b""
@@ -48,8 +48,9 @@ def check(source, turns, preview=None, fixes=()):
         sheet = Image.new("RGB", (SIZE, SIZE * len(frames)))
         report["simulated_frames"] = []
         for i, row in enumerate(frames):
-            vertex, turn, meters = row.split()
-            report["simulated_frames"].append(dict(vertex=int(vertex), turn=turn, meters=int(meters)))
+            vertex, turn, meters, status = row.split()
+            report["simulated_frames"].append(dict(vertex=int(vertex), turn=turn, meters=int(meters),
+                                                    status=status))
             sheet.paste(decode(pixels[i*size:(i+1)*size]), (0, i*SIZE))
         with preview.open("xb") as output:
             sheet.save(output, "PNG")
@@ -61,7 +62,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("--turn", action="append", required=True, metavar="POINT:DIRECTION")
     parser.add_argument("--preview", type=Path, help="new PNG strip of simulated frames")
-    parser.add_argument("--rmc", action="append", default=[], help="synthetic valid NMEA fix")
+    parser.add_argument("--rmc", action="append", default=[], help="synthetic checksummed RMC fix or explicit loss (V)")
     args = parser.parse_args()
     try:
         print(json.dumps(check(args.source, args.turn, args.preview, args.rmc), indent=2))
