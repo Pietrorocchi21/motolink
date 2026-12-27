@@ -217,6 +217,30 @@ assert frames[1] == frames[4] != frames[2] == frames[3]
 assert " minimap " in frames[1] and " arrow " in frames[-1]
 assert events.index("DEMO route left 38 m") > events.index("GATT accepted 21000")
 CHECK
+    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    VIEW_DURING_STOP=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/view.out" 2> "$tmp/view.events"
+    cmp "$tmp/import.out" "$tmp/view.out"
+    cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
+    mv "$tmp/$profile/logs" "$tmp/view-logs"
+    # Same trip, but double-click selects the westbound route at STOP.
+    python3 -B - "$tmp/view.events" <<'VIEW'
+import sys
+from pathlib import Path
+events = Path(sys.argv[1]).read_text().splitlines()
+buttons = [e for e in events if e.startswith("Service button:")]
+assert buttons == ["Service button: " + event for event in
+                   ("short press", "double click", "short press", "very long press - no action")]
+switch = events.index(buttons[1])
+assert "DEMO route left 54 m" in events[:switch]
+assert [e for e in events[switch:] if e.startswith("DEMO route")] == [
+    "DEMO route none 0 m", "DEMO route left 112 m", "DEMO route none 0 m"]
+fresh = events.index("DEMO route left 112 m")
+assert switch < events.index("GATT accepted 17000") < fresh
+frames = [e.split() for e in events[fresh:] if e.startswith("DEMO RGB565")]
+assert frames[0][2] == "minimap" and frames[-1][2] == "arrow"
+assert frames[0][3] != frames[-1][3]
+VIEW
     "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 \
       -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -DCONFIG_MOTOLINK_LCD_POLL_BUDGET=2 -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/panel"
     check_lcd_stack() {

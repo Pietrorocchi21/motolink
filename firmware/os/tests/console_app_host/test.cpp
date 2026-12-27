@@ -428,6 +428,8 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   if (tick >= 21) position = "4500.040,N,01000.000,E";
+  if (std::getenv("VIEW_DURING_STOP") && tick >= 17)
+    position = "0000.030,N,00000.000,E";
 #endif
   char body[80];
   std::snprintf(body, sizeof body, "GPRMC,10%04u,A,%s,1,0,131226",
@@ -1038,6 +1040,10 @@ static bool view_press() {
 ButtonEvent ServiceButton::poll(uint32_t) {
   if (std::getenv("COLD_SD") && delays == 2) std::fprintf(stderr, "button poll 2\n");
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (std::getenv("VIEW_DURING_STOP")) {
+    if (delays == overflow_stop) return ButtonEvent::double_click;
+    if (delays == 23) return ButtonEvent::very_long_press;
+  }
   if (delays == 9 || delays == 20) return ButtonEvent::short_press;
 #endif
 #ifdef TEST_TRIP_MARK

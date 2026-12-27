@@ -1063,7 +1063,7 @@ extern "C" void app_main() {
         esp_restart();
       }
     } else if (evt == motolink::ButtonEvent::very_long_press) {
-      ESP_LOGI(tag, "Service button: very long press - factory reset");
+      ESP_LOGI(tag, "Service button: very long press - no action");
     } else if (evt == motolink::ButtonEvent::double_click) {
       ESP_LOGI(tag, "Service button: double click");
     }
