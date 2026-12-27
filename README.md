@@ -1,8 +1,10 @@
-# MotoLink
+# Omniriq
 
-MotoLink è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
+Omniriq è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
 
 > **Stato reale:** il repository contiene al momento una base di codice iniziale e diversi placeholder. La visione e i moduli descritti nei documenti non devono essere interpretati come funzionalità già operative. Consultare sempre la roadmap e l'handoff.
+
+> **Nome:** il prodotto si chiama ora **Omniriq** (prima MotoLink). Il 27 dicembre 2026 la presentazione originale della repository StreetRideLink è stata unita a questa repository: vedi [presentazione in italiano](docs/presentation.md) e [presentation in English](docs/presentation_en.md). Identificatori interni, percorsi e nomi tecnici esistenti (ad esempio `motolink/`, le skill `motolink-*` e i workflow) restano invariati per compatibilità finché non si decide una migrazione dedicata.
 
 ## Da dove riprendere
 
@@ -14,7 +16,7 @@ MotoLink è un progetto di dispositivo circolare e app companion per motociclist
 ## Visione prodotto
 
 - App mobile semplice con navigazione principale Home / Naviga / Viaggi / Altro.
-- Dispositivo e identità visiva MotoLink circolari.
+- Dispositivo e identità visiva Omniriq circolari.
 - Modalità Core e Advanced con opzioni Advanced nascoste quando Core è selezionato.
 - Tutti i moduli V1 esplorabili almeno in modalità Demo, chiaramente separata dai dati reali.
 - Moduli previsti: navigazione/GPX, telemetria, Track Mode, gruppi, sicurezza, Waveify, smartphone/action camera, meteo, analisi viaggi, dispositivo/firmware e account.
@@ -31,7 +33,7 @@ Il progetto include skill locali in .agents/skills/, istruzioni globali in AGENT
 - api/: server Fastify minimale e route placeholder.
 - firmware/ e motolink/firmware/: sorgenti firmware iniziali in due percorsi distinti; percorso canonico da decidere.
 - docs/: requisiti, catalogo, wireframe e documentazione di progetto.
-- .agents/skills/: skill specifiche MotoLink.
+- .agents/skills/: skill specifiche del progetto (identificatori interni `motolink-*` invariati per compatibilità).
 - scripts/: controlli deterministici del repository.
 - .github/workflows/: automazioni CI.
 
