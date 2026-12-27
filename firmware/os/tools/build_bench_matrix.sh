@@ -92,7 +92,7 @@ while (($#)); do
     tail -100 "$log" >&2
     exit 1
   fi
-  if [[ "$profile" == n16r8-* ]]; then
+  if (( size_report )) || [[ "$profile" == n16r8-* ]]; then
     xtensa-esp32s3-elf-size -A "$build/motolink.elf" | awk '$1 ~ /^\.dram0\.(data|bss|noinit)$/ {print $1, $2}' >&2
   fi
   python -m esptool --chip esp32s3 image_info --version 2 "$build/motolink.bin" >"$scratch/image"
