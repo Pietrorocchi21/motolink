@@ -1,4 +1,7 @@
 """No device access. Exercise app-only write boundaries and reject extra actions."""
+import os
+import subprocess
+import tempfile
 import sys
 from pathlib import Path
 import unittest
@@ -15,6 +18,32 @@ APP = "0x10000 motolink.bin"
 
 
 class Factory(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("IDF_PATH"), "needs ESP-IDF partition tool")
+    def test_layout_cli(self):
+        tables = Path(os.environ["IDF_PATH"]) / "components/partition_table"
+        tool = Path(__file__).resolve().parents[1] / "tools/check_factory.py"
+        with tempfile.TemporaryDirectory() as folder:
+            active = Path(folder) / "active.bin"
+            csv = Path(folder) / "proposal.csv"
+            subprocess.run([sys.executable, tables / "gen_esp32part.py", "--quiet",
+                            tables / "partitions_singleapp.csv", active], check=True)
+
+            def run():
+                return subprocess.run([sys.executable, "-B", tool, "--compare-layout", active, csv],
+                                      capture_output=True, text=True)
+
+            valid = ("nvs,data,nvs,0x9000,24K,\nphy_init,data,phy,0xf000,4K,\n"
+                     "ota_0,app,ota_0,0x10000,1M,\nota_1,app,ota_1,0x110000,1M,\n"
+                     "otadata,data,ota,0x210000,8K,\n")
+            csv.write_text(valid)
+            self.assertEqual(run().returncode, 0)
+            for old, new, reason in (("24K", "16K,\nother,data,spiffs,0xd000,8K", "nvs"), ("phy_init", "other", "phy_init"),
+                                     ("0x210000", "0x1000000", "does not fit")):
+                csv.write_text(valid.replace(old, new))
+                result = run()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(reason, result.stderr)
+
     def test_sector_footprint(self):
         # Synthetic 16 MiB only. Model whole-sector erasure before programming.
         edges = (0, 0x8000, 0x9000, 0xf000, 0x10000, 0x110000, 0x1000000)
