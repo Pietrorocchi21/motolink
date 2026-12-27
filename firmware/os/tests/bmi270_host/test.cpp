@@ -246,8 +246,28 @@ int main() {
   const auto recovered = imu.read(28);
   assert(recovered.valid && recovered.timestamp_ms == 28 &&
          recovered.ax == -1 && recovered.gz == -1 && recovered.temperature == -1);
+  word(0x12, 16); word(0x14, -32); word(0x16, 0);
+  // The chip ID and ready flags can still be correct with the wrong scale.
+  const auto acc = registers[BMI2_ACC_CONF_ADDR + 1];
+  const auto gyr = registers[BMI2_GYR_CONF_ADDR + 1];
+  word(BMI2_ACC_X_LSB_ADDR, 8192);
+  registers[BMI2_ACC_CONF_ADDR + 1] = BMI2_ACC_RANGE_2G;
+  const auto wrong_acc = imu.read(30);
+  const auto converted = motolink::make_imu_payload(wrong_acc, frame);
+  assert(!wrong_acc.valid && imu.last_read_state() == Outcome::read_failed);
+  assert(converted == ImuPayloadStatus::invalid_sample);
+  registers[BMI2_ACC_CONF_ADDR + 1] = acc;
+  registers[BMI2_GYR_CONF_ADDR + 1] = BMI2_GYR_RANGE_1000;
+  assert(!imu.read(40).valid && imu.last_read_state() == Outcome::read_failed);
+  registers[BMI2_GYR_CONF_ADDR + 1] = gyr;
+  fail_readback_reg = BMI2_ACC_CONF_ADDR + 1;
+  assert(!imu.read(50).valid && imu.last_read_state() == Outcome::read_failed);
+  word(BMI2_ACC_X_LSB_ADDR, -4096);
+  const auto restored = imu.read(60);
+  assert(motolink::make_imu_payload(restored, frame) == ImuPayloadStatus::ok);
+  assert(frame.timestamp_ms == 60 && frame.ax == -500 && frame.gx == 977);
   imu.end();
-  assert(imu.mode() == Imu::Mode::off && !imu.read(29).valid && imu.last_read_state() == Outcome::inactive);
+  assert(imu.mode() == Imu::Mode::off && !imu.read(61).valid && imu.last_read_state() == Outcome::inactive);
   std::puts("PASS: real Bosch API over fake SPI, config upload, signed data, invalid samples and shutdown");
 }
 #endif
