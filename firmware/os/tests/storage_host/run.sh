@@ -18,9 +18,41 @@ sed 's/10.0010/bad/' "$root/tests/demo_track.gpx" > "$tmp/mount/config/bad.gpx"
 python3 -B - "$root/tools" "$tmp/mount/logs" <<'PY'
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
+
+tools, logs = map(Path, sys.argv[1:])
+with tempfile.TemporaryDirectory() as folder:
+    copy = Path(folder)
+    for suffix in ("20000.bin", "20000_2.bin", "50000.bin", "60000.bin", "4100.part", "50.part"):
+        shutil.copyfile(logs / ("gnss_" + suffix), copy / ("gnss_" + suffix))
+
+    def snapshot():
+        return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in copy.iterdir()}
+
+    before = snapshot()
+    scan = subprocess.run([sys.executable, "-B", tools / "audit_log_directory_v1.py",
+                           copy, "--trips", "--gap-ms", "2000"], capture_output=True)
+    assert scan.returncode == 1, scan
+    rows = json.loads(scan.stdout)["logs"]
+    ready = {row["file"]: row for row in rows if row["gpx_ready"]}
+    assert list(ready) == ["gnss_20000.bin", "gnss_20000_2.bin", "gnss_50000.bin", "gnss_60000.bin"]
+    assert {r["file"]: r["consultable"] for r in rows if r["status"] == "pending"} == {
+        "gnss_4100.part": True, "gnss_50.part": False}
+    # Select by exact filename even when two starts share the same uptime.
+    for name, sizes in (("gnss_20000.bin", [3]), ("gnss_20000_2.bin", [1]),
+                        ("gnss_60000.bin", [2, 2])):
+        selected = ready[name]
+        xml = subprocess.check_output([sys.executable, "-B", tools / "export_gnss_gpx_v1.py",
+                                       copy / selected["file"], "--gap-ms", "2000"])
+        segments = ET.fromstring(xml).findall(".//{*}trkseg")
+        assert [len(seg.findall("{*}trkpt")) for seg in segments] == sizes
+        assert (selected["segments"], selected["points"]) == (len(sizes), sum(sizes))
+    assert snapshot() == before
+    print("PASS: select distinct V1 trips across name collisions and preserve copied logs")
 
 tracks = []
 for start, status, meters, within, lengths in (
