@@ -149,13 +149,13 @@ possono essere accettati dal PC e rifiutati da questa prova.
 
 | Oggetto | Byte PC | Byte ESP32-S3 |
 | --- | ---: | ---: |
-| BenchGpx con array e tag | 8408 | 8400 |
-| Sessione con due aree, adattatore e lease | 17088 | 17040 |
+| BenchGpx con array e tag | 6872 | 6864 |
+| Sessione con due aree, adattatore e lease | 14024 | 13976 |
 | Banda esterna RGB565 240 × 16 | 7680 | 7680 |
 
 Misure sizeof e simboli oggetto Xtensa -Os. Il totale target previsto
-è 24720 byte incluse le due aree e una banda. Esclude ricevitore, I/O
-e stack. La prova -fstack-usage indica 80 byte per append e 288 per
+è 21656 byte incluse le due aree e una banda. Esclude ricevitore, I/O
+e stack. La prova -fstack-usage indica 80 byte per append e 112 per
 probe_session, singole funzioni senza chiamate annidate. Sul PC,
 tracemalloc attorno a geometry con BytesIO già creato (CPython 3.12.16)
 ha rilevato picchi di 14357 byte per la fixture e 261811 per 512 punti
@@ -202,10 +202,17 @@ dopo file mancante o malformato. La prova V1 rifiuta l'import durante
 registrazione e STOP e controlla il viaggio finalizzato senza scarti.
 
 La compilazione separata con tests/bench_gpx_size.sh e toolchain ESP32-S3
-di ESP-IDF 5.4.1 misura 17088 byte incluso il gestore di navigazione,
-24768 con la banda esterna. Restano esclusi writer, stack, stdio e FAT.
+di ESP-IDF 5.4.1 misura 14032 byte incluso il gestore di navigazione,
+21712 con la banda esterna. Restano esclusi writer, stack, stdio e FAT.
 La build n16r8-nav ordinaria non include l'importatore. La misura del solo
 oggetto non equivale al costo netto nella build.
+
+Nella mappa n16r8-lcd, rispetto a 8cc92d8, local_route passa da 17152
+a 14080 byte. TurnCue occupa un byte per vertice in ciascuna delle due
+rotte da 512 punti. Ricompilare insieme tutti i sorgenti C++ del modello.
+La BSS scende di 3072 byte, il binario cresce di 80 byte. Le due bande
+da 7680 byte restano separate per poter usare la banda di lavoro anche
+quando la banda DMA è ancora in prestito.
 
 ### Import USB sperimentale su gnss-sd-nav
 

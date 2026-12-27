@@ -6,7 +6,8 @@ namespace motolink {
 
 // UI-only model. An external route source must supply a verified maneuver,
 // its remaining distance and its freshness. GPS position alone is not a route.
-enum class TurnCue { none, straight, left, right };
+// Both GPX slots retain one UI cue per vertex. Keep each entry to one byte.
+enum class TurnCue : std::uint8_t { none, straight, left, right };
 struct RouteCue {
   TurnCue turn;
   uint32_t meters;
