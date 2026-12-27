@@ -138,6 +138,7 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
   Pixels gps, checking, outside, arrival;
   bool expect_arrival = false;
   bool expect_outside = false;
+  std::string previous, latest;
   auto sample = [&](const char* position, TurnCue turn, unsigned meters, unsigned vertex) {
     now += 500;
     char body[100], line[120];
@@ -146,6 +147,8 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
     for (const char* p = body; *p; ++p) sum ^= *p;
     std::snprintf(line, sizeof line, "$%s*%02X\r\n", body, sum);
     for (const char* p = line; *p; ++p) rx.feed(*p, now);
+    previous = latest;
+    latest = line;
     const auto a = demo.update(rx, now);
     auto settled = demo;
     if (a.layout == NavigationLayout::arrow) settled.toggle_layout();
@@ -215,6 +218,13 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
   if (detour) {
     // Continue north past the right turn with uninterrupted valid RMC.
     sample("A,0000.042,N,00000.018,E,32,0,230324", TurnCue::none, 0, 0);
+    // A delayed batch repeats the previous on-route fix and the same
+    // distant fix. Both are valid, but there is no second distant epoch.
+    for (char c : previous + latest) rx.feed(c, now + 317);
+    assert(rx.navigation(now + 317).valid);
+    const auto repeated = demo.update(rx, now + 317);
+    assert(repeated.status == NavigationFrameStatus::matching);
+    assert(raster(repeated, demo.geometry()) == checking);
     expect_outside = true;
     sample("A,0000.042,N,00000.022,E,14,90,230324", TurnCue::none, 0, 0);
     sample("A,0000.042,N,00000.026,E,14,90,230324", TurnCue::none, 0, 0);

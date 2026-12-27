@@ -57,6 +57,7 @@ class Nmea {
   std::uint32_t accepted() const { return accepted_; }
   std::uint32_t rejected() const { return rejected_; }
  private:
+  friend class GnssDemoRoute;  // Compare RMC epochs without requiring optional GGA.
   void expire_partial(std::uint32_t now_ms);
   void parse(std::uint32_t now_ms);
   void parse_gga(char* const fields[], std::size_t count);

@@ -54,12 +54,18 @@ class GnssDemoRoute {
       outside_ = confirmed_outside_ = false;
       finish_ = Finish::unknown;
     }
-    if (fix.valid && (!current_ || fix.updated_ms != last_sample_)) {
+    // The last RMC of a delayed batch may repeat the epoch already
+    // displayed, even though another RMC changed the parser's cache.
+    const bool same_epoch = receiver.last_date_ == sample_date_ &&
+                            receiver.last_utc_ms_ == sample_utc_ms_;
+    if (fix.valid && (!current_ || (fix.updated_ms != last_sample_ && !same_epoch))) {
       // Require two distinct, consecutive distant fixes within GNSS freshness.
       if (!current_ || fix.updated_ms - last_sample_ > freshness_ms) {
         outside_ = false;
         finish_ = Finish::unknown;
       }
+      sample_date_ = receiver.last_date_;
+      sample_utc_ms_ = receiver.last_utc_ms_;
       last_sample_ = fix.updated_ms;
       observe(fix, route);
     }
@@ -151,6 +157,7 @@ class GnssDemoRoute {
   bool west_ = false;
   static constexpr uint32_t freshness_ms = 3000;
   bool current_ = false;
+  uint32_t sample_date_ = 0, sample_utc_ms_ = 0;
   uint32_t last_void_ = 0;
   bool outside_ = false, confirmed_outside_ = false;
 };
