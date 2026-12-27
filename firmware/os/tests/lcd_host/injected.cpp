@@ -63,7 +63,7 @@ int esp_lcd_panel_draw_bitmap(Panel* panel, int x, int y, int right, int bottom,
     expected_row += 16;
     if (expected_row == 240) std::fprintf(stderr, "LCD latest GPS missing frame\n");
   }
-  if (std::getenv("LCD_IDLE")) std::fprintf(stderr, "band %u %d\n", tick, y);
+  if (std::getenv("LCD_IDLE") || std::getenv("LCD_MAP_HOLD")) std::fprintf(stderr, "band %u %d\n", tick, y);
   if (y == 0) {
     // Supersession is legal until the reset forces a complete redraw.
     if (!std::getenv("LCD_IDLE")) assert(frames != 2 || next_row == 0);
@@ -76,7 +76,7 @@ int esp_lcd_panel_draw_bitmap(Panel* panel, int x, int y, int right, int bottom,
     digest = (digest ^ (word & 255u)) * 16777619u;
     digest = (digest ^ (word >> 8)) * 16777619u;
   }
-  if (!std::getenv("LCD_IDLE") && !std::getenv("LCD_LAG") && frames == 1 && bottom == 240) motolink_bench_panel_reset();
+  if (!std::getenv("LCD_MAP_HOLD") && !std::getenv("LCD_IDLE") && !std::getenv("LCD_LAG") && frames == 1 && bottom == 240) motolink_bench_panel_reset();
   return ESP_OK;
 #else
   assert(panel == &device && data && !x && !y && right == 240 && bottom == 16);

@@ -103,6 +103,9 @@ class BenchRouteImport {
     return session_.snapshot(receiver, now);
   }
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  bool same_map(const NavigationFrame& last) const {
+    return session_.same_map(last);
+  }
   template<class Sink> auto draw(bool restart, Sink&& sink) {
     return session_.draw(restart, sink);
   }

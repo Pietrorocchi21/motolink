@@ -1059,7 +1059,7 @@ ButtonEvent ServiceButton::poll(uint32_t) {
     if (delays == overflow_stop) return ButtonEvent::double_click;
     if (delays == 23) return ButtonEvent::very_long_press;
   }
-  if (delays == 9 || delays == 20) return ButtonEvent::short_press;
+  if (delays == 9 || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) return ButtonEvent::short_press;
 #endif
 #ifdef TEST_TRIP_MARK
   if (!delays && std::getenv("MARK_MAP")) return ButtonEvent::short_press;
@@ -1112,7 +1112,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
 #else
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-    if (delays == 9 || delays == 20) { assert(pattern == LedPattern::triple_blink); return; }
+    if (delays == 9 || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) { assert(pattern == LedPattern::triple_blink); return; }
     const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2) &&
                       !(std::getenv("LCD_IDLE") && delays >= 25 && delays < 65);
 #else

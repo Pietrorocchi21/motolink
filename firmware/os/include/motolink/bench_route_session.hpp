@@ -50,6 +50,20 @@ class BenchRouteSession {
   }
 
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  bool same_map(const NavigationFrame& last) const {
+    // Route storage is immutable until publication (which forces a redraw).
+    // Avoid walking the polyline on each poll of an unchanged fix.
+    const auto& a = drawing_;
+    const auto& b = demo_.geometry();
+    return a.vertices && a.vertices == b.vertices && a.chainage_mm == b.chainage_mm &&
+           a.count == b.count && a.turn_vertex == b.turn_vertex &&
+           a.route == last.route && b.route == frame_.route &&
+           a.maneuver == last.maneuver && b.maneuver == frame_.maneuver &&
+           a.sequence == last.sequence && b.sequence == frame_.sequence &&
+           a.match.sampled_ms == last.sampled_ms && b.match.sampled_ms == frame_.sampled_ms &&
+           a.match.confirmed && b.match.confirmed && a.match.segment == b.match.segment &&
+           a.match.offset_mm == b.match.offset_mm;
+  }
   template<class Sink> auto draw(bool restart, Sink&& sink) {
     // Retain only the projection for the current bounded redraw. The sink
     // consumes each band synchronously and must not retain route references.

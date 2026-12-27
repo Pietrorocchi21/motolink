@@ -1213,14 +1213,14 @@ extern "C" void app_main() {
 #endif
     bool new_sample = frame.sequence != last.sequence;
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
-    // Only a confirmed arrow frame can ignore sequence-only updates.
-    // Even a fading map still depends on the new projection.
+    // Compare the visible slice against the confirmed drawing, never a pending band.
     if (new_sample && lcd_active && rendered && lcd.confirmed() &&
-        frame.layout == motolink::NavigationLayout::arrow &&
-        !frame.minimap_opacity && !last.minimap_opacity &&
+        frame.layout == last.layout && frame.route == last.route &&
+        frame.minimap_opacity == last.minimap_opacity &&
         frame.maneuver == last.maneuver && frame.cue.turn == last.cue.turn &&
         frame.cue.meters == last.cue.meters && frame.arc_visible == last.arc_visible &&
-        frame.arc_permyriad == last.arc_permyriad)
+        frame.arc_permyriad == last.arc_permyriad &&
+        (!frame.minimap_opacity || local_route.same_map(last)))
       new_sample = false;
 #endif
     const bool changed = frame.status != last.status || frame.layout != last.layout ||

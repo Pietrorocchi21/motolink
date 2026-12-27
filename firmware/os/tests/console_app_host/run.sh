@@ -355,6 +355,25 @@ assert (120, 0) in bands  # Expired fix must invalidate the steady arrow immedia
 assert len(digests) == 2 and digests[0] != digests[1] == sys.argv[2]
 assert [line.split()[-1] for line in events if line.startswith("DEMO RGB565 ")] == digests
 IDLE
+    # Stay in map mode after the first press. The approach changes the arc,
+    # then repeated fixes hold the same projection until expiry.
+    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    LCD_MAP_HOLD=1 SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow > "$tmp/map.out" 2> "$tmp/map.events"
+    mv "$tmp/$profile/logs" "$tmp/map-logs"
+    cmp "$tmp/frame-logs/gnss_10000.bin" "$tmp/map-logs/gnss_10000.bin"
+    cmp <(grep '^GATT ' "$tmp/frame.events") <(grep '^GATT ' "$tmp/map.events")
+    python3 -B - "$tmp/map.events" <<'MAP'
+from pathlib import Path
+import sys
+events = Path(sys.argv[1]).read_text().splitlines()
+assert [s.split()[-1] for s in events if s.startswith("LCD callback ")] == ["99bdf373", "5e6da42f"]
+assert [s for s in events if s.startswith("DEMO RGB565")] == [
+    "DEMO RGB565 minimap 99bdf373", "DEMO RGB565 minimap 5e6da42f"]
+bands = [tuple(map(int, s.split()[1:])) for s in events if s.startswith("band ")]
+assert len(bands) == 39 and not any(75 < t < 120 for t, y in bands)
+assert (120, 0) in bands
+MAP
     for lag in queued held; do
       flags=()
       if [[ $lag == held ]]; then flags=(LCD_HOLD=1); fi
