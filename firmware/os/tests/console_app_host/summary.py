@@ -56,7 +56,11 @@ values(early, 25000)
 values(late, 90000)
 failed = check(source, 1, *args)
 assert not failed["phone_values"]["consistent"] and failed["checks"] == positive["checks"]
+assert failed["reason"] == "after: phone values inconsistent with cycle (outside USB interval)"
 values(late, 35000)
+values(early, 1)
+assert check(source, 1, *args)["reason"].startswith("before:")
+values(early, 25000)
 paired = check(source, 0, *args)
 assert paired["phone_values"] == dict(consistent=True, source_verified=False,
                                       timing_checked=True, packets=[2, 2])

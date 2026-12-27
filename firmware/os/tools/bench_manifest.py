@@ -71,6 +71,7 @@ def imu_report(data, report_bytes, snapshots, cycle, require_notify, phone_value
                  "reconnect_pattern": (connected_again if boot.report()["boot_verified"] else None),
                  "iphone_receipt": "unverified", "phone_values": "absent"}
         if phone_values:
+            from bench_usb_cycle import PhoneIntervalError
             from check_imu_notification_values import check
             with phone_values[0].open(encoding="ascii") as early, \
                     phone_values[1].open(encoding="ascii") as late:
@@ -78,9 +79,12 @@ def imu_report(data, report_bytes, snapshots, cycle, require_notify, phone_value
             for phase, i in (("before", 0), ("after", 2)):
                 part = phone[phase]
                 first = part["first"]["uptime_ms"]
-                if (not part["axis_changes"] or part["packets"] > delta["gatt_accepts"][phase] or
-                        (times and not times[i][1] <= first <= first + part["span_ms"] <= times[i+1][0])):
-                    raise ValueError(f"{phase}: phone values inconsistent with cycle or unchanged")
+                if not part["axis_changes"]:
+                    raise PhoneIntervalError(phase, "unchanged axes")
+                if part["packets"] > delta["gatt_accepts"][phase]:
+                    raise PhoneIntervalError(phase, "more packets than GATT accepts")
+                if times and not times[i][1] <= first <= first + part["span_ms"] <= times[i+1][0]:
+                    raise PhoneIntervalError(phase, "outside USB interval")
             delta["phone_values"] = {"source_verified": False,
                                      "timing_checked": bool(times),
                                      "packets": [phone[k]["packets"] for k in ("before", "after")]}

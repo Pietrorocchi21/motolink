@@ -7,6 +7,13 @@ from bench_memory import compare_memory
 from compare_imu_snapshots import unique_keys
 
 
+class PhoneIntervalError(ValueError):
+    """Safe diagnostic without any capture path or raw values."""
+
+    def __init__(self, phase, detail):
+        super().__init__(f"{phase}: phone values inconsistent with cycle ({detail})")
+
+
 def summarize(raw, manifest, report_bytes, imu_report, phone_values=None):
     checks = dict.fromkeys(("build", "boot", "imu_valid_progress", "gatt_reconnect",
                             "memory_readings", "iphone_receipt"), "unknown")
@@ -70,6 +77,8 @@ def summarize(raw, manifest, report_bytes, imu_report, phone_values=None):
         try:
             paired = imu_report(manifest, report_bytes, snapshots, True, True, phone_values)["imu"]
             result["phone_values"] = dict(paired["phone_values"], consistent=True)
+        except PhoneIntervalError as exc:
+            result["reason"] = str(exc)
         except (ValueError, OSError):
             result["reason"] = "phone values unavailable or inconsistent with USB intervals"
     return result
