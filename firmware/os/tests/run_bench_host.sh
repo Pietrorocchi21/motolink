@@ -86,6 +86,7 @@ c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/navigation_band_commit_test
 "$tmp/navigation_band_commit"
 c++ -std=c++11 -Wall -Wextra -Werror -Itests/lcd_host -Iinclude tests/lcd_host/test.cpp src/nmea.cpp -o "$tmp/lcd_bridge"
 "$tmp/lcd_bridge"
+python3 -B tests/lcd_pattern_test.py
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/bench_imu_timing_test.cpp -o "$tmp/imu_timing"
 "$tmp/imu_timing"
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/route_distance_test.cpp -o "$tmp/route_distance"
