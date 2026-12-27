@@ -62,8 +62,8 @@ class ServiceButton {
   bool initialized_ = false;
 
   // Debounce and timing
-  bool first_poll_ = true;
-  bool armed_ = false;
+  enum class Startup : uint8_t { first, idle, held, armed };
+  Startup startup_ = Startup::first;
   bool last_state_ = false;
   bool stable_state_ = false;
   uint32_t last_change_ms_ = 0;

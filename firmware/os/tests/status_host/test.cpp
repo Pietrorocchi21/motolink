@@ -140,6 +140,19 @@ int main() {
 
   check_view_button();
 
+  // Boot during a release bounce: one idle poll must not arm a held key.
+  for (uint32_t duration : {80u, 1200u}) {
+    ServiceButton boot;
+    boot.begin(1);
+    sample(boot, 1, 0);
+    sample(boot, 0, 10); sample(boot, 0, 30);
+    sample(boot, 1, duration); sample(boot, 1, duration + 20);
+    sample(boot, 1, duration + 420);
+    sample(boot, 0, 1800); sample(boot, 0, 1820);
+    sample(boot, 1, 1900); sample(boot, 1, 1920);
+    sample(boot, 1, 2320, ButtonEvent::short_press);
+  }
+
   ServiceButton held;
   held.begin(1);
   sample(held, 0, 100);

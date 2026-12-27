@@ -127,8 +127,7 @@ void ServiceButton::begin(uint8_t gpio, bool active_low) {
   if (gpio >= 64) return;
   gpio_ = gpio;
   active_low_ = active_low;
-  first_poll_ = true;
-  armed_ = false;
+  startup_ = Startup::first;
   last_state_ = false;
   stable_state_ = false;
   last_change_ms_ = 0;
@@ -156,23 +155,28 @@ ButtonEvent ServiceButton::poll(uint32_t now_ms) {
   bool raw_state = gpio_get_level(static_cast<gpio_num_t>(gpio_));
   bool pressed = active_low_ ? !raw_state : raw_state;
 
-  if (first_poll_) {
-    first_poll_ = false;
-    armed_ = !pressed;
+  if (startup_ == Startup::first) {
+    startup_ = pressed ? Startup::held : Startup::idle;
     last_state_ = pressed;
     last_change_ms_ = now_ms;
   }
 
+  // A press at the debounce boundary is deliberate only if we started idle.
+  // Once held at boot, require a confirmed release even after a polling gap.
+  if (startup_ == Startup::idle) {
+    if (now_ms - last_change_ms_ >= DEBOUNCE_MS) startup_ = Startup::armed;
+    else if (pressed) startup_ = Startup::held;
+  }
   if (pressed != last_state_) {
     last_state_ = pressed;
     last_change_ms_ = now_ms;
   }
 
-  // Do not turn a button held through boot into a service action.
-  if (!armed_) {
-    if (!pressed && now_ms - last_change_ms_ >= DEBOUNCE_MS) armed_ = true;
+  if (startup_ == Startup::held) {
+    if (!pressed && now_ms - last_change_ms_ >= DEBOUNCE_MS) startup_ = Startup::armed;
     return ButtonEvent::none;
   }
+  if (startup_ != Startup::armed) return ButtonEvent::none;
 
   // Record a debounced down edge even when this poll must emit the
   // previous click. The next poll may already see the button released.
