@@ -35,11 +35,15 @@ int nvs_flash_init() {
 const char* esp_err_to_name(esp_err_t) { return "test error"; }
 #endif
 int esp_bt_controller_init(esp_bt_controller_config_t*) { ++controller_calls; return ESP_OK; }
-int esp_bt_controller_enable(int) { return ESP_OK; }
+static int boot_result(const char* stage) {
+  const auto failure = std::getenv("BOOT_BLE_FAIL");
+  return failure && !std::strcmp(failure, stage) ? -1 : ESP_OK;
+}
+int esp_bt_controller_enable(int) { return boot_result("controller enable"); }
 int esp_bt_controller_disable() { return ESP_OK; }
 int esp_bt_controller_deinit() { ++deinit_calls; return ESP_OK; }
-int esp_bluedroid_init() { return ESP_OK; }
-int esp_bluedroid_enable() { return ESP_OK; }
+int esp_bluedroid_init() { return boot_result("Bluedroid init"); }
+int esp_bluedroid_enable() { return boot_result("Bluedroid enable"); }
 int esp_bluedroid_disable() { return ESP_OK; }
 int esp_bluedroid_deinit() { return ESP_OK; }
 int esp_ble_gap_register_callback(GapCallback cb) { gap = cb; return ESP_OK; }

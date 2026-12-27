@@ -270,12 +270,14 @@ bool Ble::begin(uint32_t /* board_start_ms */, const char* device_name) {
   }
   ret = esp_bt_controller_enable(ESP_BT_MODE_BLE);
   if (ret != ESP_OK) {
+    ESP_LOGE(tag, "BLE controller enable failed: %s", esp_err_to_name(ret));
     esp_bt_controller_deinit();
     state_ = BleState::failed;
     return false;
   }
   ret = esp_bluedroid_init();
   if (ret != ESP_OK) {
+    ESP_LOGE(tag, "BLE Bluedroid init failed: %s", esp_err_to_name(ret));
     esp_bt_controller_disable();
     esp_bt_controller_deinit();
     state_ = BleState::failed;
@@ -283,6 +285,7 @@ bool Ble::begin(uint32_t /* board_start_ms */, const char* device_name) {
   }
   ret = esp_bluedroid_enable();
   if (ret != ESP_OK) {
+    ESP_LOGE(tag, "BLE Bluedroid enable failed: %s", esp_err_to_name(ret));
     esp_bluedroid_deinit();
     esp_bt_controller_disable();
     esp_bt_controller_deinit();

@@ -26,6 +26,9 @@ extern "C" size_t __sanitizer_get_current_allocated_bytes();
 #ifdef OMNIRIQ_TEST_GNSS_SD
 #include <dirent.h>
 extern bool fail_snapshot_rename;
+static inline bool ble_boot_failure() {
+  return std::getenv("BOOT_NVS_FAIL") || std::getenv("BOOT_BLE_FAIL");
+}
 #endif
 
 #ifdef TEST_NAV_LINK
@@ -296,7 +299,7 @@ Read overflow_console(std::size_t tick) {
     return bytes("BENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\n");
   if (std::getenv("IMU_GAP") && (tick == 2 || tick == 4 || tick == 8 || tick == 11))
     return bytes("STATUS\nIMU\nIMU_POLL_STATS\nIMU_STATS\nIMU_POLL_STATS\nIMU_HEALTH\n");
-  if (std::getenv("BOOT_NVS_FAIL") && tick == 2) return bytes("BENCH_MODULES\n");
+  if (ble_boot_failure() && tick == 2) return bytes("BENCH_MODULES\n");
   if (std::getenv("BOOT_IMU_FAIL") && tick == 2) return bytes("BENCH_MODULES\nBENCH_INFO\nSTATUS\nIMU\nIMU_STATS\n");
 #ifdef TEST_SOAK
 #ifdef MEMORY_CYCLES
@@ -929,7 +932,7 @@ uint32_t board_init(const BoardConfig& config, uint32_t now, Nmea*, Imu*, Ble* b
 #endif
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
 #ifdef TEST_SD_BLE
-  if (std::getenv("BOOT_NVS_FAIL")) {
+  if (ble_boot_failure()) {
     assert(!ble->begin(now) && ble->state() == BleState::failed);
     return gps | MOD_IMU;
   }
@@ -974,7 +977,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
   ble->process(now);
 #elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
 #ifdef TEST_SD_BLE
-  if (!std::getenv("BOOT_NVS_FAIL")) reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
+  if (!ble_boot_failure()) reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
   ble->process(now);
 #else
   (void)ble;
@@ -1112,7 +1115,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
       assert(pattern == expected);
       return;
     }
-    if (std::getenv("BOOT_IMU_FAIL") || std::getenv("BOOT_NVS_FAIL")) { assert(pattern == LedPattern::fast_blink); return; }
+    if (std::getenv("BOOT_IMU_FAIL") || ble_boot_failure()) { assert(pattern == LedPattern::fast_blink); return; }
 #ifdef TEST_SOAK
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
 #else

@@ -425,6 +425,14 @@ TIMING
     grep -Fq 'NVS init failed:' "$tmp/nvs.events"
     grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/nvs.out"
     mv "$tmp/$profile/logs" "$tmp/nvs-logs"
+    for stage in 'controller enable' 'Bluedroid init' 'Bluedroid enable'; do
+      BOOT_BLE_FAIL="$stage" "$tmp/console_app" trip-overflow > "$tmp/ble.out" 2> "$tmp/ble.events"
+      grep -Fq '"ble":"init_failed"' "$tmp/ble.out"
+      grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/ble.out"
+      cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+      mv "$tmp/$profile/logs" "$tmp/$stage-logs"
+      grep -Fq "BLE $stage failed:" "$tmp/ble.events"
+    done
     BOOT_IMU_FAIL=1 "$tmp/console_app" trip-overflow > "$tmp/imu-init.out" 2> "$tmp/imu-init.events" || { cat "$tmp/imu-init.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/imu-init-logs"
     if grep -q '^GATT ' "$tmp/imu-init.events"; then exit 1; fi
