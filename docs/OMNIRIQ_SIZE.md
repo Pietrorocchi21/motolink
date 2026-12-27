@@ -103,6 +103,28 @@ da poter contenere due versioni dello stesso profilo.
 | Due slot più factory attuale | 983 040 | 3 088 384 | 13 688 832 |
 | Due slot da 1 MiB più factory attuale | 1 048 576 | 3 219 456 | 13 557 760 |
 
+### Confronto con il caso sintetico di [factory_test.py](../firmware/os/tests/factory_test.py)
+
+Due slot da 1 MiB senza factory, con 8 KiB di metadati dopo il secondo,
+occupano 2 170 880 byte inclusi i primi 64 KiB. Restano 14 606 336 byte
+fuori da queste regioni. Ciascuna immagine entra in uno dei due slot.
+
+| Build ESP32-S3 di riferimento | Immagine in byte | Margine per slot |
+|---|---:|---:|
+| n16r8-gpx · 66d0c70 | 951 248 | 97 328 |
+| n16r8-lcd · d9d598f | 961 712 | 86 864 |
+
+Sono build distinte già misurate. Prima di decidere va dimensionata anche
+l’immagine finale. Il primo slot occuperebbe la sede della factory attuale.
+Il controllo offline `check_factory.py --compare-layout` verifica capienza
+e conservazione di NVS e PHY. Restano da provare la transizione dal layout
+attuale, il primo avvio, la compatibilità dei dati e il ritorno dopo interruzione.
+Il [recupero seriale attuale](OMNIRIQ_USB.md) presuppone la tabella originale.
+Per la proposta serve un recupero validato separatamente, come indicato nella
+[specifica](OMNIRIQ_OTA.md).
+
+### Ricalcolo delle ipotesi storiche
+
 Ricalcolo offline con le dimensioni misurate. Per nuove build sostituire
 i due valori con i campi bytes del rapporto JSONL descritto sopra.
 
