@@ -856,6 +856,10 @@ ImuSample Imu::read(uint32_t now) {
   sample.valid = true;
   last_read_state_ = ReadState::valid;
   sample.az = 8192; // Synthetic 1g in native counts.
+  if (std::getenv("STATIC_TILT") && now != 700) {
+    sample.ay = now == 100 ? 4096 : -4096;
+    sample.az = 7094;
+  }
   if (now == 700) sample.gx = 600; // Above the legacy wire field's range.
   return sample;
 #endif
@@ -863,7 +867,7 @@ ImuSample Imu::read(uint32_t now) {
 #ifndef TEST_NAV_LINK
 ImuNotifyResult Ble::try_notify_imu(const ImuPayload& frame) {
   ++notify_attempts;
-  assert(frame.az == 1000);
+  assert(frame.az == (std::getenv("STATIC_TILT") ? 866 : 1000));
   if (frame.timestamp_ms == 100) {
     assert(notify_attempts == 1 && state() == BleState::connected);
     return ImuNotifyResult::queued; // Accepted locally, not received over radio.

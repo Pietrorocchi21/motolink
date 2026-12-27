@@ -896,6 +896,9 @@ PYNAV
     continue
   fi
   "$tmp/console_app" > "$tmp/replies"
+  if [[ "$profile" == imu ]]; then
+    STATIC_TILT=1 "$tmp/console_app" | python3 -B tests/console_app_host/static_tilt.py
+  fi
   if [[ "$profile" == gnss-imu ]]; then
     python3 -B - "$tmp/replies" tests/console_app_host/expected-imu.jsonl <<'PYJOINT'
 import json

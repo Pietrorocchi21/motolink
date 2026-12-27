@@ -386,3 +386,17 @@ una moto. Solo la corrispondenza esatta di marca, modello, anno e versione
 della simulazione mostra un circuito da controllare. Una risposta vuota
 vale solo per quella lettura. Se manca la risposta, l’esito è sconosciuto.
 Nessun adattatore, collegamento esterno o dato del veicolo è richiesto.
+
+### Orientamento statico sperimentale su PC
+
+Con banco fermo e assi allineati, salvare solo le risposte USB a `IMU`, un JSON per riga. Da `firmware/os`, esempio per un montaggio con X del sensore in avanti e Z verso l’alto, tolleranza di esempio 10 mg attorno a 1 g:
+
+```sh
+python3 tools/bench_static_tilt.py --forward=+x --up=+z --tolerance-mg=10 < imu.jsonl
+```
+
+Indicare i due assi fisici con segno (+x, -x, +y, -y, +z, -z). Il terzo, sinistra, è alto × avanti. Il driver usa ±4 g (8192 conteggi/g). La console espone conteggi nativi e restituisce valid=false per dati invalidi o vecchi di almeno 200 ms al momento della richiesta. Non usare frame BLE in mg. Nessun orientamento di montaggio viene dedotto o salvato.
+
+Rollio positivo per accelerazione verso sinistra, beccheggio positivo per accelerazione verso il retro, rispetto alla posa orizzontale con +1 g verso l’alto. Angoli in gradi, nulli su riga non valida, modulo fuori tolleranza o rollio indefinito. Uscita 1 se almeno una riga è rifiutata. La finestra sul modulo non dimostra immobilità. Il file non prova freschezza attuale o continuità tra righe. Nessuna stima dell’inclinazione reale in curva o delle cadute.
+
+Prova PC con `bash tests/console_app_host/run.sh` tramite app_main e sensore simulato, incluse pose ±30°, perdita e ritorno del campione e assi ruotati.
