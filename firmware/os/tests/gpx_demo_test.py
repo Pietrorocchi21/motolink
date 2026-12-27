@@ -121,6 +121,7 @@ with tempfile.TemporaryDirectory() as directory:
 #include <cassert>
 #include <cstdio>
 #include "motolink/navigation_band_raster.hpp"
+#include <string>
 #include <vector>
 using namespace motolink;
 using Pixels = std::vector<uint16_t>;
@@ -226,6 +227,9 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
   if (interrupted) {
     sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
     // A valid fix well away from the track must not revive the missed right.
+    sample("A,0000.180,N,00000.024,E,1,0,230324", TurnCue::none, 0, 0);
+    // A void and recovery can both arrive between display updates.
+    for (char c : std::string("$GNRMC,,V,,,,,,,,,,N*4D\r\n")) rx.feed(c, now + 250);
     sample("A,0000.180,N,00000.024,E,1,0,230324", TurnCue::none, 0, 0);
     // Repainting the first distant observation must not count as another fix.
     expect_outside = true;

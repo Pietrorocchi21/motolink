@@ -47,6 +47,13 @@ class GnssDemoRoute {
 
   NavigationFrame update_for(const Nmea& receiver, uint32_t now, const DemoItinerary& route) {
     const auto fix = receiver.navigation(now);
+    // A void and a valid RMC can arrive in the same UART batch.
+    const auto loss = receiver.latest_explicit_void().sequence;
+    if (loss != last_void_) {
+      last_void_ = loss;
+      outside_ = confirmed_outside_ = false;
+      finish_ = Finish::unknown;
+    }
     if (fix.valid && (!current_ || fix.updated_ms != last_sample_)) {
       // Require two distinct, consecutive distant fixes within GNSS freshness.
       if (!current_ || fix.updated_ms - last_sample_ > freshness_ms) {
@@ -144,6 +151,7 @@ class GnssDemoRoute {
   bool west_ = false;
   static constexpr uint32_t freshness_ms = 3000;
   bool current_ = false;
+  uint32_t last_void_ = 0;
   bool outside_ = false, confirmed_outside_ = false;
 };
 }  // namespace motolink
