@@ -212,10 +212,13 @@ static void gatt_event(esp_gatts_cb_event_t event, esp_gatt_if_t iface, esp_ble_
       else if (p->write.offset != 0) status = ESP_GATT_INVALID_OFFSET;
       else if (!p->write.value || p->write.len != 2) status = ESP_GATT_INVALID_ATTR_LEN;
       else if (p->write.value[1] != 0 || p->write.value[0] > 1) status = ESP_GATT_REQ_NOT_SUPPORTED;
-      else peer.store(p->write.value[0] == 1 ? active | subscribed : active & ~subscribed);
-      if (p->write.need_rsp) {
-        esp_ble_gatts_send_response(iface, p->write.conn_id, p->write.trans_id, status, nullptr);
-      }
+      // Stop immediately on revocation. For a new subscription, wait until
+      // Bluedroid accepts the requested response before allowing IMU traffic.
+      if (status == ESP_GATT_OK && !p->write.value[0]) peer.store(active & ~subscribed);
+      if (p->write.need_rsp &&
+          esp_ble_gatts_send_response(iface, p->write.conn_id, p->write.trans_id, status, nullptr) != ESP_OK)
+        break;
+      if (status == ESP_GATT_OK && p->write.value[0]) peer.store(active | subscribed);
       break;
     }
     default:

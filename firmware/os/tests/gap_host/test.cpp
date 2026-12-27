@@ -15,6 +15,7 @@ static bool trace_sensor;
 static uint16_t last_peer;
 static esp_gatt_status_t last_status;
 static esp_gatt_rsp_t last_response;
+static bool reject_write_response;
 static GapCallback gap;
 static GattCallback gatt;
 static motolink::ImuPayload last_frame{};
@@ -85,6 +86,7 @@ int esp_ble_gatts_send_response(esp_gatt_if_t iface, uint16_t id, uint32_t, esp_
   assert(iface == profile && (id == 7 || id == 8));
   last_status = status;
   if (data) last_response = *data;
+  else if (reject_write_response) return -1;
   return ESP_OK;
 }
 int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handle, uint16_t len, uint8_t* data, bool ack) {
@@ -220,9 +222,9 @@ static void sensor_to_gatt() {
   auto advertise = [&] {
     gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
   };
-  auto subscribe = [&](uint16_t id) {
+  auto subscribe = [&](uint16_t id, uint32_t transaction = 1) {
     uint8_t ccc[] = {1, 0};
-    e.write = {cccd, 0, id, 1, false, true, 2, ccc};
+    e.write = {cccd, 0, id, transaction, false, true, 2, ccc};
     gatt(ESP_GATTS_WRITE_EVT, profile, &e);
     assert(last_status == ESP_GATT_OK);
   };
@@ -283,6 +285,36 @@ static void sensor_to_gatt() {
   poll(800, true, false, 4096, -16);
   assert(telemetry.notify_queued == 4 && last_peer == 8);
   trace_sensor = false;
+  // Bluedroid reuses the previous numeric connection ID. A failed response
+  // to the new enable request must leave the CCCD off until a fresh request.
+  e.disconnect.conn_id = 8; gatt(ESP_GATTS_DISCONNECT_EVT, profile, &e);
+  ble.process(850); advertise();
+  e.connect.conn_id = 8; gatt(ESP_GATTS_CONNECT_EVT, profile, &e);
+  ble.process(870);
+  poll(900, true, false, 8192);
+  assert(notify_calls == sent + 4);
+  reject_write_response = true;
+  subscribe(8);
+  reject_write_response = false;
+  poll(1000, true, false, 4096);
+  e.read = {cccd, 0, 8, 2}; gatt(ESP_GATTS_READ_EVT, profile, &e);
+  assert(last_response.attr_value.value[0] == 0 && notify_calls == sent + 4);
+  subscribe(8, 3);
+  poll(1100, true, false, -4096);
+  assert(notify_calls == sent + 5 && telemetry.notify_queued == 5 &&
+         last_peer == 8 && last_frame.timestamp_ms == 1100 && last_frame.ax == -500);
+  uint8_t disabled[] = {0, 0};
+  e.write = {cccd, 0, 8, 4, false, true, 2, disabled};
+  reject_write_response = true;
+  gatt(ESP_GATTS_WRITE_EVT, profile, &e);
+  reject_write_response = false;
+  poll(1200, true, false, 8192);
+  assert(notify_calls == sent + 5);
+  uint8_t enabled[] = {1, 0};
+  e.write = {cccd, 0, 8, 5, false, false, 2, enabled};
+  gatt(ESP_GATTS_WRITE_EVT, profile, &e);
+  poll(1300, true, false, 4096);
+  assert(notify_calls == sent + 6 && last_frame.timestamp_ms == 1300);
   ble.end();
   close_link_fixture();
   std::puts("PASS: real firmware BMI270-to-GATT, simulated SPI and Bluetooth transport");
