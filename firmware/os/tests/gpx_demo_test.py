@@ -130,7 +130,7 @@ Pixels raster(const NavigationFrame& frame, const MapObservation& geometry) {
     assert(NavigationBandRaster{}.render(frame, 240, y, 16, pixels.data() + y * 240, 16 * 240, &geometry));
   return pixels;
 }
-void replay(bool interrupted, int loop = 0) {
+void replay(bool interrupted, int loop = 0, bool detour = false) {
   Nmea rx;
   GnssDemoRoute demo;
   uint32_t now = 0;
@@ -211,6 +211,18 @@ void replay(bool interrupted, int loop = 0) {
   // 47.23 m diagonal plus 33.4 m north, rounded up, not the 75 m chord.
   sample("A,0000.000,N,00000.000,E,1,0,230324", TurnCue::right, 81, 2);
   sample("A,0000.033,N,00000.018,E,1,0,230324", TurnCue::right, 6, 2);
+  if (detour) {
+    // Continue north past the right turn with uninterrupted valid RMC.
+    sample("A,0000.042,N,00000.018,E,32,0,230324", TurnCue::none, 0, 0);
+    expect_outside = true;
+    sample("A,0000.042,N,00000.022,E,14,90,230324", TurnCue::none, 0, 0);
+    sample("A,0000.042,N,00000.026,E,14,90,230324", TurnCue::none, 0, 0);
+    assert(outside != checking);
+    expect_outside = false;
+    sample("A,0000.036,N,00000.026,E,21,180,230324", TurnCue::left, 30, 3);
+    sample("A,0000.036,N,00000.030,E,14,90,230324", TurnCue::left, 23, 3);
+    return;
+  }
   if (interrupted) {
     sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
     // A valid fix well away from the track must not revive the missed right.
@@ -274,6 +286,7 @@ void replay(bool interrupted, int loop = 0) {
   sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
 }
 int main(int argc, char**) {
+  if (argc == 1) replay(false, 0, true);
   replay(false, argc - 1);
   replay(true, argc - 1);
 }
