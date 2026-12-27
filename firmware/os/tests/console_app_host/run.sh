@@ -439,6 +439,10 @@ TIMING
     FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/fast-logs"
     python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
+    IMU_PAUSE=1 FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/pause.out" 2> "$tmp/pause.events" || { cat "$tmp/pause.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/pause-logs"
+    cmp "$tmp/fast-logs/gnss_0.bin" "$tmp/pause-logs/gnss_0.bin"
+    diff -u <(grep '^GATT ' "$tmp/fast.events" | grep -vx 'GATT accepted 7000') <(grep '^GATT ' "$tmp/pause.events")
     for cold in slow missing finalize; do
       COLD_SD="$cold" MAX_GPX=1 "$tmp/console_app" trip-overflow \
         > "$tmp/$cold.cold" 2> "$tmp/$cold.events" || { tail "$tmp/$cold.events"; exit 1; }

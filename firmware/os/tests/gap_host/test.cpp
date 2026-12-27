@@ -109,7 +109,8 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
     assert(last_frame.ax == 125 * int(tick % 32));
   } else {
     const bool resumed = std::getenv("RECONNECT_GATT") && notify_calls > 2;
-    const int skipped = std::getenv("MIXED_IMU") ? (notify_calls >= 2) + (notify_calls >= 4) :
+    const int skipped = std::getenv("IMU_PAUSE") && notify_calls >= 7 ? 1 :
+                        std::getenv("MIXED_IMU") ? (notify_calls >= 2) + (notify_calls >= 4) :
                         std::getenv("IMU_GAP") && notify_calls > 1 ? 8 : 0;
     const int tick = notify_calls + (resumed ? 2 : 0) + skipped;
     assert(id == (resumed ? 8 : 7) && last_frame.timestamp_ms == 1000u * tick);

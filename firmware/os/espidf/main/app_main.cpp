@@ -1162,10 +1162,18 @@ extern "C" void app_main() {
 #if CONFIG_MOTOLINK_IMU_POLL_STATS
         imu_poll_seen = true;
         imu_poll_stats.count(imu.last_read_state());
-        imu_notify_stats.count(imu_telemetry.publish(last_imu_sample, ble));
-#else
-        imu_telemetry.publish(last_imu_sample, ble);
 #endif
+        // A pause during acquisition can outlive the same freshness window
+        // used by the console. Keep the valid read, but do not queue stale data.
+        if (last_imu_sample.valid && !motolink::imu_sample_is_fresh(last_imu_sample, now_ms())) {
+          ++imu_telemetry.valid_samples;
+        } else {
+#if CONFIG_MOTOLINK_IMU_POLL_STATS
+          imu_notify_stats.count(imu_telemetry.publish(last_imu_sample, ble));
+#else
+          imu_telemetry.publish(last_imu_sample, ble);
+#endif
+        }
       }
       // BLE and CAN updated in board_update
       last_module_update = now;
