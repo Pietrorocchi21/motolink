@@ -20,7 +20,30 @@ class BenchLcd {
   std::atomic<bool> reset_{false};
 
  public:
-  explicit BenchLcd(uint16_t (&pixels)[Bridge::words]) : bridge_(pixels) {}
+  explicit BenchLcd(uint16_t (&pixels)[Bridge::words], uint32_t budget = 0)
+      : bridge_(pixels, budget) {}
+
+  // Main task only. A queued band has not yet reached the driver.
+  struct Diagnostic { const char* state; uint32_t polls; uint64_t last_late; };
+  Diagnostic diagnostic() const {
+    const auto slot = slot_.load();
+    const auto s = bridge_.status();
+    const char* state = "unavailable";
+    using State = Bridge::State;
+    if (slot == Slot::queued) state = "queued";
+    else if (slot == Slot::sending) state = "sending";
+    else if (slot == Slot::failed) state = "rejected";
+    else switch (s.state) {
+      case State::idle: state = "idle"; break;
+      case State::in_flight: state = "in_flight"; break;
+      case State::prolonged: state = "prolonged"; break;
+      case State::completed: state = "completed"; break;
+      case State::late: state = "late"; break;
+      case State::rejected: state = "rejected"; break;
+      case State::unavailable: break;
+    }
+    return {state, s.unanswered_polls, s.last_late_ticket};
+  }
   bool attach(esp_lcd_panel_handle_t panel, esp_lcd_panel_io_handle_t io) {
     return bridge_.attach(panel, io);
   }

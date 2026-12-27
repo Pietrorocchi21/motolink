@@ -86,7 +86,7 @@ extern "C" __attribute__((weak)) bool motolink_bench_panel(
     esp_lcd_panel_handle_t*, esp_lcd_panel_io_handle_t*) { return false; }
 namespace {
 DMA_ATTR uint16_t lcd_pixels[motolink::EspLcdBandBridge::words];
-motolink::BenchLcd lcd(lcd_pixels);
+motolink::BenchLcd lcd(lcd_pixels, CONFIG_MOTOLINK_LCD_POLL_BUDGET);
 bool lcd_active = false;
 TaskHandle_t lcd_handle = nullptr;  // Task remains alive after a rejected draw.
 void lcd_worker(void*) {
@@ -819,6 +819,10 @@ void command(const char* line, uint32_t now, uint32_t modules) {
                 (unsigned long long)t.gaps.count, (unsigned long long)t.gaps.total,
                 (unsigned long long)t.gaps.maximum, (unsigned long long)t.reads.count,
                 (unsigned long long)t.reads.total, (unsigned long long)t.reads.maximum);
+  } else if (std::strcmp(line, "BENCH_LCD") == 0) {
+    const auto d = lcd.diagnostic();
+    std::printf("{\"lcd_state\":\"%s\",\"unanswered_polls\":%lu,\"last_late_ticket\":%llu}\n",
+                lcd_handle ? d.state : "unavailable", (unsigned long)d.polls, (unsigned long long)d.last_late);
   } else if (std::strcmp(line, "BENCH_STACK_LCD") == 0) {
     if (!lcd_handle) {
       std::puts("{\"task\":\"bench_lcd\",\"min_free_stack_bytes\":null}");

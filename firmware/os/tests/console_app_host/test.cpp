@@ -218,6 +218,7 @@ Read overflow_console(std::size_t tick) {
 #ifdef TEST_PANEL_FRAME
     case 14: case 26: return bytes("IMU_TIMING\n");
 #endif
+    case 8: case 22: case 34: return bytes("BENCH_LCD\n");
     case 0: case 13: case 27: return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_STACK_SD\nBENCH_STACK_LCD\nBENCH_BOOT\n");
 #else
     case 0: case 13: case 27: return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_STACK\nBENCH_STACK_SD\nBENCH_BOOT\n");

@@ -218,11 +218,11 @@ assert " minimap " in frames[1] and " arrow " in frames[-1]
 assert events.index("DEMO route left 38 m") > events.index("GATT accepted 21000")
 CHECK
     "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 \
-      -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/panel"
+      -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -DCONFIG_MOTOLINK_LCD_POLL_BUDGET=2 -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/panel"
     check_lcd_stack() {
       local log=$1 first=1350 later=0
       if [[ $log == "$tmp/absent.out" || $log == "$tmp/conflict.out" || $log == "$tmp/unknown.out" ]]; then first=null; later=null; fi
-      cmp "$tmp/import.out" <(grep -Ev 'bench_lcd|poll_gaps' "$log")
+      cmp "$tmp/import.out" <(grep -Ev 'bench_lcd|poll_gaps|lcd_state' "$log")
       printf '{"task":"bench_lcd","min_free_stack_bytes":%s}\n' "$first" "$later" "$later" |
         cmp - <(grep bench_lcd "$log")
     }
@@ -236,6 +236,9 @@ CHECK
       env "${flags[@]}" RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/panel" trip-overflow \
         > "$tmp/$mode.out" 2> "$tmp/$mode.events"
       check_lcd_stack "$tmp/$mode.out"
+      expected_state=unavailable
+      if [[ $mode == reject ]]; then expected_state=rejected; fi
+      grep -Fq "\"lcd_state\":\"$expected_state\"" "$tmp/$mode.out"
       cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
       cmp <(grep -E '^(GATT|DEMO route)' "$tmp/import.events") <(grep -E '^(GATT|DEMO route)' "$tmp/$mode.events")
       mv "$tmp/$profile/logs" "$tmp/panel-$mode-logs"
@@ -243,7 +246,7 @@ CHECK
     test "$(grep -c '^LCD rejected first band' "$tmp/reject.events")" = 1
     cmp "$tmp/import.events" "$tmp/absent.events"
     "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 \
-      -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -DTEST_PANEL_FRAME -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/frame"
+      -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -DCONFIG_MOTOLINK_LCD_POLL_BUDGET=2 -DTEST_PANEL_FRAME -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/frame"
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
     SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow > "$tmp/frame.out" 2> "$tmp/frame.events" || { tail "$tmp/frame.events"; exit 1; }
@@ -288,11 +291,20 @@ LCD
       echo '<gpx>' > "$tmp/$profile/bad.gpx"
       env "${flags[@]}" LCD_LAG=1 SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow \
         > "$tmp/lag.out" 2> "$tmp/lag.events" || { tail "$tmp/lag.events"; exit 1; }
-      cmp "$tmp/frame.out" "$tmp/lag.out"
-      python3 -B - "$tmp/lag.out" <<'TIMING'
+      cmp <(grep -v lcd_state "$tmp/frame.out") <(grep -v lcd_state "$tmp/lag.out")
+      python3 -B - "$tmp/lag.out" "$lag" <<'TIMING'
 import json, sys
 with open(sys.argv[1]) as stream:
-    a, b = [json.loads(line) for line in stream if "poll_gaps" in line]
+    rows = [json.loads(line) for line in stream]
+a, b = [row for row in rows if "poll_gaps" in row]
+_, waiting, resumed = [row for row in rows if "lcd_state" in row]
+assert waiting["last_late_ticket"] == 0
+if sys.argv[2] == "held":
+    assert waiting["lcd_state"] == "prolonged" and waiting["unanswered_polls"] >= 2
+    assert resumed["last_late_ticket"] > 0
+else:
+    assert waiting["lcd_state"] == "queued" and not waiting["unanswered_polls"]
+    assert resumed["last_late_ticket"] == 0
 assert b["poll_gaps"] - a["poll_gaps"] == 12
 assert b["gap_total_us"] - a["gap_total_us"] == 12000000 and b["gap_max_us"] == 1000000
 assert b["spi_reads"] - a["spi_reads"] == 12

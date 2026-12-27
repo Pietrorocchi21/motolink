@@ -232,4 +232,10 @@ config MOTOLINK_N16R8_LCD_BENCH
     depends on MOTOLINK_N16R8_GPX_BENCH
     default n
 
+config MOTOLINK_LCD_POLL_BUDGET
+    int "LCD diagnostic unanswered polls (0 disables prolonged classification)"
+    depends on MOTOLINK_N16R8_LCD_BENCH
+    range 0 2147483647
+    default 0
+
 endmenu

@@ -185,3 +185,20 @@ These sequential queries are read-only, not an atomic snapshot.
 - Use poll outcomes for valid samples and notification outcomes for GATT
   acceptance. Phone receipt needs independent evidence. Nominal sensor rate
   and simulated host timings cannot establish physical cadence.
+
+### USB observation on n16r8-lcd
+
+Request `BENCH_LCD` on the local console. Without a running panel task
+the reply reports `lcd_state` as `unavailable`. A build without the LCD
+option has no such command. A rejected draw reports `rejected`.
+`queued` means the worker has not claimed the band. During `sending` the
+driver has not returned. Neither counts as waiting for a callback.
+
+After submission compare `unanswered_polls` across readings. The optional
+`CONFIG_MOTOLINK_LCD_POLL_BUDGET` defaults to zero (count only).
+With a positive budget, `in_flight` becomes `prolonged` at the budget.
+A callback may appear as `completed` or `late` before retirement.
+`last_late_ticket` remains nonzero after a late retirement. These are
+poll observations, not a wall-clock timeout. Reading never retires a
+ticket, releases DMA memory or resets the panel. The host fixture uses
+two polls solely to exercise this distinction.
