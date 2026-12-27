@@ -126,3 +126,42 @@ avvio e prove di interruzione e ripristino. Il solo risultato qui è la
 compatibilità aritmetica con la capacità nominale. Nessuna modifica al banco.
 
 Per gli stati attesi e le evidenze mancanti consultare la [specifica di primo avvio e ritorno](OMNIRIQ_OTA.md).
+
+## Costo del solo profilo LCD
+
+Ripetere la procedura iniziale da checkout pulito con questa coppia nella
+stessa invocazione. La base GPX include già navigazione e import locale.
+Il solo interruttore aggiunto è MOTOLINK_N16R8_LCD_BENCH.
+
+```bash
+bash firmware/os/tools/build_bench_matrix.sh --size-report n16r8-gpx n16r8-lcd \
+  > "$dir/images.jsonl" 2> "$dir/sizes.log"
+```
+
+Sorgenti d9d598f, ESP-IDF 5.4.1, esp-idf-size 1.8.0, ESP32-S3.
+Valori in byte. Per ogni profilo leggere il primo riepilogo della mappa
+e le sezioni ELF dopo il relativo marcatore Building.
+
+| Misura | n16r8-gpx | n16r8-lcd | Differenza |
+|---|---:|---:|---:|
+| Immagine .bin | 950112 | 961712 | +11600 |
+| Liberi nella partizione da 1048576 | 98464 | 86864 | −11600 |
+| Used Flash size | 833978 | 837898 | +3920 |
+| .dram0.data | 17800 | 25480 | +7680 |
+| .dram0.bss | 44960 | 45160 | +200 |
+| Somma data e bss | 62760 | 70640 | +7880 |
+| Used stat D/IRAM (include data e bss) | 144559 | 152439 | +7880 |
+| Used static IRAM | 16383 | 16383 | 0 |
+
+Il delta del binario comprende 3920 byte di sezioni flash e 7680 di
+dati inizializzati. La mappa attribuisce l’intero aumento di .data ad
+app_main.cpp.obj, coerente con lcd_pixels (240 × 16 × 2). La BSS cresce
+di 200 byte senza equivalente nel binario. Il buffer separato serve anche
+in caso di errore del ponte, quando il DMA potrebbe trattenere la banda
+mentre il percorso alternativo usa raster_scratch. Non accorpare i buffer
+senza dimostrare il rilascio. I 4096 byte richiesti alla creazione del task
+LCD sono una richiesta dinamica. Misurare sul banco heap e margine di stack.
+
+Il verificatore controlla anche i marcatori BENCH_LCD e IMU_TIMING nel
+binario LCD e la loro assenza nella base GPX. La presenza delle stringhe
+non certifica l’avvio del task o il funzionamento di un pannello.

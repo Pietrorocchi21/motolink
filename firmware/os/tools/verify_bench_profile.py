@@ -26,6 +26,8 @@ COMMANDS = {
     b"GPX_LOAD 3 LEFT\0": {"n16r8-gpx", "n16r8-lcd"},
     b"BENCH_STACK_SD\0": {"n16r8-gpx", "n16r8-lcd"},
     b"BENCH_STACK_LCD\0": {"n16r8-lcd"},
+    b"BENCH_LCD\0": {"n16r8-lcd"},
+    b"IMU_TIMING\0": {"n16r8-lcd"},
     b"BENCH_INFO\0": {"imu", "gnss-imu", "gnss-sd-async"},
     b"BENCH_STACK\0": {"gnss-imu", "gnss-sd-async"},
     b"IMU_POLL_STATS\0": {"imu", "gnss-imu", "n16r8-nav"},

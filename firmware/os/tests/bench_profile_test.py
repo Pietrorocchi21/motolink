@@ -54,10 +54,15 @@ class Profiles(unittest.TestCase):
             marker for marker, owners in COMMANDS.items() if "n16r8-nav" in owners)
         variants = [(config.copy(), image)]
         for flag, extra in (("GPX", b"GPX_LOAD 3 LEFT\0BENCH_STACK_SD\0"),
-                            ("LCD", b"BENCH_STACK_LCD\0")):
+                            ("LCD", b"BENCH_STACK_LCD\0BENCH_LCD\0IMU_TIMING\0")):
             config["MOTOLINK_N16R8_" + flag + "_BENCH"] = True
             image += extra
             variants.append((config.copy(), image))
+        for marker in (b"BENCH_LCD\0", b"IMU_TIMING\0"):
+            with self.assertRaisesRegex(ValueError, marker[:-1].decode()):
+                verify("n16r8-lcd", config, image.replace(marker, b""))
+            with self.assertRaisesRegex(ValueError, marker[:-1].decode()):
+                verify("n16r8-gpx", variants[1][0], variants[1][1] + marker)
         for i, profile in enumerate(profiles):
             verify(profile, *variants[i])
             for j, (other, binary) in enumerate(variants):
