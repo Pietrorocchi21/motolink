@@ -1,4 +1,6 @@
-# AGENTS.md — Istruzioni globali per ChatGPT, Codex e agenti MotoLink
+# AGENTS.md — Istruzioni globali per ChatGPT, Codex e agenti Omniriq
+
+> **Nome prodotto:** Omniriq (prima MotoLink; presentazione originale in StreetRideLink, unita a questa repository il 27 dicembre 2026 in `docs/presentation.md` e `docs/presentation_en.md`). Identificatori interni, percorsi e nomi tecnici esistenti (ad esempio `motolink/`, le skill `motolink-*` e i workflow) restano invariati per compatibilità finché non si decide una migrazione dedicata: non rinominarli senza una decisione esplicita.
 
 ## Operating mode
 - Autonomia massima per sviluppo nel repository, documentazione, test, analisi statica e manutenzione CI.
@@ -34,10 +36,10 @@
 - Il Development OS aggiunge skill locali, workflow GitHub Actions e validazione strutturale; non installa dipendenze app né produce APK.
 
 ## Regole di prodotto da rispettare
-- MotoLink è un dispositivo/app companion per motociclisti, con design e dispositivo circolari.
+- Omniriq è un dispositivo/app companion per motociclisti, con design e dispositivo circolari.
 - L'esperienza mobile deve restare semplice: Home / Naviga / Viaggi / Altro.
 - La selezione Core/Advanced deve persistere. In modalità Core le opzioni Advanced devono essere nascoste, non mostrate come attive.
-- MotoLink V1 deve permettere di esplorare i moduli previsti almeno in modalità Demo, chiaramente separata dai dati reali.
+- Omniriq V1 deve permettere di esplorare i moduli previsti almeno in modalità Demo, chiaramente separata dai dati reali.
 - Non introdurre il sensore angolo telefono come sostituto del sensore hardware.
 - Nella telemetria, la velocità è protagonista; requisito visivo discusso: bianco fino a 60 km/h e rosso oltre 60 km/h. Verificare nel codice prima di considerarlo completato.
 - Evitare testi decorativi, sottotitoli superflui e layer UI duplicati.

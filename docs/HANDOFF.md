@@ -1,10 +1,12 @@
-# MotoLink — HANDOFF per nuovo account ChatGPT / Codex
+# Omniriq — HANDOFF per nuovo account ChatGPT / Codex
 
-**Ultimo aggiornamento:** 9 dicembre 2026  
+**Ultimo aggiornamento:** 27 dicembre 2026  
 **Repository:** https://github.com/Pietrorocchi21/motolink  
 **Branch:** master
 
-> Questo è il documento da leggere per primo quando si riprende MotoLink con un altro account. Descrive lo stato osservato nel repository e le decisioni di prodotto da non perdere.
+> **Unione e rinomina (27 dicembre 2026):** il prodotto si chiama ora **Omniriq** (prima MotoLink). La presentazione originale della repository StreetRideLink (solo `README.md` e `README_EN.md`, nessun codice) è stata unita a questa repository come [presentation.md](presentation.md) e [presentation_en.md](presentation_en.md), con il nome aggiornato a Omniriq; le funzionalità lì descritte restano visione/pianificate, non tutte operative. La repository StreetRideLink non è stata modificata. Identificatori interni, percorsi e nomi tecnici esistenti (ad esempio `motolink/`, le skill `motolink-*`, i workflow e lo slug GitHub `motolink`) restano invariati per compatibilità finché non si decide una migrazione dedicata.
+
+> Questo è il documento da leggere per primo quando si riprende Omniriq con un altro account. Descrive lo stato osservato nel repository e le decisioni di prodotto da non perdere.
 
 ## 1. Istruzioni immediate per il nuovo agente
 
@@ -18,11 +20,11 @@ Leggi in quest'ordine:
 7. docs/roadmap.md
 8. docs/decisions.md
 
-Poi ispeziona il branch master e verifica che i file non siano cambiati. Non iniziare dichiarando che MotoLink è già funzionante: la base di codice presente è ancora scheletrica.
+Poi ispeziona il branch master e verifica che i file non siano cambiati. Non iniziare dichiarando che Omniriq è già funzionante: la base di codice presente è ancora scheletrica.
 
 ## 2. Visione prodotto da preservare
 
-MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e app companion. Moduli previsti:
+Omniriq è un ecosistema per motociclisti formato da dispositivo circolare e app companion. Moduli previsti:
 - Home e dashboard;
 - navigazione, anteprima percorso e GPX;
 - telemetria e Track Mode;
@@ -35,7 +37,7 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 - dispositivo, firmware, account e garage.
 
 ### Decisioni vincolanti
-- MotoLink e il dispositivo hanno identità circolare.
+- Omniriq e il dispositivo hanno identità circolare.
 - L'app deve essere semplice, con la direzione di navigazione Home / Naviga / Viaggi / Altro.
 - Core/Advanced è la struttura di prodotto: la scelta deve persistere; in Core le opzioni Advanced devono essere nascoste.
 - V1 deve permettere di esplorare tutti i moduli previsti almeno in modalità Demo. Demo e dati reali devono essere inequivocabilmente distinti.
