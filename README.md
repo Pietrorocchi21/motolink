@@ -14,9 +14,9 @@ Dalla radice, con ESP-IDF 5.4.1 attivo, i comandi seguenti compilano senza acced
 |---|---|
 | Primo banco BMI270 e BLE, senza GNSS o microSD | `bash firmware/os/tools/build_bench_matrix.sh imu` |
 | Banco integrato con GNSS, microSD, navigazione e [cattura USB unica](docs/HANDOFF.md#primo-banco-n16r8-nav-con-una-cattura-usb) | `bash firmware/os/tools/build_bench_matrix.sh n16r8-nav` |
-| Import GPX locale o ponte LCD | Profili sperimentali separati `n16r8-gpx` e `n16r8-lcd`, disattivati di default. Nessun pannello selezionato. |
+| Import GPX locale o ponte LCD | Profili sperimentali separati `n16r8-gpx` e `n16r8-lcd`, disattivati di default. USB accetta una sola manovra. [Verifica GPX e pattern LCD su PC](docs/HANDOFF.md#controllo-gpx-e-lcd-su-pc). |
 
-Prima di confrontare risultati leggere [profili e identificazione della build](docs/HANDOFF.md). La mappa IMU cambia tra il profilo minimo e N16R8. L’accettazione GATT sul dispositivo lascia da verificare la ricezione su iPhone. Le simulazioni e le build non certificano il banco fisico.
+La matrice elimina le immagini temporanee. Per il primo banco seguire [identificazione della build e verifica IMU](docs/HANDOFF.md#profili-firmware-del-ramo-codexomniriq-os-audit). La mappa IMU cambia tra il profilo minimo e N16R8. L’accettazione GATT sul dispositivo lascia da verificare la ricezione su iPhone. Le simulazioni e le build non certificano il banco fisico.
 
 MotoLink è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
 

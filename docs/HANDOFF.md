@@ -31,12 +31,18 @@ attivo, dalla radice usare `bash firmware/os/tools/build_bench_matrix.sh PROFILO
 | Prove separate di moduli e navigazione | `sd`, `gnss`, `gnss-demo`, `gnss-imu`, `gnss-imu-nav`, `gnss-sd`, `gnss-sd-async`, `gnss-sd-nav` |
 
 Per il banco minimo compilare dalla radice con
-`bash firmware/os/tools/build_bench_matrix.sh imu`. Conservare privatamente
-il rapporto JSON associato alla build. La matrice usa directory temporanee.
+`bash firmware/os/tools/build_bench_matrix.sh imu`. La matrice verifica la compilazione e
+elimina i binari temporanei. Per identificare la scheda serve il rapporto JSON
+privato della compilazione che ha prodotto l’immagine installata. Se manca,
+l’identità resta da verificare anche ricompilando lo stesso commit.
 Verificare il profilo nel rapporto e confrontare `elf_sha256` con la risposta completa di `BENCH_INFO`
 della scheda già predisposta. Fermarsi se il digest non coincide.
 Controllare `IMU_HEALTH`, `IMU_POLL_STATS` e `IMU_NOTIFY_STATS`.
-Il profilo minimo non espone `BENCH_BOOT` e non supporta `--usb-cycle`.
+Per verificare i campioni con `IMU` e `IMU_STATS` seguire solo i punti 2 e 3
+della [procedura USB](OMNIRIQ_USB.md#primo-collaudo-usb--n16r8-nav) a banco fermo.
+Tenere alimentata la scheda via USB. `notify_queued` conta le accettazioni GATT.
+La ricezione richiede frame osservati su iPhone prima e dopo la riconnessione BLE
+con nuova sottoscrizione. Il profilo minimo non espone `BENCH_BOOT` e non supporta `--usb-cycle`.
 Verificare la [mappa del profilo](OMNIRIQ_GPIO.md) prima di cambiare build.
 `n16r8-ble` include anche GNSS e SD. Le estensioni GPX e LCD sono opt-in.
 
@@ -54,6 +60,30 @@ il test conserva il confronto nav/BLE. Nessun comando accede alla scheda.
 Sul commit `fc14e5e` la sequenza è passata con immagini da 942816 byte
 (nav) e 959328 byte (LCD). Il prossimo controllo al banco è confrontare
 il digest ELF di BENCH_INFO con il manifesto della build scelta.
+
+## Controllo GPX e LCD su PC
+
+Dalla radice su Linux con Python 3 e C++11, senza ESP-IDF o scheda,
+eseguire in Bash con la traccia sintetica inclusa.
+
+```bash
+(
+  set -eu
+  cd firmware/os
+  out=$(mktemp -d)
+  python3 -B tools/preflight_gpx.py tests/demo_track.gpx --turn 2:straight --turn 3:right
+  python3 -B tools/prepare_bench_gpx.py tests/demo_track.gpx "$out/DEMO.GPX" --turn 3:left
+  python3 -B tools/lcd_pattern.py "$out/frame.rgb565"
+  python3 -B tools/lcd_pattern.py --check "$out/frame.rgb565"
+  echo "$out"
+)
+```
+
+Il [controllo multi-manovra](OMNIRIQ_NAV.md#controllo-offline-di-più-manovre)
+restituisce `usb_command: null`. La [copia DEMO.GPX](OMNIRIQ_NAV.md#preparare-demogpx-su-pc)
+è un esempio distinto per l’unica manovra USB supportata, `GPX_LOAD 3 LEFT`.
+La verifica del [pattern LCD](../firmware/os/ESP_LCD_BRIDGE.md#first-panel-check-before-enabling-the-bridge)
+controlla i byte generati sul PC. Restano da verificare sul pannello colori e orientamento.
 
 ## Primo banco n16r8-nav con una cattura USB
 
