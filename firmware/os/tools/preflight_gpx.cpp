@@ -2,11 +2,12 @@
 // the firmware session and its parser, whose view exposes the stored indices.
 #include "motolink/bench_route_session.hpp"
 #include <iostream>
+#include <fstream>
 #include <string>
 
 int main(int argc, char** argv) {
   using namespace motolink;
-  if (argc != 2) return 1;
+  if (argc != 2 && argc < 4) return 1;
   const std::string codes(argv[1]);
   uint16_t band[240 * 16];
   BenchRouteSession session(240, band, 240 * 16);
@@ -35,4 +36,30 @@ int main(int argc, char** argv) {
     if (stored != codes[i]) return 1;
     std::cout << route.chain[i] << '\n';
   }
+  if (argc == 2) return 0;
+  std::ofstream pixels(argv[2], std::ios::binary);
+  Nmea rx;
+  for (int i = 3; i < argc; ++i) {
+    const unsigned now = (i - 2) * 500;
+    for (char ch : std::string(argv[i]) + "\r\n") rx.feed(ch, now);
+    const auto fix = rx.navigation(now);
+    if (!fix.valid || fix.updated_ms != now) return 2;
+    const auto frame = session.snapshot(rx, now);
+    const auto turn = frame.cue.turn;
+    const char* name = turn == TurnCue::left ? "left" : turn == TurnCue::right ? "right" :
+                       turn == TurnCue::straight ? "straight" : "none";
+    std::cout << frame.maneuver << ' ' << name << ' ' << frame.cue.meters << '\n';
+    for (unsigned y = 0; y < 240;) {
+      const auto b = session.acquire();
+      if (!b.ticket || b.row != y || !b.rows || b.words != b.rows * 240) return 3;
+      for (size_t j = 0; j < b.words; ++j) {
+        pixels.put(b.pixels[j] & 255);
+        pixels.put(b.pixels[j] >> 8);
+      }
+      if (!session.complete(b.ticket, true)) return 3;
+      y += b.rows;
+    }
+  }
+  pixels.close();
+  return pixels ? 0 : 3;
 }

@@ -1,6 +1,7 @@
 """CLI checks, including exclusive creation and exact coordinate preservation."""
 from decimal import Decimal
 import json
+from importlib.util import find_spec
 from pathlib import Path
 import subprocess
 import sys
@@ -74,5 +75,42 @@ with tempfile.TemporaryDirectory() as folder:
     assert json.loads(subprocess.check_output(verify + turn))["usb_command"] == "GPX_LOAD 3 LEFT"
     duplicate = subprocess.run(verify + turns + ["--turn", "2:left"], capture_output=True)
     assert duplicate.returncode and not duplicate.stdout and b"duplicate turn" in duplicate.stderr
+    def sentence(second, lat, lon):
+        body = f"GNRMC,1200{second:02},A,0000.{lat},N,00000.{lon},E,1,0,230324"
+        checksum = 0
+        for byte in body.encode():
+            checksum ^= byte
+        return f"${body}*{checksum:02X}"
+
+    if find_spec("PIL") is None:
+        print("SKIP: optional PNG comparison requires Pillow")
+    else:
+        from PIL import Image
+        sys.path.insert(0, str(root / "tools"))
+        from gpx_preview import Preview
+        from render_native_navigation import decode
+        import struct
+        preview = Path(folder) / "route.png"
+        positions = [("030", "000"), ("060", "000"), ("060", "030"), ("090", "060")]
+        fixes = [sentence(i, *pos) for i, pos in enumerate(positions, 1)]
+        replay = [*verify, *turns, "--preview", preview]
+        for line in fixes:
+            replay.extend(["--rmc", line])
+        frames = json.loads(subprocess.check_output(replay))["simulated_frames"]
+        assert [(f["vertex"], f["turn"]) for f in frames] == [
+            (1, "right"), (0, "none"), (2, "left"), (3, "straight")]
+        assert frames[1]["meters"] == 0
+        with Image.open(preview) as sheet:
+            assert sheet.size == (240, 960)
+            assert len({sheet.crop((0, y, 240, y+240)).tobytes() for y in range(0, 960, 240)}) == 4
+            reference = Preview()
+            reference.load(source, ["2:right", "3:left", "4:straight"])
+            for i in (0, 2, 3):
+                direction, meters, pixels = reference.render(fixes[i])
+                assert (direction, meters) == (frames[i]["turn"], frames[i]["meters"])
+                expected = decode(struct.pack("<57600H", *pixels))
+                assert sheet.crop((0, 240*i, 240, 240*i+240)).tobytes() == expected.tobytes()
+        preview.unlink()
+        print("PASS: session replay, ambiguous vertex and pixel comparison")
     assert source.read_bytes() == before and list(source.parent.iterdir()) == [source]
 print("PASS: offline maneuver indices and chainage, distinct USB capability")

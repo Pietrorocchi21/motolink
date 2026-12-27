@@ -433,3 +433,17 @@ direzione su strada. Non crea un file da trasferire né contatta la scheda.
 `usb_command: null` indica che il comando attuale non rappresenta la sequenza.
 Solo `--turn 3:left` da sola corrisponde a `GPX_LOAD 3 LEFT` dopo la
 preparazione separata di DEMO.GPX. Le manovre restano esterne al file.
+
+Per vedere i pixel della stessa sessione su PC con Pillow, aggiungere
+`--preview ../../../simulazione.png` e da 1 a 12 opzioni `--rmc` al controllo.
+Esempio con un fix sintetico per la traccia di prova:
+
+```sh
+python3 -B tools/preflight_gpx.py tests/demo_track.gpx --turn 2:straight --turn 3:right \
+  --preview ../../../simulazione.png --rmc '$GNRMC,120001,A,4500.015,N,01000.000,E,1,0,230324*00'
+```
+
+Usare un file nuovo fuori dal repository. Ogni RMC valido produce un
+fotogramma 240×240 dall’alto verso il basso, a passi simulati di 500 ms.
+Il campo `simulated_frames` riporta le indicazioni effettive. Una posizione
+ambigua può dare `none` anche se ci sono svolte programmate.
