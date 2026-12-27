@@ -23,6 +23,9 @@ PROFILES["n16r8-gpx"] = PROFILES["n16r8-nav"] | {"N16R8_GPX_BENCH"}
 PROFILES["n16r8-lcd"] = PROFILES["n16r8-gpx"] | {"N16R8_LCD_BENCH"}
 FLAGS = set().union(*PROFILES.values(), {"BLE_CLIENT_ENABLED", "POWER_MONITOR", "CAN_ENABLED", "LOCAL_GPX_BENCH", "TRIP_MARK_BENCH"})
 COMMANDS = {
+    b"BENCH_MODULES\0": {"n16r8-async", "n16r8-ble", "n16r8-nav"},
+    b"GNSS_RX\0": {"n16r8-nav"},
+    b"GNSS_QUALITY\0": {"n16r8-nav"},
     b"GPX_LOAD 3 LEFT\0": {"n16r8-gpx", "n16r8-lcd"},
     b"BENCH_STACK_SD\0": {"n16r8-gpx", "n16r8-lcd"},
     b"BENCH_STACK_LCD\0": {"n16r8-lcd"},

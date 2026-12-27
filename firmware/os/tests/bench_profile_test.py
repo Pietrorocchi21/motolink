@@ -46,6 +46,24 @@ class Profiles(unittest.TestCase):
             result = verify(profile, baseline(**config), image)
             self.assertEqual((result["profile"], result["bytes"]), (profile, len(image)))
 
+    def test_startup_diagnostics(self):
+        nav = {"n16r8-nav", "n16r8-gpx", "n16r8-lcd"}
+        expected = {b"BENCH_MODULES\0": nav | {"n16r8-async", "n16r8-ble"},
+                    b"GNSS_RX\0": nav, b"GNSS_QUALITY\0": nav}
+        for profile, flags in PROFILES.items():
+            config = baseline(FATFS_LFN_HEAP=True, **{"MOTOLINK_" + f: True for f in flags})
+            image = b"".join(m for m, owners in COMMANDS.items()
+                             if profile in owners and m not in expected)
+            if "GNSS_DEMO_ROUTE" in flags:
+                image += b"DEMO route "
+            image += b"".join(m for m, owners in expected.items() if profile in owners)
+            verify(profile, config, image)
+            for marker, owners in expected.items():
+                wrong = image.replace(marker, b"") if profile in owners else image + marker
+                with self.subTest(profile=profile, marker=marker):
+                    with self.assertRaisesRegex(ValueError, marker[:-1].decode()):
+                        verify(profile, config, wrong)
+
     def test_runtime_overlays(self):
         profiles = ("n16r8-nav", "n16r8-gpx", "n16r8-lcd")
         config = baseline(FATFS_LFN_HEAP=True, **{
