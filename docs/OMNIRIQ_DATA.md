@@ -61,6 +61,22 @@ Per il nome selezionato usare lo stesso intervallo con
 `python3 -B tools/export_gnss_gpx_v1.py copia/logs/gnss_0.bin --gap-ms 5000`.
 L'export su stdout ricontrolla il contenuto. I 5000 ms sono un esempio.
 
+Per scegliere fra più registrazioni su una **copia stabile** aggiungere
+`--trips` al comando di inventario. Questa opzione richiede `--gap-ms`,
+limita la scansione ai nomi GNSS e apre anche le copie .part in sola
+lettura. Non usarla sulla scheda in registrazione. L'ordine è per nome,
+non cronologico. Il tempo di avvio può ripetersi fra accensioni.
+
+- `valid` con `gpx_ready: true` identifica un file finalizzato esportabile.
+  Confrontare nome completo (incluso il suffisso), `points`, `segments` e
+  `observed_ms` (intervalli osservati entro segmenti, soste incluse).
+  Un file valido senza punti non è esportabile.
+- `pending` con `consultable: true` identifica una copia incompleta con punti
+  verificati. Con `false` non ci sono punti dimostrabili. Leggere `stop`
+  ed `excluded_bytes`. Il suffisso non prova che una scrittura sia in corso.
+- `invalid` e `unreadable` escludono l'export. Il riepilogo omette le coordinate.
+  La validazione del file non rileva campioni persi prima della scrittura.
+
 La suite tests/run_bench_host.sh usa tests/sd_gpx_flow.py sul viaggio
 simulato N16R8 e verifica due segmenti separati, esclusione di parziali,
 CRC errato e log vuoto, e conservazione degli originali. Resta da confrontare

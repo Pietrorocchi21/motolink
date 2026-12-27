@@ -60,7 +60,7 @@ def inspect(path, match, *, inspect_pending_copy=False, validator=None):
             return dict(entry, status="inconclusive", reason="no records to verify")
         return dict(entry, status="intact_unpublished", type=info["type"], records=info["records"])
     result = dict(entry, status="valid", type=info["type"], records=info["records"])
-    for key in ("gpx_ready", "points", "reason"):
+    for key in ("gpx_ready", "points", "reason", "segments", "observed_ms"):
         if key in info:
             result[key] = info[key]
     return result
@@ -76,15 +76,40 @@ def gpx_check(stream, gap_ms):
             info, gpx_ready=False, reason="no valid GNSS points")
 
 
-def audit(directory, gap_ms=None):
+def trip_entry(path, match, gap_ms):
+    if match[2].lower() == "part":
+        from inspect_pending_log_v1 import summarize_copy
+        summary = summarize_copy(path, gap_ms)
+        status = "unreadable" if summary["excluded_bytes"] is None else "pending"
+        return dict(summary, file=path.name, status=status,
+                    consultable=bool(summary["points"]))
+
+    def checked(stream):
+        from report_gnss_coverage_v1 import coverage
+        report = coverage(stream, gap_ms)
+        points = report["valid_points"]
+        return dict(type="gnss", records=report["records"], gpx_ready=bool(points),
+                    points=points, segments=report["segments"],
+                    observed_ms=report["same_segment_point_intervals_ms"])
+
+    row = inspect(path, match, validator=checked)
+    row.setdefault("gpx_ready", False)
+    return row
+
+
+def audit(directory, gap_ms=None, *, trips=False):
+    if trips:
+        check_gap(gap_ms)
     if not stat.S_ISDIR(directory.lstat().st_mode):
         raise NotADirectoryError
     entries = []
     skipped = 0
     for path in sorted(directory.iterdir(), key=lambda p: p.name):
         match = LOG_NAME.fullmatch(path.name)
-        if match is None:
+        if match is None or (trips and match[1].lower() != "gnss"):
             skipped += 1
+        elif trips:
+            entries.append(trip_entry(path, match, gap_ms))
         else:
             if gap_ms is not None and match[1].lower() == "gnss" and match[2].lower() == "bin":
                 entries.append(inspect(path, match, validator=lambda stream: gpx_check(stream, gap_ms)))
@@ -99,14 +124,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="copied logs directory")
     parser.add_argument("--gap-ms", type=int, help="also check GNSS eligibility for GPX export")
+    parser.add_argument("--trips", action="store_true",
+                        help="GNSS only, including verified prefixes of copied .part files")
     args = parser.parse_args()
+    if args.trips and args.gap_ms is None:
+        parser.error("--trips requires --gap-ms")
     if args.gap_ms is not None:
         try:
             check_gap(args.gap_ms)
         except ValueError as exc:
             parser.error(str(exc))
     try:
-        report = audit(args.directory, args.gap_ms)
+        report = audit(args.directory, args.gap_ms, trips=args.trips)
     except OSError:
         parser.exit(2, "cannot inspect the supplied logs directory\n")
     print(json.dumps(report, indent=2))

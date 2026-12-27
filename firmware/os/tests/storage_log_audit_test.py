@@ -57,6 +57,34 @@ class AuditTests(unittest.TestCase):
                 result = auditor.audit(path)
             self.assertEqual(result["counts"]["unreadable"], 2)
 
+    def test_copied_trip_summary(self):
+        from export_gnss_log_v1_test import record
+        good = log_blob(record(11, 123456789, 987654321, 0, 1), record_size=22)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, data in (("gnss_2.part", good + b"tail"), ("gnss_3.part", good[:-1]),
+                               ("gnss_1.bin", good), ("gnss_4.bin", good[:-1]),
+                               ("imu_1.bin", b""), ("private.txt", b"")):
+                (root / name).write_bytes(data)
+            cmd = [sys.executable, "-B", TOOLS / "audit_log_directory_v1.py", root, "--trips"]
+            self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 2)
+            def scan():
+                result = subprocess.run(cmd + ["--gap-ms", "100"], capture_output=True)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                return result.stdout
+            raw = scan()
+            self.assertEqual(raw, scan())
+            for field in (b"latitude", b"longitude", b"12.3456789", b"private", b"imu_1"):
+                self.assertNotIn(field, raw)
+            report = json.loads(raw)
+            self.assertEqual(report["skipped"], 2)
+            final, partial, pending, bad = report["logs"]
+            self.assertEqual([r["status"] for r in report["logs"]],
+                             ["valid", "pending", "pending", "invalid"])
+            self.assertEqual([r["gpx_ready"] for r in report["logs"]], [True, False, False, False])
+            self.assertEqual((partial["consultable"], partial["excluded_bytes"]), (True, 4))
+            self.assertFalse(pending["consultable"])
+
     def test_change_during_inspection_not_valid(self):
         blob = log_blob(bytes(range(22)), record_size=22)
         with tempfile.TemporaryDirectory() as temp:

@@ -22,10 +22,10 @@ def inspect_copy(path):
     return dict(inspect(path, match, inspect_pending_copy=True), published=False)
 
 
-def show_points(path, gap_ms):
-    """Emit a summary then point rows from the same verified private snapshot."""
+def summarize_copy(path, gap_ms, rows=None):
+    """Only format coordinates for an explicit point dump."""
     check_gap(gap_ms)
-    with tempfile.TemporaryFile() as block, tempfile.TemporaryFile(mode="w+", encoding="utf-8") as rows:
+    with tempfile.TemporaryFile() as block:
         report, size, info = inspect_block(path, block)
         records = points = segment = 0
         reason = report.get("reason")
@@ -38,6 +38,8 @@ def show_points(path, gap_ms):
                         continue
                     points += 1
                     segment += int(start)
+                    if rows is None:
+                        continue
                     lat, lon, _ = point
                     print(json.dumps(dict(incomplete=True, record=records, segment=segment,
                                           offset_ms=offset, latitude_deg=decimal(lat, 7),
@@ -46,12 +48,18 @@ def show_points(path, gap_ms):
             except InvalidLog as exc:
                 reason = str(exc)
         prefix = HEADER.size + records * GNSS_RECORD.size if records else 0
-        print(json.dumps(dict(incomplete=True, published=False, gpx_ready=False,
-                              verified_records=records, points=points, stop=reason,
-                              excluded_bytes=None if size is None else size - prefix)))
+        return dict(incomplete=True, published=False, gpx_ready=False,
+                    verified_records=records, points=points, stop=reason,
+                    excluded_bytes=None if size is None else size - prefix)
+
+
+def show_points(path, gap_ms):
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as rows:
+        summary = summarize_copy(path, gap_ms, rows)
+        print(json.dumps(summary))
         rows.seek(0)
         shutil.copyfileobj(rows, sys.stdout)
-        return 2 if size is None else (0 if points else 1)
+        return 2 if summary["excluded_bytes"] is None else (0 if summary["points"] else 1)
 
 
 def main():
