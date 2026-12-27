@@ -255,6 +255,11 @@ Read overflow_console(std::size_t tick) {
   if (std::getenv("BENCH_COPY"))
     return tick == 0 || tick == 8 || tick == 12 ? bytes("GPX_LOAD 3 LEFT\n") : bytes("");
   if (std::getenv("GPX_FAULT")) {
+    if (std::getenv("GPX_RESOURCES")) {
+      if (tick == 13) return bytes("");
+      if (tick == 14) return bytes("GNSS_TRIP_START\n");
+      if (tick == 15) return bytes("GPX_LOAD 3 LEFT\n");
+    }
     switch (tick) {
       case 0: case 8: case 10: case 12: case 19: return bytes("GPX_LOAD 3 LEFT\n");
       case 13: return bytes("GNSS_TRIP_START\n");

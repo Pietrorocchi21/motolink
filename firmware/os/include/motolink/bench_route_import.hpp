@@ -16,7 +16,7 @@ class BenchRouteImport {
  public:
   enum class Result { stale, reading, failed, ready, display_pending, published };
 
-  enum class Failure { missing, io, invalid };
+  enum class Failure { missing, io, invalid, no_memory, no_handles };
 
   // Owner only, meaningful after Result::failed.
   Failure last_failure() const { return last_failure_; }
@@ -44,7 +44,10 @@ class BenchRouteImport {
       if (!file_) {
         file_ = std::fopen(local_path, "rb");
         if (!file_) {
-          worker_failure_ = errno == ENOENT ? Failure::missing : Failure::io;
+          const int error = errno;
+          if (error == ENOMEM) worker_failure_ = Failure::no_memory;
+          else if (error == ENFILE || error == EMFILE) worker_failure_ = Failure::no_handles;
+          else worker_failure_ = error == ENOENT ? Failure::missing : Failure::io;
           return Step::failed;
         }
       }

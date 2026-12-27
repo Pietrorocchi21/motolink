@@ -1177,8 +1177,14 @@ extern "C" void app_main() {
         if (published) std::puts("{\"gpx\":\"loaded\"}");
         else {
           const auto failure = local_route.last_failure();
-          const char* reason = failure == LocalImport::Failure::missing ? "gpx_missing" :
-                               failure == LocalImport::Failure::io ? "gpx_io" : "gpx_invalid";
+          using Failure = LocalImport::Failure;
+          // Preserve the console error contract. No GPX bytes were parsed.
+          if (failure == Failure::no_memory)
+            ESP_LOGI(tag, "GPX read not started: insufficient memory");
+          else if (failure == Failure::no_handles)
+            ESP_LOGI(tag, "GPX read not started: open file limit");
+          const char* reason = failure == Failure::missing ? "gpx_missing" :
+                               failure == Failure::invalid ? "gpx_invalid" : "gpx_io";
           std::printf("{\"error\":\"%s\"}\n", reason);
         }
         local_request = 0;

@@ -104,6 +104,29 @@ assert all(p['fix_quality'] == '1' and float(p['latitude_deg']) == 45.00045 and
 VERIFY_RECOVERY
     echo 'PASS: GPX missing, mid-read EIO, close, retained route, V1 points and same-boot retry'
     mv "$tmp/$profile/logs" "$tmp/gpx-fault-logs"
+    GPX_FAULT=1 GPX_RESOURCES=1 "$tmp/local" trip-overflow > "$tmp/resources" 2>&1
+    python3 -B tools/export_gnss_log_v1.py "$tmp/$profile/logs/gnss_14000.bin" > "$tmp/resource-points"
+    python3 -B - "$tmp/resources" "$tmp/resource-points" <<'VERIFY_RESOURCES'
+import csv
+import sys
+from pathlib import Path
+lines = Path(sys.argv[1]).read_text().splitlines()
+queued, loaded, io = '{"gpx":"queued"}', '{"gpx":"loaded"}', '{"error":"gpx_io"}'
+limit = "GPX read not started: open file limit"
+events = [line for line in lines if line.startswith(('{', 'GPX ', 'DEMO route'))]
+assert events == [
+    queued, loaded, 'DEMO route left 67 m',
+    queued, 'GPX read not started: insufficient memory', io,
+    queued, limit, io, queued, limit, io, 'DEMO route left 62 m',
+    '{"gnss_trip":"waiting_for_new_fix"}', '{"error":"gpx_busy"}',
+    '{"gnss_trip":"draining"}', '{"gnss_trip":"saved","file":"gnss_14000.bin","dropped":0}',
+    queued, loaded, 'DEMO route none 0 m', 'DEMO route left 62 m',
+], events
+points = list(csv.DictReader(Path(sys.argv[2]).read_text().splitlines()))
+assert [(p["uptime_ms"], p["fix_quality"]) for p in points] == [("15000", "1"), ("16000", "1")]
+VERIFY_RESOURCES
+    mv "$tmp/$profile/logs" "$tmp/resource-logs"
+    echo 'PASS: GPX open resource failures preserve active guidance, recording and explicit retry'
     GPX_MOVING=reference "$tmp/local" trip-overflow > "$tmp/reference" 2>&1
     GPX_MOVING=load "$tmp/local" trip-overflow > "$tmp/moving" 2>&1
     python3 -B tools/export_gnss_log_v1.py "$tmp/$profile"/logs/*.bin > "$tmp/moving-points"

@@ -38,6 +38,17 @@ extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
     if (opens == 2) path = std::getenv("BENCH_ORIGINAL");
     if (opens == 3) path = std::getenv("BENCH_COPY");
   }
+  if (std::getenv("GPX_RESOURCES") && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX")) {
+    static unsigned opens = 0;
+    const int faults[] = {0, ENOMEM, ENFILE, EMFILE, 0};
+    assert(!std::strcmp(mode, "rb") && opens < 5);
+    const int fault = faults[opens++];
+    if (fault) {
+      errno = fault;
+      return nullptr;
+    }
+    return __real_fopen(path, mode);
+  }
   FILE* source = __real_fopen(path, mode);
   static unsigned attempt = 0;
   const auto moving = std::getenv("GPX_MOVING");
