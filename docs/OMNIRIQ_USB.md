@@ -15,6 +15,10 @@ Prova PC ripetibile con `bash tests/console_app_host/run.sh` da `firmware/os`. L
 
 ## Confronto offline con il file V1
 
+Nei profili asincroni, `gnss_trip_restart_blocked` segnala il rifiuto del riavvio richiesto con pressione lunga. Il viaggio può essere attivo, in chiusura o con esito ancora da comunicare. Il riavvio non viene accodato. Se il viaggio è attivo, richiedere STOP e attendere l’esito finale prima di una nuova pressione lunga. In caso di errore, un vecchio file con lo stesso nome base non prova il salvataggio del nuovo viaggio. Il controllo offline rifiuta chiavi JSON duplicate.
+
+Il banco sincrono storico `gnss-sd` non usa questo blocco. Una pressione lunga durante una registrazione può interromperla prima della chiusura. Attendere la conferma di STOP prima di riavviare.
+
 Conservare una sola riga JSON finale della console asincrona in `esito.json`, fuori dal repository. Attendere dopo `draining`. Su una copia del file indicato, senza rinominarlo, eseguire dalla radice (percorsi di esempio).
 
 ```bash

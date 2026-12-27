@@ -1057,6 +1057,8 @@ ButtonEvent ServiceButton::poll(uint32_t) {
   if (view_press()) return ButtonEvent::short_press;
 #endif
 #if defined(OMNIRIQ_TEST_GNSS_ASYNC)
+  if (test_restart_guard && delays == 15 && std::getenv("GUARD_RENAME_ERROR"))
+    fail_snapshot_rename = true;
   if (test_restart_guard && (delays == 12 || delays == 15 ||
                             delays == 16 || delays == 17 || delays == 19))
     return ButtonEvent::long_press;

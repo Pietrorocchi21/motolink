@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 import sys
 
+from compare_imu_snapshots import unique_keys
 from gnss_log_timeline import MAX_FORWARD_MS, timeline, validated_gnss
 
 
@@ -16,6 +17,8 @@ def check(row, path, expected, *, inspect_times=None, gap_ms=MAX_FORWARD_MS):
         raise ValueError("SD mount in progress, request refused, no trip outcome")
     if row == {"error": "sd_not_mounted"}:
         raise ValueError("SD not mounted, request refused, no trip outcome")
+    if row == {"error": "gnss_trip_restart_blocked"}:
+        raise ValueError("restart blocked, await final trip result")
     if row == {"error": "gnss_trip_write_failed"}:
         raise ValueError("SD write or finalization failed, no saved trip confirmed")
     status = row.get("gnss_trip")
@@ -50,6 +53,6 @@ if __name__ == "__main__":
     parser.add_argument("--expected-fixes", type=int, help="independent count of eligible position offers")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(json.load(sys.stdin), args.log, args.expected_fixes)))
+        print(json.dumps(check(json.load(sys.stdin, object_pairs_hook=unique_keys), args.log, args.expected_fixes)))
     except (ValueError, OSError) as exc:
         parser.exit(1, f"trip check: {exc}\n")

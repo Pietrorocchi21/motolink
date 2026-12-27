@@ -1003,8 +1003,15 @@ PYREADY
     mv "$tmp/$profile/logs" "$tmp/guard-clean/logs"
     "$tmp/console_app" restart-guard > "$tmp/guard.replies"
     mv "$tmp/$profile/logs" "$tmp/restart-guard-logs"
+    mkdir "$tmp/$profile/logs"
+    cp "$tmp/restart-guard-logs/gnss_11000.bin" "$tmp/$profile/logs/"
+    GUARD_RENAME_ERROR=1 "$tmp/console_app" restart-guard > "$tmp/guard-error.replies"
+    cmp "$tmp/restart-guard-logs/gnss_11000.bin" "$tmp/$profile/logs/gnss_11000.bin"
+    test -s "$tmp/$profile/logs/gnss_11000_1.part"
+    test ! -e "$tmp/$profile/logs/gnss_11000_1.bin"
+    mv "$tmp/$profile/logs" "$tmp/guard-error-logs"
     mv "$tmp/guard-clean/logs" "$tmp/$profile/logs"
-    python3 -B - "$tmp/guard.replies" <<'PYGUARD'
+    python3 -B - "$tmp/guard.replies" "$tmp/guard-error.replies" <<'PYGUARD'
 import json
 import sys
 with open(sys.argv[1]) as file:
@@ -1017,7 +1024,23 @@ draining = rows.index({"gnss_trip": "draining"})
 saved = rows.index({"gnss_trip": "saved", "file": "gnss_11000.bin", "dropped": 0})
 assert waiting < blocked[0] < first_recording < blocked[1] < draining < blocked[2] < blocked[3] < saved
 assert rows[-2:] == [{"trip_badge": "empty"}, {"task": "main", "min_free_stack_bytes": 0}]
+with open(sys.argv[2]) as file:
+    failed = [json.loads(line) for line in file]
+assert failed[:saved] == rows[:saved]
+assert failed[saved] == {"error": "gnss_trip_write_failed"}
+assert not any(row.get("gnss_trip", "").startswith("saved") for row in failed)
 PYGUARD
+    if grep -m1 'gnss_trip_restart_blocked' "$tmp/guard-error.replies" |
+        python3 -B tools/check_trip_usb.py 2>"$tmp/blocked.err"; then exit 1; fi
+    grep -q 'restart blocked' "$tmp/blocked.err"
+    # A duplicated status field must not let a later value override draining.
+    prior="$tmp/restart-guard-logs/gnss_11000.bin"
+    if printf '%s\n' '{"gnss_trip":"draining","gnss_trip":"saved","file":"gnss_11000.bin","dropped":0}' |
+        python3 -B tools/check_trip_usb.py "$prior" 2>"$tmp/ambiguous.err"; then
+      echo "Accepted conflicting trip results" >&2
+      exit 1
+    fi
+    grep -q 'duplicate JSON key' "$tmp/ambiguous.err"
     for logdir in "$tmp/restart-guard-logs" "$tmp/$profile/logs"; do
       python3 -B tools/validate_log_v1.py "$logdir/gnss_11000.bin"
     done > "$tmp/guard-logs.jsonl"
