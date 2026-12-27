@@ -208,7 +208,10 @@ for phase, i in zip(("before", "during", "after"), [i for i, row in enumerate(us
 def compare(rows):
     return compare_memory("\n".join(map(json.dumps, rows)).encode(), groups[2]["elf_sha256"])
 
+sys.path.insert(0, "tests/console_app_host")
+from worker_memory import check_cycle
 report = compare(groups)
+check_cycle("n16r8-gpx", groups, report)
 assert report["boot_verified"] and report["drop_bytes"]["min_free_sd_stack_bytes"] == 554
 for index, field, value in [(7, "boot_id", "b"*32), (10, "min_free_stack_bytes", None),
                             (16, "min_free_stack_bytes", 322)]:
@@ -310,7 +313,11 @@ def compare(path):
     for phase, i in zip(("before", "during", "after"),
                         [j for j, row in enumerate(rows) if "elf_sha256" in row]):
         groups.extend([dict(session="a"*32, phase=phase)] + rows[i-1:i+5])
-    return compare_memory("\n".join(map(json.dumps, groups)).encode(), groups[2]["elf_sha256"])
+    sys.path.insert(0, "tests/console_app_host")
+    from worker_memory import check_cycle
+    report = compare_memory("\n".join(map(json.dumps, groups)).encode(), groups[2]["elf_sha256"])
+    check_cycle("n16r8-lcd", groups, report)
+    return report
 
 result = compare(sys.argv[1])
 assert result["boot_verified"] and result["drop_bytes"]["min_free_lcd_stack_bytes"] == 1350
@@ -358,8 +365,10 @@ IDLE
     # Stay in map mode after the first press. The approach changes the arc,
     # then repeated fixes hold the same projection until expiry.
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
-    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    # Parse a different geometry successfully before rejecting the trailing tag.
+    sed 's/10.0000/10.0002/g; s|</gpx>|</gpx><invalid/>|' tests/demo_track.gpx > "$tmp/$profile/bad.gpx"
     LCD_MAP_HOLD=1 SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow > "$tmp/map.out" 2> "$tmp/map.events"
+    grep -Fxq '{"error":"gpx_invalid"}' "$tmp/map.out"
     mv "$tmp/$profile/logs" "$tmp/map-logs"
     cmp "$tmp/frame-logs/gnss_10000.bin" "$tmp/map-logs/gnss_10000.bin"
     cmp <(grep '^GATT ' "$tmp/frame.events") <(grep '^GATT ' "$tmp/map.events")

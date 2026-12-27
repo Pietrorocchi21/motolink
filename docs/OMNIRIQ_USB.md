@@ -171,12 +171,12 @@ Dalla radice di un checkout pulito con Python 3, Pillow e un compilatore C++11, 
 
 Il test UART alimenta il firmware con messaggi NMEA sintetici. Non richiede tracce personali, mappe o accesso alla scheda. Leggere il PNG da sinistra a destra per riga. Nella seconda riga confrontare a 56 m la freccia e l’arco prima e dopo il cambio vista. La minimappa mostra il segmento corrente. Nell’ultima riga si passa da ATTESA GPS alla nuova svolta a sinistra. Il programma verifica i pixel di ciascun riquadro 240×240 dopo la codifica. Le didascalie sono esterne e i tempi della GIF sono scelti per la lettura.
 
-### Minimi di memoria in tre fasi sul profilo n16r8-nav
+### Minimi di memoria in tre fasi sui profili N16R8
 
 Tenere aperta una sola console e conservare i dati fuori dalla repo.
 Generare una volta un ID di acquisizione con
 `python3 -c 'import uuid; print(uuid.uuid4().hex)'`. In un nuovo file
-privato ciclo.jsonl salvare tre gruppi di cinque righe ciascuno.
+privato ciclo.jsonl salvare tre gruppi di cinque righe ciascuno per `n16r8-nav`.
 
 1. Prima di avviare il viaggio inserire una riga di metadati
    `{"session":"ID","phase":"before"}` sostituendo ID con le 32 cifre
@@ -196,6 +196,13 @@ Dalla radice usare SHA della build e DIR della cartella privata.
 python3 -B firmware/os/tools/bench_manifest.py n16r8-nav "$SHA" \
   "$DIR/manifest.json" --memory-cycle "$DIR/ciclo.jsonl"
 ```
+
+Per il banco integrato sostituire `n16r8-nav` con il profilo del manifest.
+In ogni gruppo, fra `BENCH_STACK` e il secondo `BENCH_BOOT`, inserire
+la risposta di `BENCH_STACK_SD` per `n16r8-gpx` (18 righe in totale).
+Per `n16r8-lcd` inserire prima quella di `BENCH_STACK_SD` e poi quella
+di `BENCH_STACK_LCD` (21 righe). Un task assente restituisce `null`
+e il confronto resta inconcludente. Non sostituire il valore con zero.
 
 Controllare `memory.samples` e `memory.drop_bytes` (prima meno dopo).
 `zero_minimum` segnala un allarme anche se il formato è valido. Sono
