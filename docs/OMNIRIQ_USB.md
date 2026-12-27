@@ -53,6 +53,8 @@ python3 tools/check_imu_notification_values.py --before prima.hex --after dopo.h
 
 Il secondo comando richiede campioni validi in crescita in tutti gli intervalli e accettazioni GATT prima e dopo, zero durante la disconnessione. Verificare a parte le letture IMU e i conteggi degli scarti. Il terzo richiede acquisizioni indipendenti sul telefono, una notifica esadecimale per riga. Controllare anche la variazione delle accelerazioni sul telefono. I file da soli non certificano la provenienza né la ricezione radio. Senza acquisizioni segnare iPhone non verificato.
 
+In `before` e `after`, `max_sample_interval_ms` misura il massimo intervallo fra timestamp firmware consecutivi nella cattura. Esclude la disconnessione. Un intervallo lungo da solo non identifica la causa né misura la latenza radio.
+
 ### Ripetere la verifica delle immagini e conservare i manifest
 
 Su Linux con Git, C++17, CMake e Ninja, usare la distribuzione ufficiale [ESP-IDF v5.4.1](https://github.com/espressif/esp-idf/releases/tag/v5.4.1). Eseguire `./install.sh esp32s3` dalla directory IDF fuori da altri ambienti virtuali Python. Caricare `. ./export.sh` nella stessa shell. Dalla radice di un checkout pulito del ramo dedicato eseguire in Bash

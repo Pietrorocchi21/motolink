@@ -19,6 +19,12 @@ def raw(*uptimes):
 
 
 class CheckImuCapture(unittest.TestCase):
+    def test_sample_spacing_excludes_reconnect(self):
+        report = check(raw(0xFFFFFFF0, 9, 19), raw(500, 510, 520, 535))
+        self.assertEqual(report["last_before_to_first_after_ms"], 481)
+        self.assertEqual(report["before"]["max_sample_interval_ms"], 25)
+        self.assertEqual(report["after"]["max_sample_interval_ms"], 15)
+
     def test_signed_and_rollover(self):
         report = check(raw(0xFFFFFFF0, 0xFFFFFFFA), raw(4, 14))
         self.assertEqual(report["last_before_to_first_after_ms"], 10)

@@ -44,6 +44,7 @@ def summarize(lines):
     first = last = None
     packets = 0
     span = 0
+    max_interval = 0
     axis_changes = 0
     for number, line in enumerate(lines, 1):
         raw = line.strip()
@@ -54,7 +55,9 @@ def summarize(lines):
             if last is not None:
                 if last[1:7] != frame[1:7]:
                     axis_changes += 1
-                span += forward(last.uptime_ms, frame.uptime_ms)
+                interval = forward(last.uptime_ms, frame.uptime_ms)
+                span += interval
+                max_interval = max(max_interval, interval)
         except ValueError as exc:
             raise ValueError(f"line {number}: {exc}") from exc
         first = first or frame
@@ -66,6 +69,7 @@ def summarize(lines):
         "packets": packets,
         "axis_changes": axis_changes,
         "span_ms": span,
+        "max_sample_interval_ms": max_interval,
         "first": first._asdict(),
         "last": last._asdict(),
     }
