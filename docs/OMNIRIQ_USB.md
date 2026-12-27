@@ -400,3 +400,16 @@ Indicare i due assi fisici con segno (+x, -x, +y, -y, +z, -z). Il terzo, sinistr
 Rollio positivo per accelerazione verso sinistra, beccheggio positivo per accelerazione verso il retro, rispetto alla posa orizzontale con +1 g verso l’alto. Angoli in gradi, nulli su riga non valida, modulo fuori tolleranza o rollio indefinito. Uscita 1 se almeno una riga è rifiutata. La finestra sul modulo non dimostra immobilità. Il file non prova freschezza attuale o continuità tra righe. Nessuna stima dell’inclinazione reale in curva o delle cadute.
 
 Prova PC con `bash tests/console_app_host/run.sh` tramite app_main e sensore simulato, incluse pose ±30°, perdita e ritorno del campione e assi ruotati.
+
+### Velocità GNSS sul banco PC
+
+Da `firmware/os`, anteprima sintetica facoltativa senza dispositivo:
+
+```sh
+c++ -std=c++11 -Iinclude tests/display_state_test.cpp src/nmea.cpp -o /tmp/omniriq-speed
+/tmp/omniriq-speed --speed
+```
+
+Ogni riga riporta millisecondi simulati, evento ed eventuale nuova misura. RMC fornisce nodi, convertiti in km/h moltiplicando per 1,852. A coordinate costanti, 10 nodi danno 18,52 km/h e zero esplicito dà 0,00. Lo zero indica quanto riporta il ricevitore, senza certificare l’immobilità.
+
+Il modello dashboard può conservare il valore corrente fino a 3000 ms inclusi dall’inizio della frase. L’anteprima non ripete il numero su `unchanged` (nessuna nuova misura). Dopo 3000 ms indica `expired`. Le prove con velocità vuota e negativa danno `rejected` (frase scartata, causa generica), RMC V dà `fix_lost`. Entrambi possono apparire come assenza di fix sulla console ordinaria. La distinzione usa gli eventi del parser sul PC, senza nuovi comandi USB.
