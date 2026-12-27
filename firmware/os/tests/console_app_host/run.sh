@@ -716,6 +716,32 @@ PYMEM
       echo "PASS: four trips in one instrumented process, identical GATT and display events"
       exit 0
     fi
+    DETOUR=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow \
+      > "$tmp/detour.out" 2> "$tmp/detour.events"
+    python3 -B tools/export_gnss_gpx_v1.py "$log" --gap-ms 30000 > "$tmp/detour.gpx"
+    python3 -B - "$tmp" <<'PYDETOUR'
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+root = Path(sys.argv[1])
+segments = ET.parse(root / "detour.gpx").findall(".//{*}trkseg")
+assert [len(s) for s in segments] == [25, 25]
+assert [round(float(p.get("lon")) * 60000) for p in segments[0][:8]] == [
+    600000, *([599980] * 6), 600000]
+events = (root / "detour.events").read_text().splitlines()
+assert [e for e in events if e.startswith("DEMO route")][:3] == [
+    "DEMO route left 84 m", "DEMO route none 0 m", "DEMO route left 84 m"]
+resumed = events.index("DEMO route left 84 m", events.index("DEMO route none 0 m"))
+assert events.index("GATT accepted 15000") < resumed < events.index("GATT accepted 16000")
+rows = [json.loads(line) for line in (root / "detour.out").read_text().splitlines()]
+assert [r["nav_replay"] for r in rows if "nav_replay" in r] == ["synthetic"]
+frames = [e for e in events[resumed:events.index("GATT accepted 17000")] if e.startswith("DEMO RGB565")]
+assert frames == ["DEMO RGB565 arrow a27ec80b"], frames
+assert {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0} in rows
+print("PASS: valid detour retained, guidance resumed before STOP")
+PYDETOUR
+    mv "$tmp/$profile/logs" "$tmp/detour-logs"
     CAPTURE_MEMORY=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 "$tmp/soak" trip-overflow \
       > "$tmp/memory.out" 2> "$tmp/memory.events" || { tail "$tmp/memory.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/memory-logs"

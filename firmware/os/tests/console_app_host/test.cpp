@@ -309,6 +309,7 @@ Read overflow_console(std::size_t tick) {
     }
   }
 #endif
+  if (tick == 6 && std::getenv("DETOUR")) return bytes("NAV_REPLAY MINIMAP\n");
   if (std::getenv("USB_TIMELINE")) {
     if (tick == 0) return bytes("BENCH_BOOT\nGNSS_TRIP_START\nBENCH_BOOT\n");
     if (tick == 109) return bytes("BENCH_BOOT\nGNSS_TRIP_STOP\nBENCH_BOOT\n");
@@ -420,6 +421,9 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
     position = tick < 29 ? "4500.015,N,01000.000,E" :
                tick < 59 ? "4500.060,N,01001.536,E" :
                tick < 85 ? "4458.560,N,01001.566,E" : "4458.542,N,01001.566,E";
+    if (std::getenv("DETOUR") && tick >= 3 && tick <= 13)
+      position = "4500.015,N,00959.980,E";  // West of the route, still a valid fix.
+
 #else
     position = tick == 1 ? "4500.015,N,01000.000,E" :
                tick == 3 ? "4500.060,N,01001.536,E" :
