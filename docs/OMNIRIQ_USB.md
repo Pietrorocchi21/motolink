@@ -7,7 +7,7 @@ Aprire la console USB-UART0 a 115200 baud, 8N1. Inviare un comando per riga con 
 1. **Build e memoria A** — Inviare `BENCH_INFO` e confrontare tutti i 64 caratteri di `elf_sha256` con il report dell’esatta build installata. Se differiscono fermarsi. Salvare `BENCH_STACK` con `task=main`, `min_free_stack_bytes` e `min_free_internal_heap_bytes`. Annotare `GNSS_TRIP_READY` e l’eventuale motivo di indisponibilità.
 2. **IMU** — Ripetere `IMU` e `IMU_STATS` a riposo e dopo una lieve inclinazione del banco. Attesi `valid=true`, accelerazioni distinte e incremento di `valid_samples`. Registrare separatamente eventuali aumenti di `gyro_range_drops`.
 3. **BLE prima e dopo** — Sul telefono attivare Notify sulla caratteristica IMU del servizio MotoLink definita in `firmware/os/include/motolink/ble.hpp`. Acquisire almeno due frame da 18 byte con timestamp crescente (primi quattro byte little-endian) e accelerazioni distinte dopo inclinazione. Confrontare `IMU_STATS` prima e dopo. `notify_queued` indica solo accettazione locale. Disconnettere BLE, verificare che `valid_samples` continui a crescere, riconnettere e sottoscrivere di nuovo. Ripetere la verifica sul telefono con timestamp successivi. Senza acquisizione sul telefono segnare la ricezione come non verificata.
-4. **GNSS** — Ripetere `GNSS_RX` e `GNSS_STATS` senza acquisire coordinate. Attesi `rmc_accepted` crescente e `fix_state=current`. Annotare `frames_rejected`. In assenza di copertura segnare il fix non verificato. Il percorso sintetico è vicino all’equatore, quindi un fix locale può non produrre svolte.
+4. **GNSS** — Ripetere `GNSS_RX`, `GNSS_STATS` e [`GNSS_QUALITY`](#qualità-gga) senza acquisire coordinate. Attesi `rmc_accepted` crescente e `fix_state=current`. Annotare `frames_rejected`. In assenza di copertura segnare il fix non verificato. Il percorso sintetico è vicino all’equatore, quindi un fix locale può non produrre svolte.
 5. **SD con BLE sottoscritto** — Solo con `GNSS_TRIP_READY` che restituisce `recorder_ready=true`, inviare `GNSS_TRIP_START`. Dopo `waiting_for_new_fix` attendere nuove posizioni e controllare `GNSS_TRIP_DISPLAY` per `recording`. Verificare che proseguano le notifiche. Inviare una volta `GNSS_TRIP_STOP`. Attendere `saved`, nome file e `dropped=0`. `draining` è transitorio. Scarti, file vuoto o errore non superano la prova. Non togliere alimentazione durante la scrittura.
 6. **Memoria B e integrità** — Ripetere `BENCH_INFO`, `BENCH_STACK` e `GNSS_TRIP_READY`. Verificare identità invariata e registratore libero. Per ogni minimo calcolare A meno B in byte. Zero residuo è un allarme. Sono minimi storici del task principale e somma prudenziale dei minimi delle regioni interne, senza misura dello stack del worker. Dopo arresto sicuro verificare una copia del file con `python3 tools/validate_log_v1.py nomefile.bin` da `firmware/os`. Richiedere CRC valido, tipo gnss e record presenti.
 
@@ -437,3 +437,25 @@ o dopo un errore di inizializzazione.
 - SD distingue `worker_unavailable`, `mounting`, `mount_failed` e `mounted`.
   Sono stati di avvio, senza interrogare la scheda. Per sapere se si può
   iniziare un viaggio usare `GNSS_TRIP_READY`.
+
+### Qualità GGA
+
+Su `n16r8-nav`, `n16r8-gpx` e `n16r8-lcd`, leggere `GNSS_QUALITY`
+insieme a `GNSS_RX` e `GNSS_STATS`. Ogni comando è una lettura separata.
+
+- `uart_unavailable` indica che UART1 non è partita. Se invece è avviata,
+  confrontare `rx_bytes` in due letture. Un contatore invariato indica
+  assenza di nuovi byte osservati in quell’intervallo.
+- `no_current_fix` indica che manca una posizione corrente. Consultare
+  `fix_state` per distinguere attesa, perdita e scadenza.
+- `no_matching_gga` indica posizione corrente senza dettagli GGA utilizzabili.
+  Una frase mancante, incompleta, scaduta o incoerente con RMC può dare
+  questo esito. La sola risposta non identifica il campo mancante.
+- `current` richiede la verifica esistente di freschezza, orario e posizione.
+  Un esempio sintetico è `{"gga":"current","quality":2,"satellites":12,"hdop":0.85}`.
+  Sono il codice qualità GGA, il numero di satelliti usati dichiarato dal
+  ricevitore e l’HDOP adimensionale. Negli altri stati i tre valori sono nulli.
+
+L’HDOP non misura l’errore in metri. Una posizione RMC può alimentare la
+navigazione anche senza GGA. Controllare separatamente l’aggancio alla rotta.
+Per registrare un punto V1 servono anche dettagli GGA coerenti.

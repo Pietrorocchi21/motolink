@@ -14,7 +14,19 @@ for case in ("unavailable", "recovery"):
                    ["uart_no_current_fix"] * 5 + ["current"]), gps
     rx = [r for r in rows if "uart_started" in r]
     states = [r for r in rows if "fix_state" in r]
-    assert len(rx) == len(states) == 6
+    quality = [r for r in rows if "gga" in r]
+    assert len(rx) == 6 and len(states) == len(quality) == 9
+    missing = dict(gga="no_current_fix", quality=None, satellites=None, hdop=None)
+    if case == "unavailable":
+        assert quality == [dict(missing, gga="uart_unavailable")] * 9
+    else:
+        assert quality == [missing] * 5 + [
+            dict(gga="current", quality=1, satellites=9, hdop=1.1),
+            dict(missing, gga="no_matching_gga"),
+            dict(gga="current", quality=2, satellites=12, hdop=0.85),
+            missing], quality
+        assert [r["fix_state"] for r in states[6:]] == ["current", "current", "stale"]
+    states = states[:6]
     assert all(set(r) == {"uart_started", "rx_bytes", "discarded_bytes", "read_errors", "rmc_void"}
                and not r["discarded_bytes"] and not r["read_errors"] for r in rx)
     assert dict(valid_samples=11, gyro_range_drops=0, notify_queued=11) in rows

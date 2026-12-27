@@ -644,6 +644,17 @@ void command(const char* line, uint32_t now, uint32_t modules) {
                      nav.latitude, nav.longitude, nav.speed_kmh);
 #if CONFIG_MOTOLINK_GNSS_ENABLED
 #if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+  } else if (std::strcmp(line, "GNSS_QUALITY") == 0) {
+    motolink::GnssFixDetails details{};
+    if ((modules & motolink::MOD_GNSS) && gnss.fix_details(now, details)) {
+      std::printf("{\"gga\":\"current\",\"quality\":%u,\"satellites\":%u,\"hdop\":%.9g}\n",
+                  static_cast<unsigned>(details.quality),
+                  static_cast<unsigned>(details.satellites), details.hdop);
+    } else {
+      const char* reason = !(modules & motolink::MOD_GNSS) ? "uart_unavailable"
+                         : nav.valid ? "no_matching_gga" : "no_current_fix";
+      std::printf("{\"gga\":\"%s\",\"quality\":null,\"satellites\":null,\"hdop\":null}\n", reason);
+    }
   } else if (std::strcmp(line, "GNSS_RX") == 0) {
     const auto& rx = motolink::bench_gnss_rx();
     std::printf("{\"uart_started\":%s,\"rx_bytes\":%llu,\"discarded_bytes\":%llu,"
