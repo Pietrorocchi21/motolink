@@ -16,7 +16,11 @@ extern "C" int motolink_bench_panel_spi_host() {
 extern "C" bool motolink_bench_panel(Panel** panel, Io** io) {
   assert(!std::getenv("LCD_CONFLICT") && !std::getenv("LCD_UNKNOWN"));
 #ifndef TEST_PANEL_FRAME
-  if (!std::getenv("LCD_REJECT")) return false;
+  if (std::getenv("LCD_BAD_IO")) {
+    *panel = &device;
+    return true;  // Factory returned without a usable IO handle.
+  }
+  if (!std::getenv("LCD_REJECT") && !std::getenv("LCD_TASK_FAIL")) return false;
 #endif
   *panel = &device;
   *io = &device.io;

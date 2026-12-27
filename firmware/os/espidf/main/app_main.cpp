@@ -95,15 +95,21 @@ void lcd_worker(void*) {
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
-void init_lcd() {
+const char* init_lcd() {
   // Reserve the configured IMU host even if its first initialization failed.
   const int host = motolink_bench_panel_spi_host();
-  if ((host != SPI2_HOST && host != SPI3_HOST) || host == CONFIG_MOTOLINK_IMU_SPI_HOST) return;
+  if (host != SPI2_HOST && host != SPI3_HOST) return "host_unsupported";
+  if (host == CONFIG_MOTOLINK_IMU_SPI_HOST) return "imu_host_reserved";
   esp_lcd_panel_handle_t panel = nullptr;
   esp_lcd_panel_io_handle_t io = nullptr;
-  if (motolink_bench_panel(&panel, &io) && lcd.attach(panel, io))
-    lcd_active = xTaskCreate(lcd_worker, "bench_lcd", 4096, nullptr, 3, &lcd_handle) == pdPASS;
-  if (!lcd_active) lcd_handle = nullptr;
+  if (!motolink_bench_panel(&panel, &io)) return "panel_unavailable";
+  if (!lcd.attach(panel, io)) return "bridge_attach_failed";
+  if (xTaskCreate(lcd_worker, "bench_lcd", 4096, nullptr, 3, &lcd_handle) != pdPASS) {
+    lcd_handle = nullptr;
+    return "task_create_failed";
+  }
+  lcd_active = true;
+  return "task_started";
 }
 }
 extern "C" void motolink_bench_panel_reset() { lcd.reset(); }
@@ -1011,7 +1017,8 @@ extern "C" void app_main() {
                                           &gnss, &imu, &ble, boot_storage, &can,
                                           &motocan, &power, &status_led, &service_btn);
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
-  init_lcd();
+  const char* lcd_startup = init_lcd();
+  ESP_LOGI(tag, "LCD startup %s", lcd_startup);
 #endif
 #ifdef MOTOLINK_USB_BOOT_MARKER
   if (modules & motolink::MOD_BLE) init_boot_marker();

@@ -188,6 +188,14 @@ These sequential queries are read-only, not an atomic snapshot.
 
 ### USB observation on n16r8-lcd
 
+Capture the initial `LCD startup` log line before opening the console session.
+`host_unsupported` includes an undeclared SPI host (the default hook).
+`imu_host_reserved` stops setup before the factory runs. A factory returning
+false yields `panel_unavailable`. Check handles, DMA memory and callback
+registration for `bridge_attach_failed`. With `task_create_failed` the bridge
+attached but the worker could not start. `task_started` confirms task creation
+only. All startup failures leave the display on the local digest fallback.
+
 Request `BENCH_LCD` on the local console. Without a running panel task
 the reply reports `lcd_state` as `unavailable`. A build without the LCD
 option has no such command. A rejected draw reports `rejected`.

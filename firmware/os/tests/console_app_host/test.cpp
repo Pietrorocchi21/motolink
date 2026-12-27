@@ -709,6 +709,7 @@ int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* ar
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
   if (!std::strcmp(name, "bench_lcd")) {
     assert(!lcd_entry && !arg && handle && stack == 4096);
+    if (std::getenv("LCD_TASK_FAIL")) return 0;
     *static_cast<void**>(handle) = &lcd_entry;
     lcd_entry = entry;
     return pdPASS;

@@ -271,21 +271,26 @@ VIEW
       -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -DCONFIG_MOTOLINK_LCD_POLL_BUDGET=2 -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/panel"
     check_lcd_stack() {
       local log=$1 first=1350 later=0
-      if [[ $log == "$tmp/absent.out" || $log == "$tmp/conflict.out" || $log == "$tmp/unknown.out" ]]; then first=null; later=null; fi
+      if [[ $log == "$tmp/absent.out" || $log == "$tmp/conflict.out" || $log == "$tmp/unknown.out" || $log == "$tmp/bridge.out" || $log == "$tmp/task.out" ]]; then first=null; later=null; fi
       cmp "$tmp/import.out" <(grep -Ev 'bench_lcd|poll_gaps|lcd_state' "$log")
       printf '{"task":"bench_lcd","min_free_stack_bytes":%s}\n' "$first" "$later" "$later" |
         cmp - <(grep bench_lcd "$log")
     }
-    for mode in absent conflict unknown reject; do
+    for startup in absent:panel_unavailable conflict:imu_host_reserved unknown:host_unsupported \
+                   bridge:bridge_attach_failed task:task_create_failed reject:task_started; do
+      mode=${startup%%:*}
       cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
       echo '<gpx>' > "$tmp/$profile/bad.gpx"
       flags=()
       if [[ $mode == reject ]]; then flags=(LCD_REJECT=1); fi
+      if [[ $mode == bridge ]]; then flags=(LCD_BAD_IO=1); fi
+      if [[ $mode == task ]]; then flags=(LCD_TASK_FAIL=1); fi
       if [[ $mode == conflict ]]; then flags=(LCD_CONFLICT=1); fi
       if [[ $mode == unknown ]]; then flags=(LCD_UNKNOWN=1); fi
       env "${flags[@]}" RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/panel" trip-overflow \
         > "$tmp/$mode.out" 2> "$tmp/$mode.events"
       check_lcd_stack "$tmp/$mode.out"
+      test "$(grep '^LCD startup ' "$tmp/$mode.events")" = "LCD startup ${startup#*:}"
       expected_state=unavailable
       if [[ $mode == reject ]]; then expected_state=rejected; fi
       grep -Fq "\"lcd_state\":\"$expected_state\"" "$tmp/$mode.out"
@@ -294,13 +299,14 @@ VIEW
       mv "$tmp/$profile/logs" "$tmp/panel-$mode-logs"
     done
     test "$(grep -c '^LCD rejected first band' "$tmp/reject.events")" = 1
-    cmp "$tmp/import.events" "$tmp/absent.events"
+    cmp "$tmp/import.events" <(grep -v '^LCD startup ' "$tmp/absent.events")
     "${compile[@]}" -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 \
       -DCONFIG_MOTOLINK_N16R8_LCD_BENCH=1 -DCONFIG_MOTOLINK_LCD_POLL_BUDGET=2 -DTEST_PANEL_FRAME -Itests/lcd_host tests/lcd_host/injected.cpp -o "$tmp/frame"
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
     SOAK=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/frame" trip-overflow > "$tmp/frame.out" 2> "$tmp/frame.events" || { tail "$tmp/frame.events"; exit 1; }
     check_lcd_stack "$tmp/frame.out"
+    grep -Fxq 'LCD startup task_started' "$tmp/frame.events"
     python3 -B - "$tmp/frame.out" "$tmp/absent.out" <<'LCD'
 import json, sys
 from pathlib import Path
