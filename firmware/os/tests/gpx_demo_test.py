@@ -139,16 +139,21 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
   bool expect_arrival = false;
   bool expect_outside = false;
   std::string previous, latest;
-  auto sample = [&](const char* position, TurnCue turn, unsigned meters, unsigned vertex) {
-    now += 500;
+  auto feed = [&](const char* position, const char* utc) {
     char body[100], line[120];
-    std::snprintf(body, sizeof body, "GNRMC,1200%02u.%u,%s", unsigned(now / 1000), unsigned(now % 1000), position);
+    std::snprintf(body, sizeof body, "GNRMC,%s,%s", utc, position);
     unsigned sum = 0;
     for (const char* p = body; *p; ++p) sum ^= *p;
     std::snprintf(line, sizeof line, "$%s*%02X\r\n", body, sum);
     for (const char* p = line; *p; ++p) rx.feed(*p, now);
     previous = latest;
     latest = line;
+  };
+  auto sample = [&](const char* position, TurnCue turn, unsigned meters, unsigned vertex) {
+    now += 500;
+    char utc[24];
+    std::snprintf(utc, sizeof utc, "1200%02u.%u", unsigned(now / 1000), unsigned(now % 1000));
+    feed(position, utc);
     const auto a = demo.update(rx, now);
     auto settled = demo;
     if (a.layout == NavigationLayout::arrow) settled.toggle_layout();
@@ -225,6 +230,10 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
     const auto repeated = demo.update(rx, now + 317);
     assert(repeated.status == NavigationFrameStatus::matching);
     assert(raster(repeated, demo.geometry()) == checking);
+    now += 400;
+    feed("A,0000.042,N,00000.020,E,14,90,230324", "120001.250");
+    assert(rx.navigation(now).valid);
+    assert(demo.update(rx, now).status == NavigationFrameStatus::matching);
     expect_outside = true;
     sample("A,0000.042,N,00000.022,E,14,90,230324", TurnCue::none, 0, 0);
     sample("A,0000.042,N,00000.026,E,14,90,230324", TurnCue::none, 0, 0);
@@ -232,6 +241,25 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
     expect_outside = false;
     sample("A,0000.036,N,00000.026,E,21,180,230324", TurnCue::left, 30, 3);
     sample("A,0000.036,N,00000.030,E,14,90,230324", TurnCue::left, 23, 3);
+    auto observe = [&](const char* utc, const char* position) {
+      now += 100;
+      feed(position, utc);
+      assert(rx.navigation(now).valid);
+      return demo.update(rx, now);
+    };
+    const auto accepted = now;
+    assert(observe("115959", "A,0000.033,N,00000.018,E,1,0,230324").sampled_ms == accepted);
+    assert(demo.geometry().turn_vertex == 3);
+    observe("235959", "A,0000.036,N,00000.031,E,1,0,230324");
+    auto midnight = observe("000000", "A,0000.036,N,00000.032,E,1,0,240324");
+    assert(midnight.sampled_ms == now && demo.geometry().turn_vertex == 3);
+    assert(observe("235959.5", "A,0000.033,N,00000.018,E,1,0,230324").sampled_ms == midnight.sampled_ms);
+    now += 3100;
+    assert(demo.update(rx, now).status == NavigationFrameStatus::gps_missing);
+    auto resumed = observe("235959", "A,0000.036,N,00000.033,E,1,0,311299");
+    assert(resumed.sampled_ms == now && demo.geometry().turn_vertex == 3);
+    auto rollover = observe("000000", "A,0000.036,N,00000.034,E,1,0,010100");
+    assert(rollover.sampled_ms == now && demo.geometry().turn_vertex == 3);
     return;
   }
   if (interrupted) {

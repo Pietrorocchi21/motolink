@@ -54,13 +54,15 @@ class GnssDemoRoute {
       outside_ = confirmed_outside_ = false;
       finish_ = Finish::unknown;
     }
-    // The last RMC of a delayed batch may repeat the epoch already
-    // displayed, even though another RMC changed the parser's cache.
-    const bool same_epoch = receiver.last_date_ == sample_date_ &&
-                            receiver.last_utc_ms_ == sample_utc_ms_;
-    if (fix.valid && (!current_ || (fix.updated_ms != last_sample_ && !same_epoch))) {
-      // Require two distinct, consecutive distant fixes within GNSS freshness.
-      if (!current_ || fix.updated_ms - last_sample_ > freshness_ms) {
+    // Order RMC observations only within a fresh run. Dates are YYMMDD:
+    // allow the next year (including 99 -> 00) without assigning a century.
+    const auto date = receiver.last_date_;
+    const bool newer = date == sample_date_ ? receiver.last_utc_ms_ > sample_utc_ms_ :
+        date / 10000 == sample_date_ / 10000 ? date > sample_date_ :
+        date / 10000 == (sample_date_ / 10000 + 1) % 100;
+    const bool resume = !current_ || fix.updated_ms - last_sample_ > freshness_ms;
+    if (fix.valid && (resume || (fix.updated_ms != last_sample_ && newer))) {
+      if (resume) {
         outside_ = false;
         finish_ = Finish::unknown;
       }
