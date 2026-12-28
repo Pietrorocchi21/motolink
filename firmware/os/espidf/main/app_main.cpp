@@ -1107,6 +1107,7 @@ extern "C" void app_main() {
 
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
     report_async_trip(now);
+    if (async_trip.recording()) trip_badge.accepted();
 #endif
     // Console input
     if (console_ready) {
@@ -1142,7 +1143,7 @@ extern "C" void app_main() {
     }
 
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
-    if (async_trip.offer(gnss, now) == AsyncTrip::Offer::queued) trip_badge.accepted();
+    async_trip.offer(gnss, now);
 #elif CONFIG_MOTOLINK_GNSS_TRIP_BENCH
     // Serialized bench only: at most one synchronous append per loop.
     // Commands run first so STOP cannot include a fix received on its tick.

@@ -52,7 +52,8 @@ for layout in ("arrow", "minimap"):
                 pixels.extend(after[span])
             assert restored == before
             # Golden strips checked visually at native resolution.
-            if 1 <= tick < 12 or 25 <= tick < 28:
+            # First worker step is after STOP. The next file opens at the end of tick 25.
+            if 26 <= tick < 28:
                 expected = 0x78369807  # REC
             elif 21 <= tick < 24:
                 expected = 0x45edfde1 if failed else 0x80dec485

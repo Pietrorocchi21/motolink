@@ -63,9 +63,15 @@ class GnssTripWriter {
     if (phase_ != Phase::idle) return false;
     start_ms_ = last_seen_ms_ = now_ms;
     head_ = count_ = dropped_ = 0;
+    opened_ = false;
     have_position_ = break_pending_ = check_break_tick_ = false;
     phase_ = Phase::running;
     return true;
+  }
+
+  bool recording() {
+    std::lock_guard<std::mutex> guard(lock_);
+    return phase_ == Phase::running && opened_;
   }
 
   Offer offer(const Nmea& receiver, uint32_t now_ms) {
@@ -178,7 +184,13 @@ class GnssTripWriter {
       finish(outcome, published);
       return true;
     }
-    if (!file_open_) file_open_ = storage_.create_numbered_log(LogType::gnss, start_ms);
+    if (!file_open_) {
+      file_open_ = storage_.create_numbered_log(LogType::gnss, start_ms);
+      if (file_open_) {
+        std::lock_guard<std::mutex> guard(lock_);
+        opened_ = true;  // Publish only after Storage has created the pending log.
+      }
+    }
     // Storage quarantines a failed write; do not retry or publish it.
     if (!file_open_ || !storage_.write_gnss(entry)) finish(Outcome::failed);
     return true;
@@ -233,6 +245,7 @@ class GnssTripWriter {
   std::size_t head_ = 0, count_ = 0;
   uint32_t start_ms_ = 0, last_seen_ms_ = 0, dropped_ = 0;
   Phase phase_ = Phase::idle;
+  bool opened_ = false;
   Result result_{Outcome::empty, 0, 0, {}};
   GnssReportedTime stamp_{};
   bool have_stamp_ = false;

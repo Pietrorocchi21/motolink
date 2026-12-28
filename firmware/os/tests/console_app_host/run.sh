@@ -846,7 +846,7 @@ for mode in ("full", "fault"):
     logs = root / (mode + "-logs")
     # The first outcome is queried again at tick 38, before the next START.
     badges = [r["trip_badge"] for r in rows if "trip_badge" in r]
-    assert badges == ["recording", "saving", "failed" if mode == "fault" else "incomplete",
+    assert badges == ["waiting", "saving", "failed" if mode == "fault" else "incomplete",
                       "waiting", "recording", "recording", "saving", "saved"], badges
     first = {"gnss_trip": "saved_with_drops", "file": "gnss_0.bin", "dropped": 2}
     if mode == "fault":
@@ -1006,7 +1006,7 @@ assert events.index("end 6") < events.index("published")
 responses = [(i, json.loads(e)) for i, e in enumerate(events) if e.startswith("{")]
 saved = [(i, row) for i, row in responses if row.get("gnss_trip", "").startswith("saved")]
 badges = [(i, row["trip_badge"]) for i, row in responses if "trip_badge" in row]
-assert [key for _, key in badges] == ["waiting", "recording", "saving", "saved", "saved"], badges
+assert [key for _, key in badges] == ["waiting", "waiting", "saving", "saved", "saved"], badges
 assert events.index("published") < saved[0][0] < badges[-2][0]
 assert len(saved) == 1 and saved[0][0] > events.index("published")
 assert saved[0][1] == {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0}
@@ -1171,7 +1171,7 @@ root = Path(sys.argv[1])
 rows = [json.loads(line) for line in (root / "overflow.replies").read_text().splitlines()]
 assert rows == [
     {"gnss_trip": "waiting_for_new_fix"}, {"trip_badge": "waiting"},
-    {"trip_badge": "recording"}, {"gnss_trip": "draining"},
+    {"trip_badge": "waiting"}, {"gnss_trip": "draining"},
     {"trip_badge": "saving"}, {"trip_badge": "saving"},
     {"gnss_trip": "saved_with_drops", "file": "gnss_0.bin", "dropped": 2},
     {"trip_badge": "incomplete"}, {"reply": "PONG", "protocol": 1},
