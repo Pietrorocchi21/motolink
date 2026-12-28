@@ -71,6 +71,8 @@ class GnssTripWriter {
   Offer offer(const Nmea& receiver, uint32_t now_ms) {
     GnssEntry entry{};
     const bool loggable = make_gnss_log_entry(receiver, now_ms, entry);
+    GnssReportedTime stamp{};
+    const bool timed = loggable && receiver.reported_fix_time(now_ms, stamp);
     const auto state = receiver.fix_state(now_ms);
     const bool position_lost = state == NavigationFix::no_fix || state == NavigationFix::stale;
     std::lock_guard<std::mutex> guard(lock_);
@@ -101,6 +103,13 @@ class GnssTripWriter {
     }
     if (!is_forward(entry.timestamp_ms, last_seen_ms_)) return Offer::ignored;
     check_break_tick_ = false;
+    // V1 retains uptime only. Reject reordered fixes while the previous
+    // epoch is fresh, before a late point can add a false return leg.
+    if (have_position_ && timed && have_stamp_ &&
+        entry.timestamp_ms - last_seen_ms_ <= gnss_fix_max_age_ms &&
+        !later(stamp, stamp_)) return Offer::ignored;
+    have_stamp_ = timed;
+    stamp_ = stamp;
     last_seen_ms_ = entry.timestamp_ms;
     // Keep an observed break behind older queued fixes and ahead of every
     // later one. When full, retain one metadata marker outside the fix queue.
@@ -184,6 +193,13 @@ class GnssTripWriter {
   }
 
  private:
+  static bool later(const GnssReportedTime& a, const GnssReportedTime& b) {
+    if (a.year_2digit != b.year_2digit)
+      return a.year_2digit == (b.year_2digit + 1) % 100;
+    if (a.month != b.month) return a.month > b.month;
+    if (a.day != b.day) return a.day > b.day;
+    return a.time_of_day_ms > b.time_of_day_ms;
+  }
   static bool is_forward(uint32_t now, uint32_t previous) {
     const auto delta = now - previous;
     return delta && delta < 0x80000000u;
@@ -218,6 +234,8 @@ class GnssTripWriter {
   uint32_t start_ms_ = 0, last_seen_ms_ = 0, dropped_ = 0;
   Phase phase_ = Phase::idle;
   Result result_{Outcome::empty, 0, 0, {}};
+  GnssReportedTime stamp_{};
+  bool have_stamp_ = false;
   bool file_open_ = false;
   bool have_position_ = false, break_pending_ = false, check_break_tick_ = false;
   uint32_t break_ms_ = 0, seen_void_sequence_ = 0;

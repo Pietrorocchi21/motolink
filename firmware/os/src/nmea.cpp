@@ -4,7 +4,6 @@
 #include <cstring>
 
 namespace {
-constexpr uint32_t fix_max_age_ms = 3000;
 // Local epoch consistency check, not position accuracy. Tolerate rounding
 // of one measurement into RMC and GGA with different decimal precision.
 constexpr double fix_coordinate_tolerance_deg = 0.00005;
@@ -268,12 +267,12 @@ void Nmea::parse_gga(char* const fields[], std::size_t count) {
 
 bool Nmea::current_rmc(std::uint32_t now_ms) const {
   return rmc_seen_ && nav_.valid && !nav_expired_ &&
-      now_ms - nav_frame_started_ms_ <= fix_max_age_ms;
+      now_ms - nav_frame_started_ms_ <= gnss_fix_max_age_ms;
 }
 
 bool Nmea::matching_gga(std::uint32_t now_ms) const {
   if (!gga_valid_ || gga_utc_ms_ != last_utc_ms_ ||
-      now_ms - gga_frame_started_ms_ > fix_max_age_ms) return false;
+      now_ms - gga_frame_started_ms_ > gnss_fix_max_age_ms) return false;
   double longitude_delta = std::fabs(gga_longitude_ - nav_.longitude);
   if (longitude_delta > 180.0) longitude_delta = 360.0 - longitude_delta;
   if (std::fabs(gga_latitude_ - nav_.latitude) > fix_coordinate_tolerance_deg ||
@@ -309,8 +308,8 @@ bool Nmea::course_over_ground(std::uint32_t now_ms, double& out) const {
 
 void Nmea::expire_measurements(std::uint32_t now_ms) {
   expire_partial(now_ms);
-  if (nav_.valid && now_ms - nav_frame_started_ms_ > fix_max_age_ms) nav_expired_ = true;
-  if (gga_valid_ && now_ms - gga_frame_started_ms_ > fix_max_age_ms) gga_valid_ = false;
+  if (nav_.valid && now_ms - nav_frame_started_ms_ > gnss_fix_max_age_ms) nav_expired_ = true;
+  if (gga_valid_ && now_ms - gga_frame_started_ms_ > gnss_fix_max_age_ms) gga_valid_ = false;
 }
 
 NavigationFix Nmea::fix_state(std::uint32_t now_ms) const {

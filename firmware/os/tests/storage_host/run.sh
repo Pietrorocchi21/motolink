@@ -57,19 +57,21 @@ with tempfile.TemporaryDirectory() as folder:
 tracks = []
 for start, status, meters, within, lengths in (
         (50000, "observed_only", 44.478, 4000, [4]),
-        (60000, "partial", 22.239, 2000, [2, 2])):
+        (70000, "observed_only", 44.478, 4000, [4]),
+        (60000, "partial", 22.239, 2000, [2, 2]),
+        (80000, "observed_only", 66.717, 4000, [5])):
     def run(script, *args):
         return subprocess.check_output([
             sys.executable, "-B", Path(sys.argv[1]) / script,
             Path(sys.argv[2]) / f"gnss_{start}.bin", "--gap-ms", "2000", *args])
     r = json.loads(run("report_gnss_coverage_v1.py", "--distance"))
-    assert (r["coverage"], r["observed_distance_m"]) == (status, meters)
+    assert (r["coverage"], r["observed_distance_m"]) == (status, meters), r
     assert (r["same_segment_point_intervals_ms"], r["between_segments_ms"]) == (within, 4000 - within)
     segments = ET.fromstring(run("export_gnss_gpx_v1.py")).findall(".//{*}trkseg")
     assert len(segments) == r["segments"] == len(lengths)
     assert [len(seg.findall("{*}trkpt")) for seg in segments] == lengths
     tracks.append([point.attrib for seg in segments for point in seg.findall("{*}trkpt")])
-assert tracks[0] == tracks[1]
+assert tracks[0] == tracks[1] == tracks[2]
 print("PASS: V1 distance and GPX agree on continuous and interrupted recordings")
 PY
 cmp "$root/tests/demo_track.gpx" "$tmp/mount/config/demo.gpx"

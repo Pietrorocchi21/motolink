@@ -3,6 +3,8 @@
 #include <cstdint>
 
 namespace motolink {
+constexpr std::uint32_t gnss_fix_max_age_ms = 3000;
+
 struct Navigation {
   bool valid = false;
   double latitude = 0;

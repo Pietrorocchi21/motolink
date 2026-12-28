@@ -236,26 +236,32 @@ static void test_gnss_trip(motolink::Storage& storage) {
   assert(trip.stop() == Stop::empty && !exists("gnss_18001.part"));
 }
 
-static void test_coverage_pair(motolink::Storage& storage) {
+static void test_coverage_tracks(motolink::Storage& storage) {
   using namespace motolink;
   using Writer = GnssTripWriter<8>;
-  for (uint32_t start : {50000u, 60000u}) {
+  for (uint32_t start : {50000u, 60000u, 70000u, 80000u}) {
     Writer writer(storage);
     Nmea receiver;
     assert(writer.start(start));
     const char* minutes[] = {"000", "006", "", "018", "024"};
     for (int tick = 1; tick <= 5; ++tick) {
       ms = start + tick * 1000;
-      const auto utc = "12000" + std::to_string(tick);
-      if (tick == 3) {
+      // Same return to point one, first delayed, then genuine at midnight.
+      const bool midnight = start == 80000;
+      const int point = start >= 70000 && tick == 3 ? 1 : tick;
+      const auto utc = midnight ? (tick < 3 ? "23595" + std::to_string(tick + 7) :
+                                   "00000" + std::to_string(tick - 3)) :
+                       tick == 3 && start == 70000 ? "120001.500" : "12000" + std::to_string(point);
+      const char* date = midnight ? (tick < 3 ? "311299" : "010100") : "141226";
+      if (point == 3) {
         if (start == 50000) continue;
         send(receiver, "GNRMC," + utc + ",V,,,,,,,141226,,,N", ms);
       } else {
-        const auto pos = std::string("0000.000,N,00000.") + minutes[tick - 1] + ",E";
-        send(receiver, "GPRMC," + utc + ",A," + pos + ",1,0,141226", ms);
+        const auto pos = std::string("0000.000,N,00000.") + minutes[point - 1] + ",E";
+        send(receiver, "GPRMC," + utc + ",A," + pos + ",1,0," + date, ms);
         send(receiver, "GPGGA," + utc + "," + pos + ",1,09,1.1,100,M", ms);
       }
-      assert(writer.offer(receiver, ms) == (tick == 3 ? Writer::Offer::ignored : Writer::Offer::queued));
+      assert(writer.offer(receiver, ms) == (tick == 3 && !midnight ? Writer::Offer::ignored : Writer::Offer::queued));
       while (writer.service_one()) {}
     }
     ms = start + 6000;
@@ -786,7 +792,7 @@ int main(int argc, char** argv) {
   test_route_import(storage);
   test_exclusive_read(storage);
   test_async_gnss_trip(storage);
-  test_coverage_pair(storage);
+  test_coverage_tracks(storage);
   unmount_error = 1;
   const int before_failed_unmount = unmount_calls;
   storage.end();
