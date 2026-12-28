@@ -260,7 +260,18 @@ int main() {
   registers[BMI2_GYR_CONF_ADDR + 1] = BMI2_GYR_RANGE_1000;
   assert(!imu.read(40).valid && imu.last_read_state() == Outcome::read_failed);
   registers[BMI2_GYR_CONF_ADDR + 1] = gyr;
-  fail_readback_reg = BMI2_ACC_CONF_ADDR + 1;
+  // Both data-ready bits can be set even when only one ODR has changed.
+  const auto check_rate = [&](uint8_t reg, uint8_t mask, uint8_t rate, uint32_t now) {
+    const auto original = registers[reg];
+    registers[reg] = (original & ~mask) | rate;
+    const auto mismatched = imu.read(now);
+    assert(!mismatched.valid && imu.last_read_state() == Outcome::read_failed);
+    assert(motolink::make_imu_payload(mismatched, frame) == ImuPayloadStatus::invalid_sample);
+    registers[reg] = original;
+  };
+  check_rate(BMI2_ACC_CONF_ADDR, BMI2_ACC_ODR_MASK, BMI2_ACC_ODR_50HZ, 41);
+  check_rate(BMI2_GYR_CONF_ADDR, BMI2_GYR_ODR_MASK, BMI2_GYR_ODR_50HZ, 42);
+  fail_readback_reg = BMI2_ACC_CONF_ADDR;
   assert(!imu.read(50).valid && imu.last_read_state() == Outcome::read_failed);
   word(BMI2_ACC_X_LSB_ADDR, -4096);
   const auto restored = imu.read(60);

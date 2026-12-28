@@ -181,14 +181,15 @@ ImuSample Imu::read(uint32_t now_ms) {
   // SPI completion is not an acknowledgement from the chip. For example,
   // a stuck-high MISO reports ready status and seemingly valid signed -1s.
   // Check identity before publishing, not the measurement byte pattern.
-  // The payload assumes fixed scales. Check both range fields in one
-  // burst (ACC_RANGE, GYR_CONF, GYR_RANGE) without changing the device.
+  // Verify both output rates and ranges in a single read-only burst.
   static_assert(BMI2_GYR_CONF_ADDR == BMI2_ACC_CONF_ADDR + 2, "BMI270 register layout");
-  uint8_t ranges[3]{};
+  uint8_t motion[4]{};
   if (!self_test() ||
-      bmi2_get_regs(BMI2_ACC_CONF_ADDR + 1, ranges, sizeof(ranges), &device) != BMI2_OK ||
-      (ranges[0] & BMI2_ACC_RANGE_MASK) != BMI2_ACC_RANGE_4G ||
-      (ranges[2] & BMI2_GYR_RANGE_MASK) != BMI2_GYR_RANGE_2000) {
+      bmi2_get_regs(BMI2_ACC_CONF_ADDR, motion, sizeof(motion), &device) != BMI2_OK ||
+      (motion[0] & BMI2_ACC_ODR_MASK) != BMI2_ACC_ODR_100HZ ||
+      (motion[1] & BMI2_ACC_RANGE_MASK) != BMI2_ACC_RANGE_4G ||
+      (motion[2] & BMI2_GYR_ODR_MASK) != BMI2_GYR_ODR_100HZ ||
+      (motion[3] & BMI2_GYR_RANGE_MASK) != BMI2_GYR_RANGE_2000) {
     last_read_state_ = ReadState::read_failed;
     return sample;
   }
