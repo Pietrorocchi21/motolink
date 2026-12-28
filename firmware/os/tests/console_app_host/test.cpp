@@ -1243,19 +1243,21 @@ bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, 
     std::fprintf(stderr, "BUSY %u %u %u\n", delays, generation, row);
     return false;
   }
-#ifdef TEST_SOAK
+#if defined(TEST_SOAK) || defined(TRIP_PREVIEW)
   if (const char* path = std::getenv("BAND_TRACE")) {
     static auto* trace = std::fopen(path, "wb");
     assert(trace);
     const uint32_t header[] = {delays, row};
     assert(std::fwrite(header, sizeof(header), 1, trace) == 1);
     assert(std::fwrite(pixels, sizeof(*pixels), count, trace) == count);
+#ifdef TEST_SOAK
     reset_sink = std::getenv("RESET_PANEL") && delays == 51 && row == 64;
     if (std::getenv("RESET_SERIES")) {
       reset_sink = ((delays >= 27 && delays <= 30) || (delays >= 49 && delays <= 52) ||
                     delays == 85 || delays == 86) && row == (delays % 4 + 3) * 16;
     }
     if (reset_sink) { expected_row = 0; return true; }
+#endif
   }
 #endif
   expected_row += 16;

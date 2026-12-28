@@ -64,5 +64,50 @@ def main():
         stream.write(encoded.getvalue())
 
 
+
+def trip_sheet(trace, frames, saved, output):
+    """Export only complete frames matched to the integrated run's digests."""
+    import struct
+    from validate_log_v1 import validate
+
+    if output.suffix.lower() != ".png" or Path(__file__).resolve().parents[3] in output.resolve().parents:
+        raise ValueError("choose a new PNG outside the repository")
+    with (trace.parent / "import-logs" / saved["file"]).open("rb") as source:
+        info = validate(source)
+    images = []
+    pixels = bytearray()
+    with trace.open("rb") as source:
+        while header := source.read(8):
+            _, row = struct.unpack("=II", header)
+            if row == 0:
+                pixels.clear()
+            band = source.read(SIZE * 16 * 2)
+            if len(pixels) != row * SIZE * 2 or len(band) != SIZE * 16 * 2:
+                raise ValueError("incomplete RGB565 band")
+            pixels.extend(struct.pack("<3840H", *struct.unpack("=3840H", band)))
+            if row + 16 == SIZE:
+                digest = 2166136261
+                for byte in pixels:
+                    digest = ((digest ^ byte) * 16777619) & 0xffffffff
+                images.append((f"{digest:08x}", decode(pixels)))
+    if [item[0] for item in images] != [line.split()[-1] for line in frames]:
+        raise ValueError("renderer digest mismatch")
+    sheet = Image.new("RGB", (600, 396), "#101018")
+    ink = ImageDraw.Draw(sheet)
+    def label(x, y, text, color="white"):
+        ink.text((x, y), text, font=font(16, True), fill=color, anchor="mm")
+
+    label(300, 25, "GNSS simulato   /   Banco virtuale", "#c2a9ff")
+    # Skip the first arrow frame during the fade and the final loss of fix.
+    for x, index, mode, title in ((150, -2, "arrow", "Solo freccia"), (450, 1, "minimap", "Con minimappa")):
+        if frames[index].split()[2] != mode or images[-2][0] == images[1][0]:
+            raise ValueError("expected distinct guidance frames")
+        sheet.paste(images[index][1], (x - 120, 52))
+        label(x, 316, title)
+    label(300, 363, f"V1 verificato   /   {info['records']} record   /   {saved['dropped']} scartati", "#c2a9ff")
+    with output.open("xb") as stream:
+        sheet.save(stream, format="PNG")
+
+
 if __name__ == "__main__":
     main()
