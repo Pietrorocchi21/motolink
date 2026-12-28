@@ -8,14 +8,21 @@ version="$(idf.py --version)"
 delivery=
 if [[ ${1:-} == --keep-imu ]]; then
   [[ $# == 2 && -n "$2" ]] || { echo 'Usage: --keep-imu NEW_DIRECTORY' >&2; exit 2; }
-  delivery=$(python - "$2" "$(git -C "$root" rev-parse --show-toplevel)" <<'PYDIR'
+  delivery=$(python - "$2" "$root" <<'PYDIR'
 from pathlib import Path
+import os
+import subprocess
 import sys
 target = Path(sys.argv[1])
 if target.exists() or target.is_symlink() or not target.parent.is_dir():
     sys.exit("expected a new directory under an existing parent")
 target = target.resolve()
-if "\n" in str(target) or Path(sys.argv[2]).resolve() in target.parents:
+# The ELF is private even when building from a linked worktree.
+entries = subprocess.check_output(
+    ["git", "-C", sys.argv[2], "worktree", "list", "--porcelain", "-z"])
+roots = [Path(os.fsdecode(field[9:])).resolve() for field in entries.split(b"\0")
+         if field.startswith(b"worktree ")]
+if not roots or "\n" in str(target) or any(root in target.parents for root in roots):
     sys.exit("keep private artifacts outside the checkout")
 print(target)
 PYDIR
