@@ -1095,6 +1095,7 @@ PYCAPACITY
     done
     python3 -B - "$tmp/sd-mount-failure.jsonl" "$tmp/sd-worker-failure.jsonl" <<'PYREADY'
 import json
+import subprocess
 import sys
 for file, reason, mounted in zip(sys.argv[1:], ("sd_not_mounted", "worker_unavailable"), (False, True)):
     with open(file) as data:
@@ -1103,6 +1104,10 @@ for file, reason, mounted in zip(sys.argv[1:], ("sd_not_mounted", "worker_unavai
     readiness, start, gps, display, ping, info, capacity = rows
     assert capacity == {"storage_capacity": "unavailable", "cached": True}
     assert start == {"error": "gnss_trip_worker_unavailable"}
+    check = subprocess.run([sys.executable, "-B", "tools/check_trip_usb.py"],
+                           input=json.dumps(start), text=True, capture_output=True)
+    assert check.returncode == 1 and not check.stdout
+    assert "start refused, no trip outcome" in check.stderr and "GNSS_TRIP_READY" in check.stderr
     assert gps["fix"] is True and gps["lat"] == -12.0
     assert display["screen"] == "dashboard" and display["fault"] == 0
     assert ping == {"reply": "PONG", "protocol": 1}

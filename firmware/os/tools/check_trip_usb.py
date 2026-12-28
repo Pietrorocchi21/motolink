@@ -17,6 +17,8 @@ def check(row, path, expected, *, inspect_times=None, gap_ms=MAX_FORWARD_MS):
         raise ValueError("SD mount in progress, request refused, no trip outcome")
     if row == {"error": "sd_not_mounted"}:
         raise ValueError("SD not mounted, request refused, no trip outcome")
+    if row == {"error": "gnss_trip_worker_unavailable"}:
+        raise ValueError("recorder unavailable, start refused, no trip outcome; check GNSS_TRIP_READY")
     if row == {"error": "gnss_trip_restart_blocked"}:
         raise ValueError("restart blocked, await final trip result")
     if row == {"error": "gnss_trip_write_failed"}:
