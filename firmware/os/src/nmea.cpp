@@ -202,6 +202,7 @@ void Nmea::parse(std::uint32_t now_ms) {
     nav_.valid = false;
     ++explicit_void_.sequence;
     explicit_void_.observed_ms = now_ms;
+    recording_break_ = {recording_break_.sequence + 1u, now_ms};
     ++accepted_; return;
   }
   Navigation next;
@@ -308,7 +309,11 @@ bool Nmea::course_over_ground(std::uint32_t now_ms, double& out) const {
 
 void Nmea::expire_measurements(std::uint32_t now_ms) {
   expire_partial(now_ms);
-  if (nav_.valid && now_ms - nav_frame_started_ms_ > gnss_fix_max_age_ms) nav_expired_ = true;
+  if (nav_.valid && !nav_expired_ && now_ms - nav_frame_started_ms_ > gnss_fix_max_age_ms) {
+    nav_expired_ = true;
+    // UART can replace the expired fix before the recorder runs.
+    recording_break_ = {recording_break_.sequence + 1u, now_ms};
+  }
   if (gga_valid_ && now_ms - gga_frame_started_ms_ > gnss_fix_max_age_ms) gga_valid_ = false;
 }
 

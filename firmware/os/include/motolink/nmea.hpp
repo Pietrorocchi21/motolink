@@ -73,6 +73,9 @@ class Nmea {
   bool rmc_seen_ = false;
   Navigation nav_;
   ExplicitVoid explicit_void_{};
+  template <std::size_t> friend class GnssTripWriter;
+  struct RecordingBreak { std::uint32_t sequence, observed_ms; };
+  RecordingBreak recording_break_{};
   std::uint32_t nav_frame_started_ms_ = 0;
   bool nav_expired_ = false;
   bool waiting_for_fresh_pair_ = false;

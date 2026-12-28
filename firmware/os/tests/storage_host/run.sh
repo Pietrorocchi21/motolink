@@ -25,6 +25,13 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 tools, logs = map(Path, sys.argv[1:])
+# The export gap threshold alone would join these points.
+for start in (90000, 100000, 110000):
+    xml = subprocess.check_output([sys.executable, "-B", tools / "export_gnss_gpx_v1.py",
+                                   logs / f"gnss_{start}.bin", "--gap-ms", "5000"])
+    segments = ET.fromstring(xml).findall(".//{*}trkseg")
+    assert [len(seg.findall("{*}trkpt")) for seg in segments] == [1, 1]
+print("PASS: clock rollback after void or expiry preserves separate V1 segments")
 with tempfile.TemporaryDirectory() as folder:
     copy = Path(folder)
     for suffix in ("20000.bin", "20000_2.bin", "50000.bin", "60000.bin", "4100.part", "50.part"):

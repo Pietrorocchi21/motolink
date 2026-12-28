@@ -290,6 +290,32 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
     return writer.offer(receiver, at);
   };
 
+  // A clock correction after a void, an observed expiry, or an expiry
+  // immediately followed by fresh UART data in that same poll.
+  for (uint32_t start : {90000u, 100000u, 110000u}) {
+    assert(writer.start(start));
+    assert(fix("120000", start + 100, "1") == Offer::queued);
+    assert(writer.service_one());
+    auto at = start + 200;
+    if (start == 90000) {
+      send(receiver, "GNRMC,,V,,,,,,,,,,N", at);
+    } else {
+      at = start + 3100;
+      receiver.expire_measurements(at);
+      assert(receiver.navigation(at).valid);
+      ++at;
+      receiver.expire_measurements(at);
+    }
+    if (start != 110000) assert(writer.offer(receiver, at) == Offer::ignored);
+    else assert(fix("110000", at, "2") == Offer::skipped_same_tick);
+    while (writer.service_one()) {}
+    assert(fix("110001", at + 100, "3") == Offer::queued && writer.service_one());
+    ms = at + 200;
+    assert(writer.request_stop() && writer.service_one() && writer.take_result(result));
+    assert(result.dropped == (start == 110000 ? 1u : 0u));
+    assert(result.outcome == (result.dropped ? Outcome::saved_with_drops : Outcome::saved));
+  }
+
   assert(!writer.busy());
   assert(writer.start(20000) && writer.busy() && !writer.service_one());
   assert(!writer.request_read());

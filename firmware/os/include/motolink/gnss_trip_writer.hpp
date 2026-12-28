@@ -77,9 +77,9 @@ class GnssTripWriter {
     const bool position_lost = state == NavigationFix::no_fix || state == NavigationFix::stale;
     std::lock_guard<std::mutex> guard(lock_);
     if (phase_ != Phase::running) return Offer::ignored;
-    const auto reported = receiver.latest_explicit_void();
-    const bool new_explicit_void = reported.sequence != seen_void_sequence_;
-    seen_void_sequence_ = reported.sequence;
+    const auto reported = receiver.recording_break_;
+    const bool new_break = reported.sequence != seen_break_sequence_;
+    seen_break_sequence_ = reported.sequence;
     const auto mark = [&](uint32_t tick) {
       if (!have_position_ || !is_forward(tick, last_seen_ms_)) return false;
       break_ms_ = last_seen_ms_ = tick;
@@ -87,11 +87,11 @@ class GnssTripWriter {
       have_position_ = false;
       return true;
     };
-    // A verified RMC V can be overwritten by a valid RMC in a single read.
+    // A void or expiry can be followed by a valid RMC in the same poll.
     // The local poll tick is shared; do not fabricate sub-tick ordering.
     // GGA can complete the recovery fix after the worker consumes the
     // break. Keep the timestamp check independent of the queue lifetime.
-    if (new_explicit_void && mark(reported.observed_ms)) check_break_tick_ = true;
+    if (new_break && mark(reported.observed_ms)) check_break_tick_ = true;
     if (!loggable) {
       if (position_lost) mark(now_ms);
       return Offer::ignored;
@@ -238,6 +238,6 @@ class GnssTripWriter {
   bool have_stamp_ = false;
   bool file_open_ = false;
   bool have_position_ = false, break_pending_ = false, check_break_tick_ = false;
-  uint32_t break_ms_ = 0, seen_void_sequence_ = 0;
+  uint32_t break_ms_ = 0, seen_break_sequence_ = 0;
 };
 }  // namespace motolink
