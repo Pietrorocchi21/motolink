@@ -138,13 +138,14 @@ uint32_t board_init(const BoardConfig& cfg, uint32_t now_ms,
       .clk_src = {},  // Zero keeps the ESP-IDF default clock.
       .ulp_mode = ADC_ULP_MODE_DISABLE,
     };
-    esp_err_t err = adc_oneshot_new_unit(&init_config, &adc_handle);
+    adc_oneshot_unit_handle_t unit = nullptr;
+    esp_err_t err = adc_oneshot_new_unit(&init_config, &unit);
     if (err == ESP_OK) {
       adc_oneshot_chan_cfg_t chan_config = {
         .atten = ADC_ATTEN_DB_12,
         .bitwidth = ADC_BITWIDTH_12,
       };
-      err = adc_oneshot_config_channel(adc_handle, static_cast<adc_channel_t>(cfg.power_adc_channel), &chan_config);
+      err = adc_oneshot_config_channel(unit, static_cast<adc_channel_t>(cfg.power_adc_channel), &chan_config);
     }
     if (err == ESP_OK) {
       adc_cali_curve_fitting_config_t cali_config = {
@@ -156,6 +157,7 @@ uint32_t board_init(const BoardConfig& cfg, uint32_t now_ms,
       err = adc_cali_create_scheme_curve_fitting(&cali_config, &adc_cali_handle);
     }
     if (err == ESP_OK) {
+      adc_handle = unit;
       power->initialized = true;
       power->adc_channel = cfg.power_adc_channel;
       power->vref_mv = 3300;
@@ -163,6 +165,7 @@ uint32_t board_init(const BoardConfig& cfg, uint32_t now_ms,
       initialized |= MOD_POWER;
       ESP_LOGI(tag, "Power monitor initialized on ADC channel %d", cfg.power_adc_channel);
     } else {
+      if (unit) adc_oneshot_del_unit(unit);
       ESP_LOGE(tag, "Power monitor init failed: %s", esp_err_to_name(err));
     }
   }
