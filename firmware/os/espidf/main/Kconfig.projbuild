@@ -120,7 +120,9 @@ config MOTOLINK_BLE_CLIENT_ENABLED
     bool "Enable BLE client for MotoCAN Adapter"
     default y
     help
-        Connect to MotoCAN Adapter brand-specific module.
+        The legacy MotoCAN client does not compile with ESP-IDF 5.4.1.
+        For BLE telemetry use the imu or n16r8-nav bench profile from
+        firmware/os/tools/build_bench_matrix.sh with this client disabled.
 
 config MOTOLINK_BLE_CLIENT_NAME
     string "MotoCAN Adapter device name prefix"

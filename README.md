@@ -16,6 +16,8 @@ Dalla radice, con ESP-IDF 5.4.1 attivo, i comandi seguenti compilano senza acced
 | Banco integrato con GNSS, microSD, navigazione e [cattura USB unica](docs/HANDOFF.md#primo-banco-n16r8-nav-con-una-cattura-usb) | `bash firmware/os/tools/build_bench_matrix.sh n16r8-nav` |
 | Import GPX locale o ponte LCD | Profili sperimentali separati `n16r8-gpx` e `n16r8-lcd`, disattivati di default. USB accetta una sola manovra. [Verifica GPX e pattern LCD su PC](docs/HANDOFF.md#controllo-gpx-e-lcd-su-pc). |
 
+**Per il banco usare la matrice indicata sopra.** Su un checkout pulito, `idf.py build` in `firmware/os/espidf` usa [i default storici](firmware/os/espidf/sdkconfig.defaults) con `CONFIG_MOTOLINK_BLE_CLIENT_ENABLED=y`. Questa configurazione non compila con ESP-IDF 5.4.1 perché il client MotoCAN in `firmware/os/src/motocan.cpp` è disallineato con il suo header. La matrice applica [i default di banco](firmware/os/espidf/sdkconfig.bench.defaults) che escludono quel client. Nei profili `imu` e `n16r8-nav` resta attiva la telemetria BLE verso il telefono.
+
 La matrice elimina le immagini temporanee. Per il primo banco seguire [identificazione della build e verifica IMU](docs/HANDOFF.md#profili-firmware-del-ramo-codexomniriq-os-audit). La mappa IMU cambia tra il profilo minimo e N16R8. L’accettazione GATT sul dispositivo lascia da verificare la ricezione su iPhone. Le simulazioni e le build non certificano il banco fisico.
 
 MotoLink è un progetto di dispositivo circolare e app companion per motociclisti. L'obiettivo è integrare navigazione, telemetria, viaggi, sicurezza, gruppi e multimedia in un'esperienza modulare Core/Advanced.
