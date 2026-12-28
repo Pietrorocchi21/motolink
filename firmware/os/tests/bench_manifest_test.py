@@ -40,6 +40,10 @@ with tempfile.TemporaryDirectory() as folder:
     manifest.write_text(run("n16r8-nav", *create))
     check = [manifest, "--bin", image, "--bench-info", usb]
     run("n16r8-nav", commit, *check)
+    # Windows PowerShell output and UTF-8 text editors can prepend a BOM.
+    for encoding in ("utf-16", "utf-8-sig"):
+        usb.write_bytes((json.dumps({"elf_sha256": data["elf_sha256"]}) + "\r\n").encode(encoding))
+        run("n16r8-nav", commit, *check)
     run("n16r8-ble", commit, *check, error="wrong profile")
     run("n16r8-nav", "b" * 40, *check, error="wrong source")
     image.write_bytes(b"ble")

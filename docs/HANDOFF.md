@@ -46,6 +46,17 @@ bash firmware/os/tools/build_bench_matrix.sh --keep-imu "$dest" &&
   python3 -B firmware/os/tools/bench_manifest.py imu "$rev" "$dest/manifest.json" --imu-artifacts "$dest"
 ```
 
+Su Windows, per la build usare una shell Bash Linux (ad esempio WSL con Git,
+tar e ESP-IDF 5.4.1 attivo nello stesso ambiente). Per verificare un bundle
+già copiato su Windows basta Python 3. Dalla radice in PowerShell, impostare
+`$rev` allo SHA completo della build originale e `$dest` alla cartella del
+bundle. Salvare in `bench-info.txt` la sola risposta JSON di `BENCH_INFO`
+(UTF-8 o UTF-16 con BOM) e verificare anche il digest ELF con:
+
+```powershell
+python -B firmware/os/tools/bench_manifest.py imu "$rev" "$dest/manifest.json" --imu-artifacts "$dest" --bench-info ./bench-info.txt
+```
+
 Conservare privatamente il manifesto originale e i quattro artefatti, incluso
 l’ELF che può contenere percorsi di compilazione. Per ricontrollarli usare
 solo il comando Python con la revisione originale. Una cartella senza manifesto

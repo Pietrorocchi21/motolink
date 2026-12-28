@@ -175,7 +175,7 @@ def main():
             if len(image) != data["bytes"] or hashlib.sha256(image).hexdigest() != data["sha256"]:
                 raise ValueError("wrong .bin size or SHA-256")
         if args.bench_info:
-            if json.loads(args.bench_info.read_text(), object_pairs_hook=unique_keys) != {"elf_sha256": data["elf_sha256"]}:
+            if json.loads(args.bench_info.read_bytes(), object_pairs_hook=unique_keys) != {"elf_sha256": data["elf_sha256"]}:
                 raise ValueError("BENCH_INFO ELF digest mismatch")
         if args.usb_cycle:
             if args.profile != "n16r8-nav":
