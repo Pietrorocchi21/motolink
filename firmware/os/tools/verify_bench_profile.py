@@ -77,7 +77,11 @@ BENCH_REQUIREMENTS = {
 def verify(profile, config, image):
     if config.get("IDF_TARGET") != "esp32s3":
         raise ValueError("unexpected IDF target")
-    for key, expected in BENCH_REQUIREMENTS.items():
+    requirements = BENCH_REQUIREMENTS
+    if "IMU_ENABLED" in PROFILES[profile]:
+        # A generated sdkconfig takes precedence over the reference defaults.
+        requirements = dict(requirements, MOTOLINK_IMU_SPI_HOST=2)
+    for key, expected in requirements.items():
         actual = config.get(key)
         if type(actual) is not type(expected) or actual != expected:
             raise ValueError(f"{profile}: {key} must be {expected!r}, found {actual!r}")

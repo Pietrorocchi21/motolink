@@ -9,6 +9,7 @@ from verify_bench_profile import COMMANDS, PROFILES, verify
 def baseline(**overrides):
     config = {
         "IDF_TARGET": "esp32s3",
+        "MOTOLINK_IMU_SPI_HOST": 2,
         "ESPTOOLPY_FLASHSIZE": "16MB",
         "ESP_CONSOLE_UART_DEFAULT": True,
         "ESP_CONSOLE_UART_NUM": 0,
@@ -63,6 +64,17 @@ class Profiles(unittest.TestCase):
                 with self.subTest(profile=profile, marker=marker):
                     with self.assertRaisesRegex(ValueError, marker[:-1].decode()):
                         verify(profile, config, wrong)
+
+    def test_previous_spi_host_is_not_a_reference_imu_build(self):
+        for profile in ("imu", "n16r8-lcd"):
+            config = baseline(FATFS_LFN_HEAP=True, MOTOLINK_IMU_SPI_HOST=1,
+                              **{"MOTOLINK_" + f: True for f in PROFILES[profile]})
+            image = b"".join(marker for marker, owners in COMMANDS.items() if profile in owners)
+            if profile == "n16r8-lcd":
+                image += b"DEMO route "
+            with self.subTest(profile=profile):
+                with self.assertRaisesRegex(ValueError, "MOTOLINK_IMU_SPI_HOST"):
+                    verify(profile, config, image)
 
     def test_runtime_overlays(self):
         profiles = ("n16r8-nav", "n16r8-gpx", "n16r8-lcd")
