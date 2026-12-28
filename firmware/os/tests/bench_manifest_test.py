@@ -45,6 +45,9 @@ with tempfile.TemporaryDirectory() as folder:
     image.write_bytes(b"ble")
     run("n16r8-nav", commit, *check, error="wrong .bin")
     image.write_bytes(b"nav")
+    # A conflicting BENCH_INFO must fail even if the last digest matches.
+    usb.write_text('{"elf_sha256":"%s","elf_sha256":"%s"}' % (data["sha256"], data["elf_sha256"]))
+    run("n16r8-nav", commit, *check, error="duplicate JSON key")
     usb.write_text(json.dumps({"elf_sha256": data["sha256"]}))
     run("n16r8-nav", commit, *check, error="ELF digest mismatch")
     def snapshot(attempts, valid, failures):
