@@ -135,6 +135,7 @@ uint32_t board_init(const BoardConfig& cfg, uint32_t now_ms,
   if (power && CONFIG_MOTOLINK_POWER_MONITOR) {
     adc_oneshot_unit_init_cfg_t init_config = {
       .unit_id = ADC_UNIT_1,
+      .clk_src = {},  // Zero keeps the ESP-IDF default clock.
       .ulp_mode = ADC_ULP_MODE_DISABLE,
     };
     esp_err_t err = adc_oneshot_new_unit(&init_config, &adc_handle);
