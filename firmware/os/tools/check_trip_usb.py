@@ -20,7 +20,12 @@ def check(row, path, expected, *, inspect_times=None, gap_ms=MAX_FORWARD_MS):
     if row == {"error": "gnss_trip_worker_unavailable"}:
         raise ValueError("recorder unavailable, start refused, no trip outcome; check GNSS_TRIP_READY")
     if row == {"error": "gnss_trip_restart_blocked"}:
-        raise ValueError("restart blocked, await final trip result")
+        raise ValueError("restart blocked, not queued; check GNSS_TRIP_DISPLAY; "
+                         "if still active request GNSS_TRIP_STOP, then await final trip result")
+    if row == {"gnss_trip": "draining"}:
+        raise ValueError("stop accepted, await final trip result before requesting restart")
+    if row == {"gnss_trip": "empty"}:
+        raise ValueError("empty trip, no file saved")
     if row == {"error": "gnss_trip_write_failed"}:
         raise ValueError("SD write or finalization failed, no saved trip confirmed")
     status = row.get("gnss_trip")

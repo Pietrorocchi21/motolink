@@ -1145,9 +1145,14 @@ assert failed[:saved] == rows[:saved]
 assert failed[saved] == {"error": "gnss_trip_write_failed"}
 assert not any(row.get("gnss_trip", "").startswith("saved") for row in failed)
 PYGUARD
-    if grep -m1 'gnss_trip_restart_blocked' "$tmp/guard-error.replies" |
-        python3 -B tools/check_trip_usb.py 2>"$tmp/blocked.err"; then exit 1; fi
-    grep -q 'restart blocked' "$tmp/blocked.err"
+    for pair in 'gnss_trip_restart_blocked:restart blocked, not queued.*GNSS_TRIP_STOP' \
+                '"gnss_trip":"draining":stop accepted' '"gnss_trip":"empty":empty trip, no file saved' \
+                'gnss_trip_write_failed:SD write or finalization failed'; do
+      grep -m1 "${pair%:*}" "$tmp/guard-error.replies" > "$tmp/guard.row"
+      if python3 -B tools/check_trip_usb.py < "$tmp/guard.row" > "$tmp/guard.out" 2>"$tmp/guard.err"; then exit 1; fi
+      test ! -s "$tmp/guard.out"
+      grep -q "${pair##*:}" "$tmp/guard.err"
+    done
     # A duplicated status field must not let a later value override draining.
     prior="$tmp/restart-guard-logs/gnss_11000.bin"
     if printf '%s\n' '{"gnss_trip":"draining","gnss_trip":"saved","file":"gnss_11000.bin","dropped":0}' |
