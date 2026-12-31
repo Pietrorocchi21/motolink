@@ -138,6 +138,19 @@ eseguire in Bash con la traccia sintetica inclusa.
 Il [controllo multi-manovra](OMNIRIQ_NAV.md#controllo-offline-di-più-manovre)
 restituisce `usb_command: null`. La [copia DEMO.GPX](OMNIRIQ_NAV.md#preparare-demogpx-su-pc)
 è un esempio distinto per l’unica manovra USB supportata, `GPX_LOAD 3 LEFT`.
+A registratore fermo inviare `GPX_LIST`. Attendere `gpx_list=queued`,
+le dieci righe JSON con `gpx_slot` e `status`, poi `gpx_list=done`.
+Lo slot 0 indica DEMO.GPX. Il worker apre solo i dieci nomi previsti
+in lettura. `compatible` conferma il parsing e la manovra di banco al
+punto 3, senza attestare percorribilità o correttezza della direzione.
+`invalid` indica contenuto letto ma incompatibile, `missing` un file assente
+e `unverified` un controllo ostacolato da errori di risorse o I/O.
+Senza `done` l’elenco è incompleto. La prova host `GPX_LIST_TEST`
+in `tests/console_app_host/run.sh` verifica anche che la lista non attivi
+una rotta, che l’import esplicito rilegga il file e che un errore conservi
+l’indicazione precedente. Durante la registrazione la lista restituisce
+`gpx_busy`. Restano da misurare i tempi su microSD fisica.
+
 Per scegliere fra più copie senza ricompilare, preparare un secondo file
 con lo stesso strumento indicando come destinazione `DEMO1.GPX` e usare
 `GPX_LOAD 3 LEFT 1`. Sono disponibili le [posizioni da 1 a 9](OMNIRIQ_NAV.md#import-usb-sperimentale-su-gnss-sd-nav)

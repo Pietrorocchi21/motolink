@@ -76,6 +76,31 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     python3 -B tools/prepare_bench_gpx.py "$tmp/second.gpx" "$tmp/$profile/DEMO1.GPX" --turn 3:left |
       grep -Fq 'Use DEMO1.GPX and issue GPX_LOAD 3 LEFT 1 explicitly.'
     printf '<gpx>' > "$tmp/$profile/DEMO2.GPX"
+    mv "$tmp/$profile/DEMO.GPX" "$tmp/default.gpx"
+    python3 -B - "$tmp/local" "$tmp/$profile" <<'VERIFY_INVENTORY'
+import json, os, subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[2])
+def copies():
+    return {p.name: p.read_bytes() for p in root.glob("*.GPX")}
+before = copies()
+for mode in ("first", "active"):
+    lines = subprocess.check_output([sys.argv[1], "trip-overflow"], env=dict(os.environ, GPX_LIST_TEST=mode),
+                                    stderr=subprocess.STDOUT, text=True).splitlines()
+    rows = [json.loads(s) for s in lines if s.startswith("{")]
+    assert [r for r in rows if "gpx_slot" in r] == [
+        {"gpx_slot": i, "status": {1:"compatible", 2:"invalid"}.get(i, "missing")} for i in range(10)]
+    assert [r["gpx_list"] for r in rows if "gpx_list" in r] == ["queued", "done"]
+    assert rows.count({"gpx":"loaded"}) == 1
+    if mode == "first":
+        assert rows.index({"gpx_list":"done"}) < rows.index({"gpx":"loaded"}) < rows.index({"error":"gpx_invalid"})
+        assert rows[-1] == {"error":"gpx_busy"} and {"error":"gnss_trip_busy"} in rows
+    assert [s for s in lines if s.startswith("DEMO route")] == ["DEMO route left 90 m"]
+    start = lines.index("DEMO route left 90 m")
+    assert [s for s in lines[start:] if s.startswith("DEMO RGB565")] == ["DEMO RGB565 arrow a685ae43"] * (5 if mode == "first" else 21)
+    assert copies() == before
+VERIFY_INVENTORY
+    mv "$tmp/default.gpx" "$tmp/$profile/DEMO.GPX"
     GPX_SLOTS=1 "$tmp/local" trip-overflow > "$tmp/slots" 2>&1
     python3 -B - "$tmp/slots" <<'VERIFY_SLOTS'
 import json, sys

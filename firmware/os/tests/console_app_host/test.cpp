@@ -247,6 +247,20 @@ Read overflow_console(std::size_t tick) {
   if (tick == 33) return bytes("GNSS_TRIP_DISPLAY\n");
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (const char* listing = std::getenv("GPX_LIST_TEST")) {
+    if (!std::strcmp(listing, "active")) {
+      if (!tick) return bytes("GPX_LOAD 3 LEFT 1\n");
+      if (tick == 8) return bytes("GPX_LIST\n");
+      return bytes("");
+    }
+    switch (tick) {
+      case 0: return bytes("GPX_LIST\nGPX_LOAD 3 LEFT 1\nGNSS_TRIP_START\n");
+      case 16: return bytes("GPX_LOAD 3 LEFT 1\n");
+      case 23: return bytes("GPX_LOAD 3 LEFT 2\n");
+      case 27: return bytes("GNSS_TRIP_START\nGPX_LIST\n");
+      default: return bytes("");
+    }
+  }
   if (std::getenv("GPX_SLOTS")) {
     switch (tick) {
       case 0: return bytes("GPX_LOAD 3 LEFT\nGPX_LOAD 3 LEFT 1\n");
@@ -391,7 +405,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 21 || tick == 24) return 0;
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-  const unsigned last = (std::getenv("GPX_SLOTS") || std::getenv("TRIP_LIST") || std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY"))
+  const unsigned last = (std::getenv("GPX_LIST_TEST") || std::getenv("GPX_SLOTS") || std::getenv("TRIP_LIST") || std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY"))
                             ? 27u : (std::getenv("GPX_DISTANT") ? 8u : 7u);
   if (tick < overflow_first || tick > last) return 0;
 #else
@@ -1181,7 +1195,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
     const bool live = std::getenv("GPX_MOVING") ?
         delays >= 1 && delays != 3 && delays != 9 :
-        delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("GPX_SLOTS") || std::getenv("TRIP_LIST") || std::getenv("BENCH_COPY") || delays <= (std::getenv("GPX_DISTANT") ? 11u : 10u)) && delays != 3;
+        delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("GPX_LIST_TEST") || std::getenv("GPX_SLOTS") || std::getenv("TRIP_LIST") || std::getenv("BENCH_COPY") || delays <= (std::getenv("GPX_DISTANT") ? 11u : 10u)) && delays != 3;
 #else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #endif

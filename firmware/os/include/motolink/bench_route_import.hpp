@@ -85,6 +85,16 @@ class BenchRouteImport {
     return Result::ready;
   }
 
+  // Consume a check without swapping the inactive route into the display.
+  Result check_only(uint64_t ticket) {
+    const auto state = poll(ticket);
+    if (state == Result::ready) {
+      ready_ = false;
+      ticket_ = 0;
+    }
+    return state;
+  }
+
   Result publish(uint64_t ticket, uint32_t now) {
     const auto state = poll(ticket);
     if (state != Result::ready) return state;

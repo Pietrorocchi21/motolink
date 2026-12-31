@@ -231,13 +231,37 @@ bool is_local_load(const char* line) {
          (!line[n] || (line[n] == ' ' && line[n + 1] >= '1' && line[n + 1] <= '9' && !line[n + 2]));
 }
 
-bool queue_local_load(const char* line) {
+constexpr unsigned slot_count = 10;
+unsigned checking_slot = slot_count;  // Console only, slot_count means idle.
+
+bool queue_local_load(unsigned slot) {
   if (local_request) return false;  // Never redirect an outstanding read.
-  constexpr auto n = sizeof(load_command) - 1;
-  if (line[n]) std::snprintf(local_path, sizeof(local_path), "%s/DEMO%c.GPX", MOTOLINK_STORAGE_MOUNT_PATH, line[n + 1]);
+  if (slot >= slot_count) return false;
+  if (slot) std::snprintf(local_path, sizeof(local_path), "%s/DEMO%c.GPX", MOTOLINK_STORAGE_MOUNT_PATH, '0' + int(slot));
   else std::strcpy(local_path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX");
   local_request = local_route.request(3, motolink::TurnCue::left);
   return local_request != 0;
+}
+
+void poll_slot_list() {
+  const auto state = local_route.check_only(local_request);
+  if (state == LocalImport::Result::reading) return;
+  local_request = 0;
+  if (state != LocalImport::Result::stale) {
+    using Failure = LocalImport::Failure;
+    const auto failure = local_route.last_failure();
+    const char* status = state == LocalImport::Result::ready ? "compatible" :
+                         failure == Failure::missing ? "missing" :
+                         failure == Failure::invalid ? "invalid" : "unverified";
+    std::printf("{\"gpx_slot\":%u,\"status\":\"%s\"}\n", checking_slot, status);
+    if (++checking_slot == slot_count) {
+      std::puts("{\"gpx_list\":\"done\"}");
+      return;
+    }
+    if (queue_local_load(checking_slot)) return;
+  }
+  checking_slot = slot_count;
+  std::puts("{\"error\":\"gpx_list_incomplete\"}");
 }
 
 #if !CONFIG_MOTOLINK_IMU_ENABLED
@@ -721,13 +745,19 @@ void command(const char* line, uint32_t now, uint32_t modules) {
 #endif
     else if (local_request || !trip_list.request(async_trip)) std::puts("{\"error\":\"gnss_trip_busy\"}");
     else std::puts("{\"trip_list\":\"queued\"}");
-  } else if (is_local_load(line)) {
+  } else if (is_local_load(line) || !std::strcmp(line, "GPX_LIST")) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
 #ifdef OMNIRIQ_WORKER_MOUNT
     else if (console_mount != Mount::ready)
       std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
 #endif
-    else if (!queue_local_load(line))
+    else if (!std::strcmp(line, "GPX_LIST")) {
+      if (!queue_local_load(0)) std::puts("{\"error\":\"gpx_busy\"}");
+      else {
+        checking_slot = 0;
+        std::puts("{\"gpx_list\":\"queued\"}");
+      }
+    } else if (!queue_local_load(line[sizeof(load_command) - 1] ? line[sizeof(load_command)] - '0' : 0))
       std::puts("{\"error\":\"gpx_busy\"}");
     else std::puts("{\"gpx\":\"queued\"}");
 #endif
@@ -1217,7 +1247,8 @@ extern "C" void app_main() {
     bool published = false;
     trip_list.poll(async_trip);
     local_route.handle_button(evt, now);
-    if (local_request) {
+    if (checking_slot < slot_count) poll_slot_list();
+    else if (local_request) {
       const auto result = local_route.publish(local_request, now);
       if (result == LocalImport::Result::stale) {
         local_request = 0;
