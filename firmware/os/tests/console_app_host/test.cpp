@@ -666,6 +666,15 @@ int uart_read_bytes(int port, void* dst, unsigned cap, int wait) {
   const auto read = (tick == 3 || tick == 23) ? bytes("BENCH_STACK\n") :
       query_gps ? bytes("GNSS\n") : input[tick];
 #else
+#ifdef OMNIRIQ_TEST_GNSS_SD
+  if (next_read == 4 && std::getenv("CAPTURE_EXPIRED")) {
+    const auto batch = bytes("CAPTURE\r\nDISPLAY_STATUS\nGNSS\nGNSS_STATS\n");
+    ++next_read;
+    assert(static_cast<unsigned>(batch.length) <= cap);
+    std::memcpy(dst, batch.bytes, batch.length);
+    return batch.length;
+  }
+#endif
   const auto& read = input[next_read++];
 #endif
 #endif
@@ -690,6 +699,7 @@ int esp_task_wdt_add(void*) { return 0; }
 int esp_task_wdt_reset() { ++resets; return 0; }
 #if defined(OMNIRIQ_TEST_GNSS_ACTIVE) && !defined(OMNIRIQ_TEST_IMU)
 static unsigned paused_after_read;
+static bool capture_expired;
 #endif
 #ifdef TEST_SOAK
 #include <cstdarg>
@@ -725,6 +735,7 @@ std::int64_t esp_timer_get_time() {
     if (delays == 9 && paused_after_read == 9) return 10001000;
     if (delays == 10) return 10011000;
   }
+  if (capture_expired) return delays * 1000000LL + 1000;
   return delays * 1000000LL + (paused_after_read && delays == paused_after_read ? 250000 : 0);  // Advance simulated clock without waiting.
 #else
   return delays * 10000LL + (delays >= 10 ? 5000000LL : 0);
@@ -1087,6 +1098,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
     }
     assert(closedir(logs) == 0 && entries == 0);
   }
+  if (delays == 4 && std::getenv("CAPTURE_EXPIRED")) capture_expired = true;
   if (delays == 7) fail_snapshot_rename = true;
   if (delays == 8) assert(!fail_snapshot_rename);
 #endif
@@ -1245,7 +1257,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
     return;
   }
 #endif
-  const bool fix = (delays >= 2 && delays <= 4) || (delays >= 7 && delays <= 9) ||
+  const bool fix = (delays >= 2 && delays <= 4 && !(delays == 4 && capture_expired)) || (delays >= 7 && delays <= 9) ||
                    (delays >= 11 && delays <= 18 && delays != 13 && (!std::getenv("TRIP_QUIET") || delays < 13))
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
                    || (test_batch_loss && delays == 13)

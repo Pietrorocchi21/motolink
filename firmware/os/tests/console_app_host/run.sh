@@ -1262,6 +1262,22 @@ print("PASS: GNSS navigation during SD stall, fix gap, STOP before publication")
 PYNAV
     continue
   fi
+  if [[ "$profile" == gnss-sd ]]; then
+    # At loop entry the split RMC is exactly 3000 ms old. Cross its
+    # deadline before dispatching the completed USB command.
+    CAPTURE_EXPIRED=1 "$tmp/console_app" > "$tmp/expired.out"
+    mv "$tmp/$profile/logs" "$tmp/expired-logs"
+    test ! -e "$tmp/expired-logs/gnss_2000.bin"
+    test ! -e "$tmp/expired-logs/gnss_2000.part"
+    sed -n '3,6p' "$tmp/expired.out" | diff -u - <(cat <<'EXPIRED'
+{"error":"gnss_fix_incomplete"}
+{"screen":"dashboard","link":"off","fault":0,"speed_kmh":null}
+{"fix":false}
+{"fix_state":"stale","rmc_accepted":1,"frames_rejected":0}
+EXPIRED
+    )
+    python3 -B tools/validate_log_v1.py "$tmp/expired-logs/gnss_9001.bin"
+  fi
   "$tmp/console_app" > "$tmp/replies"
   if [[ "$profile" == imu ]]; then
     STATIC_TILT=1 "$tmp/console_app" | python3 -B tests/console_app_host/static_tilt.py

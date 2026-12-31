@@ -688,7 +688,13 @@ void print_poll_stats(const decltype(imu_poll_stats)& stats = imu_poll_stats) {
 template <typename Poll>
 void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_imu_if_due) {
   (void)poll_imu_if_due;
-  const auto nav = gnss.navigation(now);
+  // Serial SD operations can outlast a fix within one batch of commands.
+#if CONFIG_MOTOLINK_GNSS_STORAGE_PROBE
+  const auto observation_ms = now_ms();
+#else
+  const auto observation_ms = now;
+#endif
+  const auto nav = gnss.navigation(observation_ms);
   const auto& imu_sample = last_imu_sample;
 
   if (std::strcmp(line, "PING") == 0) {
@@ -713,10 +719,10 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
                 sensor, gps, radio, sd);
 #endif
   } else if (std::strcmp(line, "STATUS") == 0) {
-    print_json_status(now, modules);
+    print_json_status(observation_ms, modules);
   } else if (std::strcmp(line, "DISPLAY_STATUS") == 0) {
     const auto gps = motolink::display_gps_state(CONFIG_MOTOLINK_GNSS_ENABLED,
-        (modules & motolink::MOD_GNSS) != 0, gnss.fix_state(now));
+        (modules & motolink::MOD_GNSS) != 0, gnss.fix_state(observation_ms));
     motolink::write_display_state(stdout, motolink::make_display_state(core.status(), ble.state(), gps, nav));
   } else if (std::strcmp(line, "GNSS") == 0) {
     if (!nav.valid) std::printf("{\"fix\":false}\n");
@@ -747,7 +753,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
 #endif
   } else if (std::strcmp(line, "GNSS_STATS") == 0) {
     const char* fix = "no_data";
-    switch (gnss.fix_state(now)) {
+    switch (gnss.fix_state(observation_ms)) {
       case motolink::NavigationFix::no_data: break;
       case motolink::NavigationFix::no_fix: fix = "no_fix"; break;
       case motolink::NavigationFix::current: fix = "current"; break;
@@ -905,7 +911,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     }
 #endif
     uint32_t published_timestamp = 0;
-    if (const char* error = gnss_storage_probe.capture(gnss, storage, now, published_timestamp)) {
+    if (const char* error = gnss_storage_probe.capture(gnss, storage, observation_ms, published_timestamp)) {
       std::printf("{\"error\":\"%s\"}\n", error);
     } else {
       std::printf("{\"gnss_sd_capture\":true,\"file\":\"gnss_%lu.bin\"}\n",
@@ -1439,6 +1445,8 @@ extern "C" void app_main() {
     // Update LED pattern based on system state
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
     const auto nav = gnss.navigation(display_now);
+#elif CONFIG_MOTOLINK_GNSS_STORAGE_PROBE
+    const auto nav = gnss.navigation(now_ms());
 #else
     const auto nav = gnss.navigation(now);
 #endif

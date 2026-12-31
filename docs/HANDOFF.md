@@ -93,6 +93,23 @@ Sul commit `fc14e5e` la sequenza è passata con immagini da 942816 byte
 (nav) e 959328 byte (LCD). Il prossimo controllo al banco è confrontare
 il digest ELF di BENCH_INFO con il manifesto della build scelta.
 
+## Cattura singola GNSS su SD
+
+Solo nel profilo seriale `gnss-sd`, inviare `GNSS_SD_CAPTURE` con un fix
+RMC/GGA completo. La freschezza viene controllata all’esecuzione del
+comando. Se il fix scade prima della richiesta, la risposta è
+`gnss_fix_incomplete` e non viene creato alcun file. Attendere un nuovo
+fix e richiedere la cattura esplicitamente.
+
+In `firmware/os`, `bash tests/console_app_host/run.sh` verifica la cattura
+a 3000 ms e il caso `CAPTURE_EXPIRED` a 3001 ms dall’inizio della frase RMC.
+Prima, anche nel secondo caso veniva salvato un punto e il modello del
+quadrante riportava 37,04 km/h. Ora la velocità è assente, il LED torna
+al pattern di attesa e il successivo punto fresco supera la verifica V1.
+Prova PC con clock simulato. La verifica riguarda l’istante della richiesta,
+senza garanzie sui tempi fisici di scrittura. Build ESP-IDF 5.4.1
+`gnss-sd` da 718240 byte, margine app 330336 byte.
+
 ## Consultare i viaggi da USB
 
 Durante la registrazione asincrona il worker rinvia la richiesta di spazio
