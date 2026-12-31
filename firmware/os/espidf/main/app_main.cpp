@@ -1180,7 +1180,9 @@ extern "C" void app_main() {
       last_module_update = now;
     }
 
+    // Acquisition can outlast the fix. Check freshness at presentation time.
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+    const auto display_now = now_ms();
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     bool published = false;
     local_route.handle_button(evt, now);
@@ -1206,11 +1208,11 @@ extern "C" void app_main() {
         local_request = 0;
       }
     }
-    const auto frame = local_route.snapshot(gnss, now);
+    const auto frame = local_route.snapshot(gnss, display_now);
 #else
     static motolink::GnssDemoRoute demo;
     demo.handle_button(evt, now);
-    const auto frame = demo.update(gnss, now);
+    const auto frame = demo.update(gnss, display_now);
 #endif
     static motolink::NavigationFrame last{};
     static bool rendered = false;
@@ -1311,7 +1313,11 @@ extern "C" void app_main() {
     }
 #endif
     // Update LED pattern based on system state
+#if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+    const auto nav = gnss.navigation(display_now);
+#else
     const auto nav = gnss.navigation(now);
+#endif
     if (core.status().state == motolink::State::fault) {
       button_feedback = false;
       status_led.set_pattern(motolink::LedPattern::fast_blink);

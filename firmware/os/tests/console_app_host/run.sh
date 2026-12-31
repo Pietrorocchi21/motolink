@@ -597,6 +597,12 @@ assert [[p.get("lat") for p in s] for s in segments] == [["45.0002500"], ["45.00
 print("PASS: integrated local GPX, explicit left turn, saved V1 and separate track segments")
 PYLOCAL
     mv "$tmp/$profile/logs" "$tmp/local-logs"
+    # Last fix at 7 s. A pause in poll 9 crosses the 10 s guidance deadline.
+    FIX_EXPIRES_DURING_READ=1 RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/expired.out" 2> "$tmp/expired.events" || { tail -20 "$tmp/expired.events"; exit 1; }
+    grep -E "^(DEMO route|GATT accepted 10011)" "$tmp/expired.events" | tail -2 | diff -u <(printf "DEMO route none 0 m\nGATT accepted 10011\n") -
+    grep -E "^(DEMO RGB565|GATT accepted 11000)" "$tmp/expired.events" | grep -B1 "^GATT accepted 11000$" | grep -Fxq "DEMO RGB565 arrow 790042e9"
+    cmp "$tmp/local-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+    mv "$tmp/$profile/logs" "$tmp/expired-logs"
     python3 -B tools/gpx_demo.py tests/demo_track.gpx --turn 3:straight > "$tmp/local-route/motolink/demo_primary.inc"
     "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/straight-app"
     RECONNECT_GATT=1 "$tmp/straight-app" trip-overflow > "$tmp/straight.out" 2> "$tmp/straight.events"

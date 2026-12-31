@@ -654,6 +654,11 @@ std::int64_t esp_timer_get_time() {
 #ifdef TEST_SOAK
   if (std::getenv("WRAP_MS")) return ((1LL << 32) - 85000 + delays * 1000LL) * 1000LL;
 #endif
+  // Cross the fix deadline inside poll 9. Keep the next loop monotonic.
+  if (std::getenv("FIX_EXPIRES_DURING_READ")) {
+    if (delays == 9 && paused_after_read == 9) return 10001000;
+    if (delays == 10) return 10011000;
+  }
   return delays * 1000000LL + (paused_after_read && delays == paused_after_read ? 250000 : 0);  // Advance simulated clock without waiting.
 #else
   return delays * 10000LL + (delays >= 10 ? 5000000LL : 0);
@@ -1054,6 +1059,7 @@ ImuSample Imu::read(uint32_t now) {
   }
   last_read_state_ = ReadState::valid;
   sample.ax = (delays % 32) * 1024;
+  if (delays == 9 && std::getenv("FIX_EXPIRES_DURING_READ")) paused_after_read = delays;
   if (delays == 7 && std::getenv("IMU_PAUSE")) paused_after_read = delays;
   return sample;
 }
@@ -1163,7 +1169,8 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #ifdef TEST_SOAK
     if (view_press()) { assert(pattern == LedPattern::triple_blink); return; }
 #endif
-    assert(pattern == (live ? LedPattern::heartbeat : LedPattern::breathing));
+    const bool expired = (delays == 9 || delays == 10) && std::getenv("FIX_EXPIRES_DURING_READ");
+    assert(pattern == (live && !expired ? LedPattern::heartbeat : LedPattern::breathing));
     return;
   }
 #endif

@@ -172,6 +172,10 @@ ammettono un ordine non decrescente, il confronto resta inconcludente.
 Usare una cattura senza rollover. I marcatori non identificano l’avvio del
 file V1 né certificano la provenienza delle singole righe intermedie.
 
+Nel replay PC con `tests/demo_track.gpx --turn 2:left --turn 3:left` il primo arco arriva al 64% a 12 m. La seconda manovra parte da 45 m e 0%. Dopo un RMC invalido il quadrante nasconde la guida e riprende sulla seconda a 34 m e 24%. Nessuna modifica al calcolo della progressione.
+
+La regressione `FIX_EXPIRES_DURING_READ` in `bash tests/console_app_host/run.sh` (da `firmware/os`) simula un ultimo fix a 7 s e una lettura IMU che termina a 10.001 ms dall’avvio. Prima la guida e il LED usavano ancora l’ora di inizio ciclo. Ora valutano insieme la freschezza dopo l’acquisizione. Il test controlla il LED, il fotogramma RGB565 senza fix e il file V1 identico al controllo. Sul banco resta da misurare il tempo fino alla visualizzazione sul pannello.
+
 Per verificare la direzione nel log di banco, da `firmware/os` eseguire `bash tests/console_app_host/run.sh`. Con la rotta compilata da `tests/demo_track.gpx --turn 3:straight`, `app_main` ora indica `DEMO route straight 84 m` e poi `straight 67 m` sui fix validi. Prima scriveva `none` anche con la freccia diritta. Il test confronta il digest RGB565 a 84 m con il replay della stessa manovra e verifica `none 0 m` alla perdita del fix. Prova PC, senza modifiche al quadrante o al comando USB di importazione.
 
 Nel replay PC `VOID_PAIR` di `app_main`, un RMC V invalida il GGA già ricevuto per lo stesso orario UTC. Al ritorno di RMC A il LED simulato segnala il fix, ma `GNSS_QUALITY` indica `no_matching_gga` e `GNSS_TIME` resta indisponibile fino al nuovo GGA. Dopo il record di interruzione V1 il punto ripreso usa qualità 2 e 12 satelliti, anziché 1 e 4. Resta valido un GGA anticipato per un orario diverso nel flusso ordinario. Da verificare al banco l’ordine effettivo dei messaggi del ricevitore.
