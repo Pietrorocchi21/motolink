@@ -6,10 +6,10 @@ import sys
 import unittest
 from unittest.mock import patch
 import shutil
-import export_gnss_gpx_v1 as exporter
 import xml.etree.ElementTree as ET
 
 from export_gnss_log_v1_test import record, log
+import export_gnss_gpx_v1 as exporter
 from export_gnss_gpx_v1 import export_gpx
 from validate_log_v1 import InvalidLog
 
