@@ -71,6 +71,34 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     grep -Fxq '{"error":"gpx_missing"}' "$tmp/missing"
     if grep -Fq '"gpx":"loaded"' "$tmp/missing"; then exit 1; fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    # Select a different prepared geometry, then fail twice and return to the default.
+    sed 's/45[.]0010/45.0012/g' tests/demo_track.gpx > "$tmp/second.gpx"
+    python3 -B tools/prepare_bench_gpx.py "$tmp/second.gpx" "$tmp/$profile/DEMO1.GPX" --turn 3:left |
+      grep -Fq 'Use DEMO1.GPX and issue GPX_LOAD 3 LEFT 1 explicitly.'
+    printf '<gpx>' > "$tmp/$profile/DEMO2.GPX"
+    GPX_SLOTS=1 "$tmp/local" trip-overflow > "$tmp/slots" 2>&1
+    python3 -B - "$tmp/slots" <<'VERIFY_SLOTS'
+import json, sys
+from pathlib import Path
+lines = Path(sys.argv[1]).read_text().splitlines()
+assert [next(iter(json.loads(s).values())) for s in lines if s.startswith("{")] == [
+    "queued", "gpx_busy", "loaded", "queued", "loaded", "queued", "gpx_invalid",
+    "queued", "gpx_missing", "unknown_command", "unknown_command", "unknown_command",
+    "queued", "loaded"], lines
+assert [s for s in lines if s.startswith("DEMO route")] == [
+    "DEMO route left 67 m", "DEMO route none 0 m", "DEMO route left 90 m",
+    "DEMO route none 0 m", "DEMO route left 67 m"]
+frames = {}
+for line in lines:
+    if line.startswith("DEMO RGB565 "):
+        digest = line.split()[-1]
+    if line.startswith("end "):
+        frames[int(line.split()[1])] = digest
+assert frames[6] == frames[13] == frames[26] == "751f3d6f"  # Await a fresh position
+assert frames[7] == frames[27] == "04617b2f"
+assert all(frames[t] == "a685ae43" for t in range(14, 26))
+VERIFY_SLOTS
+    echo 'PASS: numbered GPX choice, retained route on failure and explicit default reload'
     # Tick 6 reads a distant fix before publishing the route in the same loop.
     GPX_DISTANT=1 "$tmp/local" trip-overflow > "$tmp/distant" 2>&1
     sed -n '/^end 5$/,/^end 8$/p' "$tmp/distant" | grep -E '^(end |DEMO |\{"gpx")' | diff -u - <(cat <<'DISTANT'

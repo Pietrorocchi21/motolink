@@ -138,6 +138,15 @@ eseguire in Bash con la traccia sintetica inclusa.
 Il [controllo multi-manovra](OMNIRIQ_NAV.md#controllo-offline-di-più-manovre)
 restituisce `usb_command: null`. La [copia DEMO.GPX](OMNIRIQ_NAV.md#preparare-demogpx-su-pc)
 è un esempio distinto per l’unica manovra USB supportata, `GPX_LOAD 3 LEFT`.
+Per scegliere fra più copie senza ricompilare, preparare un secondo file
+con lo stesso strumento indicando come destinazione `DEMO1.GPX` e usare
+`GPX_LOAD 3 LEFT 1`. Sono disponibili le [posizioni da 1 a 9](OMNIRIQ_NAV.md#import-usb-sperimentale-su-gnss-sd-nav)
+nei profili sperimentali `n16r8-gpx`, `n16r8-lcd` e nel banco locale GPX.
+Senza numero si torna esplicitamente a `DEMO.GPX`. La prova host
+`GPX_SLOTS` in `tests/console_app_host/run.sh` passa da 67 a 90 m,
+mantiene la seconda rotta con file invalido o assente e torna a 67 m.
+Resta da provare su microSD fisica il passaggio tra file.
+
 La verifica del [pattern LCD](../firmware/os/ESP_LCD_BRIDGE.md#first-panel-check-before-enabling-the-bridge)
 controlla i byte generati sul PC. Restano da verificare sul pannello colori e orientamento.
 

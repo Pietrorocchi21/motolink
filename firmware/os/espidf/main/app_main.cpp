@@ -220,6 +220,25 @@ using LocalImport = motolink::BenchRouteImport<8>;
 motolink::BenchTripList<AsyncTrip> trip_list;
 LocalImport local_route(async_trip, raster_size, raster_scratch, raster_size * raster_band_rows);
 uint64_t local_request = 0;  // Main task only.
+constexpr char load_command[] = "GPX_LOAD 3 LEFT";
+// Main writes before request_read releases the writer lock. The worker
+// dereferences this stable address only inside service_read_step.
+char local_path[sizeof(MOTOLINK_STORAGE_MOUNT_PATH "/DEMO1.GPX")];
+
+bool is_local_load(const char* line) {
+  constexpr auto n = sizeof(load_command) - 1;
+  return !std::strncmp(line, load_command, n) &&
+         (!line[n] || (line[n] == ' ' && line[n + 1] >= '1' && line[n + 1] <= '9' && !line[n + 2]));
+}
+
+bool queue_local_load(const char* line) {
+  if (local_request) return false;  // Never redirect an outstanding read.
+  constexpr auto n = sizeof(load_command) - 1;
+  if (line[n]) std::snprintf(local_path, sizeof(local_path), "%s/DEMO%c.GPX", MOTOLINK_STORAGE_MOUNT_PATH, line[n + 1]);
+  else std::strcpy(local_path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX");
+  local_request = local_route.request(3, motolink::TurnCue::left);
+  return local_request != 0;
+}
 
 #if !CONFIG_MOTOLINK_IMU_ENABLED
 bool local_digest(uint32_t& hash) {
@@ -354,7 +373,7 @@ void sd_task(void*) {
     bool operated = async_trip.service_one();
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (!operated) operated = trip_list.service(async_trip);
-    if (!operated) operated = local_route.service(MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX");
+    if (!operated) operated = local_route.service(local_path);
 #endif
     // Refresh space in idle windows, not between queued writes.
     if (!operated && now - last_cache >= 1000) {
@@ -702,13 +721,13 @@ void command(const char* line, uint32_t now, uint32_t modules) {
 #endif
     else if (local_request || !trip_list.request(async_trip)) std::puts("{\"error\":\"gnss_trip_busy\"}");
     else std::puts("{\"trip_list\":\"queued\"}");
-  } else if (std::strcmp(line, "GPX_LOAD 3 LEFT") == 0) {
+  } else if (is_local_load(line)) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
 #ifdef OMNIRIQ_WORKER_MOUNT
     else if (console_mount != Mount::ready)
       std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
 #endif
-    else if (local_request || !(local_request = local_route.request(3, motolink::TurnCue::left)))
+    else if (!queue_local_load(line))
       std::puts("{\"error\":\"gpx_busy\"}");
     else std::puts("{\"gpx\":\"queued\"}");
 #endif

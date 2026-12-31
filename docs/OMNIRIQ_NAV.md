@@ -223,8 +223,12 @@ Usare una copia sintetica di `firmware/os/tests/demo_track.gpx` già presente
 come `/sdcard/DEMO.GPX`. Nessuna scansione. Il parser accetta il sottoinsieme
 canonico di una traccia continua entro 65536 byte e 512 punti.
 
-A registratore fermo inviare sulla console USB UART0 a 115200 la sola riga
-`GPX_LOAD 3 LEFT`. La manovra dimostrativa è imposta al terzo punto, interno
+A registratore fermo inviare sulla console USB UART0 a 115200
+`GPX_LOAD 3 LEFT` per DEMO.GPX oppure `GPX_LOAD 3 LEFT 1` per DEMO1.GPX.
+L’ultimo argomento facoltativo è una sola cifra da 1 a 9. Seleziona la
+copia corrispondente nella stessa radice. Nessun percorso libero,
+ricerca automatica, persistenza della scelta o ripiego sul file predefinito.
+Ogni copia viene convalidata di nuovo prima di sostituire la rotta. La manovra dimostrativa è imposta al terzo punto, interno
 alla traccia (indice 3 contando da 1), mai dedotta dalla geometria.
 `queued` accetta la richiesta. Il task gnss_sd legge un blocco per ciclo.
 `loaded` conferma la pubblicazione, poi serve un fix nuovo per la guida.
@@ -296,9 +300,9 @@ Sono necessari 4–512 punti in un unico segmento continuo, al massimo
 7 decimali significativi dopo la virgola, entro i limiti geometrici del
 banco. Nessuna sovrascrittura. Conservare l'originale separatamente.
 
-A scheda spenta usare solo la copia come DEMO.GPX nella radice della
+A scheda spenta usare le copie preparate come DEMO.GPX o DEMO1.GPX fino a DEMO9.GPX nella radice della
 microSD senza sostituire file esistenti. A registratore fermo inviare
-`GPX_LOAD 3 LEFT` sulla console del profilo sperimentale descritto sopra.
+il comando indicato dal preparatore, con la cifra se il file è numerato.
 Attendere `loaded` e un nuovo fix. Il preparatore non accede alla scheda.
 
 Verifica senza dispositivo da `firmware/os` con `bash tests/run_bench_host.sh`.

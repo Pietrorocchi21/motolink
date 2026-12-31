@@ -61,5 +61,9 @@ if __name__ == "__main__":
         count = prepare(args.source, args.output, args.turn)
     except (OSError, ValueError, ET.ParseError, LookupError) as exc:
         parser.error(str(exc))
+    name = args.output.name.upper()
+    slot = name[4:5] if len(name) == 9 and name.startswith("DEMO") and name.endswith(".GPX") else ""
+    if not slot or slot not in "123456789":
+        name, slot = "DEMO.GPX", ""
     print(f"{count} points, geometry only. No elevation, timestamps or metadata. "
-          "Use DEMO.GPX and issue GPX_LOAD 3 LEFT explicitly.")
+          f"Use {name} and issue GPX_LOAD 3 LEFT{' ' + slot if slot else ''} explicitly.")
