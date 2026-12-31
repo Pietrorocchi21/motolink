@@ -53,6 +53,7 @@ class GnssDemoRoute {
     const auto loss = receiver.latest_explicit_void().sequence;
     if (loss != last_void_) {
       last_void_ = loss;
+      current_ = false;  // A void ends the ordering run even if recovery is already buffered.
       outside_ = confirmed_outside_ = false;
       finish_ = Finish::unknown;
     }

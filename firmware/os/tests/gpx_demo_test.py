@@ -260,6 +260,13 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
     assert(resumed.sampled_ms == now && demo.geometry().turn_vertex == 3);
     auto rollover = observe("000000", "A,0000.036,N,00000.034,E,1,0,010100");
     assert(rollover.sampled_ms == now && demo.geometry().turn_vertex == 3);
+    // Receiver clock corrected backwards across a void within one display poll.
+    for (char c : std::string("$GNRMC,,V,,,,,,,,,,N*4D\r\n")) rx.feed(c, now + 50);
+    auto corrected = observe("235958", "A,0000.180,N,00000.024,E,1,0,311299");
+    assert(corrected.status == NavigationFrameStatus::matching);
+    assert(raster(corrected, demo.geometry()) == checking);
+    auto recovered = observe("235959", "A,0000.036,N,00000.035,E,1,0,311299");
+    assert(recovered.sampled_ms == now && demo.geometry().turn_vertex == 3);
     return;
   }
   if (interrupted) {

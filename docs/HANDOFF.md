@@ -172,6 +172,8 @@ ammettono un ordine non decrescente, il confronto resta inconcludente.
 Usare una cattura senza rollover. I marcatori non identificano l’avvio del
 file V1 né certificano la provenienza delle singole righe intermedie.
 
+Se RMC V e un nuovo RMC A arrivano tra due aggiornamenti del quadrante, la perdita esplicita conclude la sequenza temporale precedente anche quando il ricevitore corregge indietro il proprio orologio. In `python3 -B tests/gpx_demo_test.py` da `firmware/os`, il primo fix distante dopo la correzione mostra verifica posizione anziché la freccia precedente. Il successivo fix associato riprende la guida al vertice 3. Il filtro dei messaggi tardivi a segnale continuo resta attivo. Prova sintetica con parser e renderer firmware su PC.
+
 Nel test PC `GPX_DISTANT` di `tests/console_app_host/run.sh`, il worker prepara la rotta e solo il ciclo principale la attiva. Il fix già letto al giro 6 non può contribuire alla deviazione sul nuovo itinerario. Il primo fix successivo (giro 7) mantiene la verifica posizione e il secondo (giro 8) mostra fuori rotta. Prima l’avviso compariva al giro 7. Il test confronta i digest RGB565, senza simulare accessi paralleli alla sessione o misurare ritardi fisici.
 
 Nel replay PC con `tests/demo_track.gpx --turn 2:left --turn 3:left` il primo arco arriva al 64% a 12 m. La seconda manovra parte da 45 m e 0%. Dopo un RMC invalido il quadrante nasconde la guida e riprende sulla seconda a 34 m e 24%. Nessuna modifica al calcolo della progressione.
