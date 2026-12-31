@@ -86,6 +86,8 @@ class GnssDemoRoute {
     }
     current_ = fix.valid;
     auto frame = display_.draw(tracker_, current_, now, freshness_ms, true, true);
+    // A delayed RMC can refresh receiver activity without refreshing the match.
+    if (now - last_sample_ >= freshness_ms) return frame;
     if (confirmed_outside_ && frame.status == NavigationFrameStatus::matching)
       frame.status = NavigationFrameStatus::off_route;
     if (finish_ == Finish::arrived && frame.status == NavigationFrameStatus::matching)

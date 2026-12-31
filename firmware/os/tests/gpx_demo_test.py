@@ -332,6 +332,22 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
   expect_arrival = false;
   assert(arrival != checking);
   if (interrupted) assert(arrival != gps && arrival != outside);
+  // A delayed RMC keeps the receiver current without refreshing the route match.
+  now += 2500;
+  feed(approach, "115959");
+  assert(demo.update(rx, now).status == NavigationFrameStatus::arrived);
+  now += 501;
+  assert(rx.navigation(now).valid);
+  for (int view = 0; view < 2; ++view) {
+    const auto expired = demo.update(rx, now);
+    assert(expired.status == NavigationFrameStatus::matching);
+    assert(raster(expired, demo.geometry()) == checking);
+    demo.toggle_layout();
+  }
+  sample(approach, TurnCue::none, 0, 0);
+  expect_arrival = true;
+  sample(end, TurnCue::none, 0, 0);
+  expect_arrival = false;
   sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
 }
 int main(int argc, char**) {
