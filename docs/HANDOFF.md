@@ -93,6 +93,30 @@ Sul commit `fc14e5e` la sequenza è passata con immagini da 942816 byte
 (nav) e 959328 byte (LCD). Il prossimo controllo al banco è confrontare
 il digest ELF di BENCH_INFO con il manifesto della build scelta.
 
+## Consultare i viaggi da USB
+
+Nei profili sperimentali `n16r8-gpx` e `n16r8-lcd`, a registrazione conclusa
+e microSD montata, inviare `GNSS_TRIP_LIST` sulla console di banco.
+Dopo `{"trip_list":"queued"}` attendere le righe come
+`{"trip_v1":"gnss_0.bin","records":5}` e infine
+`{"trip_list":"done","rejected":0}`. L’ordine è quello della directory.
+Il numero nel nome è un uptime che può ripetersi dopo il riavvio.
+Usare il nome completo, compreso l’eventuale suffisso, per selezionare il
+file nella copia della scheda sul PC.
+
+Il worker legge solo i candidati GNSS in `logs`, fino a 16 record per
+passaggio. Esclude i `.part` e conta in `rejected` i candidati vuoti o
+non conformi per intestazione, lunghezza o CRC V1. La verifica non
+certifica la continuità GPS. Con `trip_list_io` o senza `done` l’elenco
+è incompleto. Il tempo di lettura cresce con i dati presenti. Registrazione,
+finalizzazione e import GPX escludono la consultazione. Se occupato,
+attendere il completamento e ripetere esplicitamente il comando.
+
+Da `firmware/os`, `bash tests/console_app_host/run.sh` usa il writer reale
+su filesystem temporaneo e verifica anche due viaggi, scarti, conflitti
+e conservazione dei byte. Restano da misurare durata e margine di stack
+del worker su scheda con una microSD popolata.
+
 ## Controllo GPX e LCD su PC
 
 Dalla radice su Linux con Python 3 e C++11, senza ESP-IDF o scheda,

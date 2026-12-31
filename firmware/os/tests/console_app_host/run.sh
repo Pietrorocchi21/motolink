@@ -197,6 +197,41 @@ VERIFY_MOVING
     grep -Fxq '{"error":"gpx_busy"}' "$tmp/busy"
     grep -Fq '"gnss_trip":"saved"' "$tmp/busy"
     if grep -Fq '"gpx":"loaded"' "$tmp/bad" "$tmp/busy" || grep -Fq '"gpx":"queued"' "$tmp/busy"; then exit 1; fi
+    # Consult the previous app_main run's actual final file. Even identical
+    # bytes under a pending name must not appear as a second trip.
+    python3 -B - "$tmp/local" "$tmp/$profile/logs" <<'VERIFY_LIST'
+import json, os, subprocess, sys
+from pathlib import Path
+app, logs = sys.argv[1], Path(sys.argv[2])
+data = (logs / "gnss_0.bin").read_bytes()
+(logs / "gnss_1.part").write_bytes(data)
+(logs / "gnss_2.bin").write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+(logs / "gnss_3.bin").write_bytes(data[:-1])
+(logs / "other.bin").write_bytes(data)
+before = {p: p.read_bytes() for p in logs.iterdir()}
+def consult():
+    out = subprocess.check_output([app, "trip-overflow"], env=dict(os.environ, TRIP_LIST="1"),
+                                  text=True, stderr=subprocess.PIPE)
+    return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+rows = consult()
+assert rows == [
+    {"trip_list":"queued"}, {"error":"gnss_trip_busy"}, {"error":"gpx_busy"},
+    {"trip_v1":"gnss_0.bin","records":5}, {"trip_list":"done","rejected":2},
+    {"gnss_trip":"waiting_for_new_fix"}, {"error":"gnss_trip_busy"},
+    {"gnss_trip":"draining"}, {"gnss_trip":"saved","file":"gnss_15000.bin","dropped":0}
+], rows
+assert all(p.read_bytes() == raw for p, raw in before.items())
+assert set(logs.iterdir()) == set(before) | {logs / "gnss_15000.bin"}
+before = {p: p.read_bytes() for p in logs.iterdir()}
+rows = consult()
+assert sorted((r["trip_v1"], r["records"]) for r in rows if "trip_v1" in r) == [
+    ("gnss_0.bin", 5), ("gnss_15000.bin", 3)], rows
+assert rows[-1] == {"gnss_trip":"saved","file":"gnss_15000_1.bin","dropped":0}, rows
+assert all(p.read_bytes() == raw for p, raw in before.items())
+VERIFY_LIST
+    python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_15000.bin"
+    echo 'PASS: USB V1 trip list, no pending or corrupt rows, exclusive read and subsequent recording'
     mv "$tmp/$profile/logs" "$tmp/load-logs"
     echo 'PASS: USB GPX worker, fresh GNSS to RGB565, invalid file and recording exclusion'
   fi

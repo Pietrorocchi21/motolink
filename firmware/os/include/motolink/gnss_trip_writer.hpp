@@ -26,18 +26,21 @@ class GnssTripWriter {
   // owner supplies one bounded step per turn, retaining its own cursor.
   enum class ReadStep { more, complete, failed };
 
-  bool request_read() {
+  enum class Reader { route, trips };
+
+  bool request_read(Reader reader = Reader::route) {
     std::lock_guard<std::mutex> guard(lock_);
     if (phase_ != Phase::idle) return false;
+    reader_ = reader;
     phase_ = Phase::read_pending;
     return true;
   }
 
   template <typename Step>
-  bool service_read_step(Step&& step) {
+  bool service_read_step(Step&& step, Reader reader = Reader::route) {
     {
       std::lock_guard<std::mutex> guard(lock_);
-      if (phase_ != Phase::read_pending) return false;
+      if (phase_ != Phase::read_pending || reader != reader_) return false;
       phase_ = Phase::reading;
     }
     // As for writes, never hold the acquisition lock during I/O.
@@ -244,6 +247,7 @@ class GnssTripWriter {
   std::array<GnssEntry, Capacity> queue_{};
   std::size_t head_ = 0, count_ = 0;
   uint32_t start_ms_ = 0, last_seen_ms_ = 0, dropped_ = 0;
+  Reader reader_ = Reader::route;
   Phase phase_ = Phase::idle;
   bool opened_ = false;
   Result result_{Outcome::empty, 0, 0, {}};

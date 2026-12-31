@@ -39,13 +39,7 @@ bool StorageLogWriter::append_entry(LogType type, const void* entry, uint16_t si
     failed_ = true;
     return false;
   }
-  const auto* bytes = static_cast<const uint8_t*>(entry);
-  for (uint16_t i = 0; i < size; ++i) {
-    crc_ ^= bytes[i];
-    for (unsigned bit = 0; bit < 8; ++bit) {
-      crc_ = (crc_ >> 1) ^ ((crc_ & 1u) ? 0xEDB88320u : 0u);
-    }
-  }
+  crc_ = update_log_crc(crc_, entry, size);
   ++header_.entry_count;
   return true;
 }

@@ -247,6 +247,12 @@ Read overflow_console(std::size_t tick) {
   if (tick == 33) return bytes("GNSS_TRIP_DISPLAY\n");
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (std::getenv("TRIP_LIST")) {
+    if (!tick) return bytes("GNSS_TRIP_LIST\nGNSS_TRIP_START\nGPX_LOAD 3 LEFT\n");
+    if (tick == 15) return bytes("GNSS_TRIP_START\nGNSS_TRIP_LIST\n");
+    if (tick == 19) return bytes("GNSS_TRIP_STOP\n");
+    return bytes("");
+  }
   if (const auto moving = std::getenv("GPX_MOVING")) {
     if (std::strcmp(moving, "load")) return bytes("");
     if (tick == 5) return bytes("GPX_LOAD 3 LEFT\n");
@@ -374,7 +380,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 21 || tick == 24) return 0;
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-  const unsigned last = (std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY"))
+  const unsigned last = (std::getenv("TRIP_LIST") || std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY"))
                             ? 27u : (std::getenv("GPX_DISTANT") ? 8u : 7u);
   if (tick < overflow_first || tick > last) return 0;
 #else
@@ -1164,7 +1170,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
     const bool live = std::getenv("GPX_MOVING") ?
         delays >= 1 && delays != 3 && delays != 9 :
-        delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY") || delays <= (std::getenv("GPX_DISTANT") ? 11u : 10u)) && delays != 3;
+        delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("TRIP_LIST") || std::getenv("BENCH_COPY") || delays <= (std::getenv("GPX_DISTANT") ? 11u : 10u)) && delays != 3;
 #else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #endif

@@ -58,6 +58,7 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #ifndef MOTOLINK_STORAGE_MOUNT_PATH
 #define MOTOLINK_STORAGE_MOUNT_PATH "/sdcard"
 #endif
+#include "motolink/bench_trip_list.hpp"
 #endif
 #include <mutex>
 #include "motolink/gnss_trip_writer.hpp"
@@ -216,6 +217,7 @@ void mark_trip_band(unsigned row, unsigned rows) {
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 using LocalImport = motolink::BenchRouteImport<8>;
+motolink::BenchTripList<AsyncTrip> trip_list;
 LocalImport local_route(async_trip, raster_size, raster_scratch, raster_size * raster_band_rows);
 uint64_t local_request = 0;  // Main task only.
 
@@ -351,6 +353,7 @@ void sd_task(void*) {
     }
     bool operated = async_trip.service_one();
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    if (!operated) operated = trip_list.service(async_trip);
     if (!operated) operated = local_route.service(MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX");
 #endif
     // Refresh space in idle windows, not between queued writes.
@@ -691,6 +694,14 @@ void command(const char* line, uint32_t now, uint32_t modules) {
     else print_navigation_replay(now, motolink::NavigationLayout::minimap, true, true);
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  } else if (std::strcmp(line, "GNSS_TRIP_LIST") == 0) {
+    if (!sd_worker_ready) std::puts("{\"error\":\"gnss_trip_worker_unavailable\"}");
+#ifdef OMNIRIQ_WORKER_MOUNT
+    else if (console_mount != Mount::ready)
+      std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
+#endif
+    else if (local_request || !trip_list.request(async_trip)) std::puts("{\"error\":\"gnss_trip_busy\"}");
+    else std::puts("{\"trip_list\":\"queued\"}");
   } else if (std::strcmp(line, "GPX_LOAD 3 LEFT") == 0) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
 #ifdef OMNIRIQ_WORKER_MOUNT
@@ -1185,6 +1196,7 @@ extern "C" void app_main() {
     const auto display_now = now_ms();
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     bool published = false;
+    trip_list.poll(async_trip);
     local_route.handle_button(evt, now);
     if (local_request) {
       const auto result = local_route.publish(local_request, now);

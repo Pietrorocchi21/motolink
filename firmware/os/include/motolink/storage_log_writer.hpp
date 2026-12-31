@@ -6,6 +6,17 @@
 
 namespace motolink {
 
+inline uint32_t update_log_crc(uint32_t crc, const void* entry, uint16_t size) {
+  const auto* bytes = static_cast<const uint8_t*>(entry);
+  for (uint16_t i = 0; i < size; ++i) {
+    crc ^= bytes[i];
+    for (unsigned bit = 0; bit < 8; ++bit) {
+      crc = (crc >> 1) ^ ((crc & 1u) ? 0xEDB88320u : 0u);
+    }
+  }
+  return crc;
+}
+
 // Writes the existing packed little-endian V1 layout to an empty, seekable
 // binary output stream opened as wb or w+b, never append. The caller owns it.
 class StorageLogWriter {
