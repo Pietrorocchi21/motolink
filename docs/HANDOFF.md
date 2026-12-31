@@ -108,6 +108,24 @@ marcatori in blocchi di lettura diversi. Il conteggio non espone coordinate
 e non rileva eventuali pause prive di marcatore. Senza DETAIL la risposta
 resta invariata.
 
+Per la durata osservata inviare ad esempio `GNSS_TRIP_LIST DETAIL 1000`.
+Lo stesso parametro in millisecondi va passato a
+`python3 tools/report_gnss_coverage_v1.py FILE --gap-ms 1000` da `firmware/os`.
+La soglia è esplicita (1–2147483647), senza valore predefinito.
+`observed_ms` somma solo gli intervalli tra punti consecutivi nello stesso
+segmento, come `same_segment_point_intervals_ms` sul PC. Un marcatore
+interrompe la sequenza. `long_intervals` conta tutte le coppie di record
+adiacenti oltre soglia, anche con marcatori, quindi i due conteggi possono
+sovrapporsi. `segments` conta le sequenze di posizioni. La durata non
+indica tempo in movimento o durata totale del viaggio.
+
+Senza coppie utilizzabili la console restituisce `observed_ms: null` con
+`coverage: insufficient` invece della somma vuota del PC. Con cronologia
+ambigua o punti non supportati restituisce `null` con `coverage: invalid`.
+La scansione riusa i blocchi del worker, senza riaprire i file.
+Il test host confronta le righe USB con il riepilogo PC anche al passaggio
+dell’uptime per zero. Su scheda restano da verificare tempi e stack.
+
 Il numero nel nome è un uptime che può ripetersi dopo il riavvio.
 Usare il nome completo, compreso l’eventuale suffisso, per selezionare il
 file nella copia della scheda sul PC.

@@ -273,6 +273,11 @@ Read overflow_console(std::size_t tick) {
     }
   }
   if (std::getenv("TRIP_LIST")) {
+    if (!std::strcmp(std::getenv("TRIP_LIST"), "time")) {
+      if (!tick) return bytes("GNSS_TRIP_LIST DETAIL 0\nGNSS_TRIP_LIST DETAIL 2147483648\n");
+      if (tick == 1) return bytes("GNSS_TRIP_LIST DETAIL 1000\nGNSS_TRIP_START\n");
+      return bytes("");
+    }
     if (!tick && !std::strcmp(std::getenv("TRIP_LIST"), "detail"))
       return bytes("GNSS_TRIP_LIST DETAIL\nGNSS_TRIP_START\nGPX_LOAD 3 LEFT\n");
     if (!tick) return bytes("GNSS_TRIP_LIST\nGNSS_TRIP_START\nGPX_LOAD 3 LEFT\n");

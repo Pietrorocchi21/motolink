@@ -18,6 +18,34 @@ class BenchTripList {
   uint32_t remaining_ = 0, crc_ = 0;
   uint32_t markers_ = 0;  // Published together with the CRC-checked header.
   bool detail_ = false;  // Console only.
+  uint32_t gap_ms_ = 0;  // Set before publishing the request to the worker.
+  // Streaming counterpart of tools/gnss_log_timeline.py, checked against coverage().
+  struct Coverage {
+    uint32_t previous = 0, within = 0, gaps = 0, segments = 0;
+    bool seen = false, in_segment = false, valid = true;
+
+    void add(const GnssEntry& e, const LogHeader& h, uint32_t gap) {
+      const uint32_t duration = h.end_time - h.start_time;
+      const uint32_t offset = e.timestamp_ms - h.start_time;
+      if (!valid || duration > INT32_MAX || offset > duration || (seen && offset <= previous) ||
+          e.fix_quality > 2 || (e.fix_quality &&
+          (e.latitude_e7 < -900000000 || e.latitude_e7 > 900000000 ||
+           e.longitude_e7 < -1800000000 || e.longitude_e7 > 1800000000 || e.speed_kmh_x10 < 0))) {
+        valid = false;
+        return;
+      }
+      const uint32_t delta = offset - previous;
+      const bool pause = seen && delta > gap;
+      if (pause) ++gaps;
+      if (e.fix_quality) {
+        if (!in_segment || pause) ++segments;
+        else within += delta;
+      }
+      in_segment = e.fix_quality != 0;
+      previous = offset;
+      seen = true;
+    }
+  } coverage_;
   unsigned rejected_ = 0;
   bool active_ = false;  // Console only.
   std::atomic<bool> pending_{false};
@@ -79,6 +107,7 @@ class BenchTripList {
       if (!std::fread(&header_, sizeof(header_), 1, file_) ||
           header_.magic != 0x4D4F544Cu || header_.version != 1 ||
           header_.entry_size != sizeof(GnssEntry) || !header_.entry_count) return row(false);
+      coverage_ = {};
       markers_ = 0;
       remaining_ = header_.entry_count;
       crc_ = UINT32_MAX;
@@ -86,8 +115,10 @@ class BenchTripList {
     GnssEntry block[16];
     const auto count = remaining_ > 16 ? 16u : remaining_;
     if (std::fread(block, sizeof(GnssEntry), count, file_) != count) return row(false);
-    for (unsigned i = 0; i < count; ++i)
+    for (unsigned i = 0; i < count; ++i) {
       if (!block[i].fix_quality) ++markers_;
+      if (gap_ms_) coverage_.add(block[i], header_, gap_ms_);
+    }
     crc_ = update_log_crc(crc_, block, count * sizeof(GnssEntry));
     remaining_ -= count;
     if (remaining_) return Step::more;
@@ -95,8 +126,10 @@ class BenchTripList {
   }
 
  public:
-  bool request(Writer& writer, bool detail = false) {
-    if (active_ || !writer.request_read(Writer::Reader::trips)) return false;
+  bool request(Writer& writer, bool detail = false, uint32_t gap_ms = 0) {
+    if (active_) return false;
+    gap_ms_ = gap_ms;
+    if (!writer.request_read(Writer::Reader::trips)) return false;
     detail_ = detail;
     active_ = true;
     return true;
@@ -110,7 +143,21 @@ class BenchTripList {
     if (!active_) return;
     if (pending_.load()) {
       const auto records = static_cast<unsigned long>(header_.entry_count);
-      if (detail_) {
+      if (gap_ms_) {
+        std::printf("{\"trip_v1\":\"%s\",\"records\":%lu,\"fixes\":%lu,\"no_fix_markers\":%lu,"
+                    "\"gap_threshold_ms\":%lu,", name_, records, records - markers_,
+                    static_cast<unsigned long>(markers_), static_cast<unsigned long>(gap_ms_));
+        if (!coverage_.valid) {
+          std::puts("\"observed_ms\":null,\"coverage\":\"invalid\"}");
+        } else {
+          std::printf("\"segments\":%lu,\"long_intervals\":%lu,",
+                      static_cast<unsigned long>(coverage_.segments),
+                      static_cast<unsigned long>(coverage_.gaps));
+          if (coverage_.within)
+            std::printf("\"observed_ms\":%lu}\n", static_cast<unsigned long>(coverage_.within));
+          else std::puts("\"observed_ms\":null,\"coverage\":\"insufficient\"}");
+        }
+      } else if (detail_) {
         std::printf("{\"trip_v1\":\"%s\",\"records\":%lu,\"fixes\":%lu,\"no_fix_markers\":%lu}\n",
                     name_, records, records - markers_, static_cast<unsigned long>(markers_));
       } else {

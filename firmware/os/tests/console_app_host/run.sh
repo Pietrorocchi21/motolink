@@ -299,6 +299,32 @@ for r in details:
 assert {"trip_list":"done","rejected":2} in rows, rows
 assert rows[-1] == {"gnss_trip":"saved","file":"gnss_15000_1.bin","dropped":0}, rows
 assert all(p.read_bytes() == raw for p, raw in before.items())
+from report_gnss_coverage_v1 import coverage
+from validate_log_v1 import InvalidLog
+for name, stamps in [("5", [0xffffff00, 744, 1745]), ("6", [1]), ("7", [2, 1, 3])]:
+    body = b"".join(GNSS_RECORD.pack(t, *point[1:]) for t in stamps)
+    header[3:] = [len(stamps), stamps[0], stamps[-1], zlib.crc32(body)]
+    (logs / f"gnss_{name}.bin").write_bytes(HEADER.pack(*header) + body)
+before = {p: p.read_bytes() for p in logs.iterdir()}
+rows = consult("time")
+assert rows[:4] == [{"error":"invalid_gap_ms"}]*2 + [
+    {"trip_list":"queued"}, {"error":"gnss_trip_busy"}], rows
+assert rows[-1] == {"trip_list":"done","rejected":2}, rows
+timed = {r["trip_v1"]: r for r in rows if "trip_v1" in r}
+assert len(timed) == 7 and timed["gnss_5.bin"]["observed_ms"] == 1000, rows
+for name, r in timed.items():
+    try:
+        with (logs / name).open("rb") as stream:
+            report = coverage(stream, 1000)
+    except InvalidLog:
+        assert name == "gnss_7.bin" and r["coverage"] == "invalid" and r["observed_ms"] is None
+        continue
+    assert r["gap_threshold_ms"] == 1000 and r["segments"] == report["segments"]
+    assert r["long_intervals"] == report["adjacent_record_intervals_above_threshold"]
+    assert r["observed_ms"] == (report["same_segment_point_intervals_ms"] or None)
+    if r["observed_ms"] is None:
+        assert r["coverage"] == "insufficient"
+assert before == {p: p.read_bytes() for p in logs.iterdir()}
 VERIFY_LIST
     python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_15000.bin"
     echo 'PASS: USB V1 trip list, no pending or corrupt rows, exclusive read and subsequent recording'

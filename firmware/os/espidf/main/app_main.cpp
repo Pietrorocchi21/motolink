@@ -738,13 +738,29 @@ void command(const char* line, uint32_t now, uint32_t modules) {
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
   } else if (std::strcmp(line, "GNSS_TRIP_LIST") == 0 ||
-             std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0) {
+             std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0 ||
+             std::strncmp(line, "GNSS_TRIP_LIST DETAIL ", sizeof("GNSS_TRIP_LIST DETAIL ") - 1) == 0) {
+    const bool detail = std::strcmp(line, "GNSS_TRIP_LIST") != 0;
+    uint32_t gap = 0;
+    if (detail && line[sizeof("GNSS_TRIP_LIST DETAIL") - 1]) {
+      for (const char* p = line + sizeof("GNSS_TRIP_LIST DETAIL"); *p; ++p) {
+        if (*p < '0' || *p > '9' || gap > (2147483647u - (*p - '0')) / 10) {
+          gap = 0;
+          break;
+        }
+        gap = gap * 10 + (*p - '0');
+      }
+      if (!gap) {
+        std::puts("{\"error\":\"invalid_gap_ms\"}");
+        return;
+      }
+    }
     if (!sd_worker_ready) std::puts("{\"error\":\"gnss_trip_worker_unavailable\"}");
 #ifdef OMNIRIQ_WORKER_MOUNT
     else if (console_mount != Mount::ready)
       std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
 #endif
-    else if (local_request || !trip_list.request(async_trip, std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0)) std::puts("{\"error\":\"gnss_trip_busy\"}");
+    else if (local_request || !trip_list.request(async_trip, detail, gap)) std::puts("{\"error\":\"gnss_trip_busy\"}");
     else std::puts("{\"trip_list\":\"queued\"}");
   } else if (is_local_load(line) || !std::strcmp(line, "GPX_LIST")) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
