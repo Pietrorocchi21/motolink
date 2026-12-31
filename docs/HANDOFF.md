@@ -126,6 +126,18 @@ La scansione riusa i blocchi del worker, senza riaprire i file.
 Il test host confronta le righe USB con il riepilogo PC anche al passaggio
 dell’uptime per zero. Su scheda restano da verificare tempi e stack.
 
+Per aggiungere la distanza orizzontale campionata inviare
+`GNSS_TRIP_LIST DETAIL 1000 DISTANCE` (su PC aggiungere `--distance`).
+Solo questa variante calcola gli archi sferici in doppia precisione,
+sulle stesse coppie della durata. `observed_distance_m` è espresso in
+metri con tre decimali, senza garanzia di precisione fisica o di percorso
+totale. `partial` segnala marcatori o intervalli oltre soglia,
+`observed_only` indica i soli tratti osservati. Zero è possibile con punti
+coincidenti. Con dati insufficienti o invalidi la distanza è nulla (`null`).
+In app_main su PC i tratti sintetici di 0,001° e 0,002° all’equatore
+danno 333,585 m, escludendo la perdita di fix e la pausa di 1001 ms.
+Restano da misurare i tempi di scansione su microSD.
+
 Il numero nel nome è un uptime che può ripetersi dopo il riavvio.
 Usare il nome completo, compreso l’eventuale suffisso, per selezionare il
 file nella copia della scheda sul PC.

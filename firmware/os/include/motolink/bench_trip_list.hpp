@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <cmath>
 #include <cerrno>
 #include <cstring>
 #include <dirent.h>
@@ -18,13 +19,27 @@ class BenchTripList {
   uint32_t remaining_ = 0, crc_ = 0;
   uint32_t markers_ = 0;  // Published together with the CRC-checked header.
   bool detail_ = false;  // Console only.
+  bool distance_ = false;
   uint32_t gap_ms_ = 0;  // Set before publishing the request to the worker.
   // Streaming counterpart of tools/gnss_log_timeline.py, checked against coverage().
   struct Coverage {
     uint32_t previous = 0, within = 0, gaps = 0, segments = 0;
     bool seen = false, in_segment = false, valid = true;
 
-    void add(const GnssEntry& e, const LogHeader& h, uint32_t gap) {
+    double meters = 0;
+    int32_t lat = 0, lon = 0;
+
+    // Same horizontal sphere as report_gnss_coverage_v1.arc_m.
+    double arc(const GnssEntry& e) const {
+      constexpr double radians = 0.017453292519943295;
+      const double a = lat / 1e7 * radians, b = e.latitude_e7 / 1e7 * radians;
+      const double dx = (static_cast<double>(e.longitude_e7) - lon) / 1e7 * radians;
+      const double x = std::sin(dx / 2), y = std::sin((b - a) / 2);
+      const double h = y * y + std::cos(a) * std::cos(b) * (x * x);
+      return 12742000.0 * std::asin(std::sqrt(h > 1 ? 1 : h));
+    }
+
+    void add(const GnssEntry& e, const LogHeader& h, uint32_t gap, bool distance) {
       const uint32_t duration = h.end_time - h.start_time;
       const uint32_t offset = e.timestamp_ms - h.start_time;
       if (!valid || duration > INT32_MAX || offset > duration || (seen && offset <= previous) ||
@@ -39,7 +54,12 @@ class BenchTripList {
       if (pause) ++gaps;
       if (e.fix_quality) {
         if (!in_segment || pause) ++segments;
-        else within += delta;
+        else {
+          within += delta;
+          if (distance) meters += arc(e);
+        }
+        lat = e.latitude_e7;
+        lon = e.longitude_e7;
       }
       in_segment = e.fix_quality != 0;
       previous = offset;
@@ -117,7 +137,7 @@ class BenchTripList {
     if (std::fread(block, sizeof(GnssEntry), count, file_) != count) return row(false);
     for (unsigned i = 0; i < count; ++i) {
       if (!block[i].fix_quality) ++markers_;
-      if (gap_ms_) coverage_.add(block[i], header_, gap_ms_);
+      if (gap_ms_) coverage_.add(block[i], header_, gap_ms_, distance_);
     }
     crc_ = update_log_crc(crc_, block, count * sizeof(GnssEntry));
     remaining_ -= count;
@@ -126,8 +146,9 @@ class BenchTripList {
   }
 
  public:
-  bool request(Writer& writer, bool detail = false, uint32_t gap_ms = 0) {
+  bool request(Writer& writer, bool detail = false, uint32_t gap_ms = 0, bool distance = false) {
     if (active_) return false;
+    distance_ = distance;
     gap_ms_ = gap_ms;
     if (!writer.request_read(Writer::Reader::trips)) return false;
     detail_ = detail;
@@ -147,6 +168,12 @@ class BenchTripList {
         std::printf("{\"trip_v1\":\"%s\",\"records\":%lu,\"fixes\":%lu,\"no_fix_markers\":%lu,"
                     "\"gap_threshold_ms\":%lu,", name_, records, records - markers_,
                     static_cast<unsigned long>(markers_), static_cast<unsigned long>(gap_ms_));
+        if (distance_) {
+          if (coverage_.valid && coverage_.within)
+            std::printf("\"observed_distance_m\":%.3f,\"coverage\":\"%s\",", coverage_.meters,
+                        markers_ || coverage_.gaps ? "partial" : "observed_only");
+          else std::printf("\"observed_distance_m\":null,");
+        }
         if (!coverage_.valid) {
           std::puts("\"observed_ms\":null,\"coverage\":\"invalid\"}");
         } else {

@@ -325,6 +325,26 @@ for name, r in timed.items():
     if r["observed_ms"] is None:
         assert r["coverage"] == "insufficient"
 assert before == {p: p.read_bytes() for p in logs.iterdir()}
+assert all("observed_distance_m" not in r for r in timed.values())
+# Two measured legs, no bridge across the explicit break or the 1001 ms silence.
+samples = [(0,0), (1000,10000), (1100,None), (1200,10000000), (2200,10020000), (3201,20000000)]
+body = b"".join(GNSS_RECORD.pack(t, 0, lon or 0, 0, 0, 0, int(lon is not None), 0, 0, 0)
+                for t, lon in samples)
+header[3:] = [len(samples), 0, 3201, zlib.crc32(body)]
+(logs / "gnss_8.bin").write_bytes(HEADER.pack(*header) + body)
+rows = consult("distance")
+dist = {r["trip_v1"]: r for r in rows if "trip_v1" in r}
+assert set(dist) == set(timed) | {"gnss_8.bin"}, rows
+assert dist["gnss_8.bin"]["observed_distance_m"] == 333.585
+assert dist["gnss_5.bin"]["observed_distance_m"] == 0
+for name, r in dist.items():
+    if name == "gnss_7.bin":
+        assert r["coverage"] == "invalid" and r["observed_distance_m"] is None
+        continue
+    with (logs / name).open("rb") as stream:
+        report = coverage(stream, 1000, distance=True)
+    for key in ("coverage", "observed_distance_m", "segments"):
+        assert r[key] == report[key], (r, report)
 VERIFY_LIST
     python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_15000.bin"
     echo 'PASS: USB V1 trip list, no pending or corrupt rows, exclusive read and subsequent recording'

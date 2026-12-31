@@ -742,8 +742,13 @@ void command(const char* line, uint32_t now, uint32_t modules) {
              std::strncmp(line, "GNSS_TRIP_LIST DETAIL ", sizeof("GNSS_TRIP_LIST DETAIL ") - 1) == 0) {
     const bool detail = std::strcmp(line, "GNSS_TRIP_LIST") != 0;
     uint32_t gap = 0;
+    bool distance = false;
     if (detail && line[sizeof("GNSS_TRIP_LIST DETAIL") - 1]) {
       for (const char* p = line + sizeof("GNSS_TRIP_LIST DETAIL"); *p; ++p) {
+        if (*p == ' ' && std::strcmp(p, " DISTANCE") == 0) {
+          distance = true;
+          break;
+        }
         if (*p < '0' || *p > '9' || gap > (2147483647u - (*p - '0')) / 10) {
           gap = 0;
           break;
@@ -760,7 +765,7 @@ void command(const char* line, uint32_t now, uint32_t modules) {
     else if (console_mount != Mount::ready)
       std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
 #endif
-    else if (local_request || !trip_list.request(async_trip, detail, gap)) std::puts("{\"error\":\"gnss_trip_busy\"}");
+    else if (local_request || !trip_list.request(async_trip, detail, gap, distance)) std::puts("{\"error\":\"gnss_trip_busy\"}");
     else std::puts("{\"trip_list\":\"queued\"}");
   } else if (is_local_load(line) || !std::strcmp(line, "GPX_LIST")) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
