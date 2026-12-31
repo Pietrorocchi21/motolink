@@ -299,6 +299,25 @@ anche lato PC.
 La memoria riguarda la coerenza dei minimi di stack principale e heap interno.
 Controllare separatamente `zero_minimum` e i cali in byte. Nessuna soglia
 di sicurezza è certificata. La ricezione iPhone richiede una prova indipendente.
+**Limite della trasmissione del gruppo.** In ESP-IDF 5.4.1 UART0 ha
+buffer TX software disabilitato. Il VFS predefinito attende spazio nella
+FIFO (`esp_driver_uart/src/uart_vfs.c`). `uart_tx_chars` prende il mutex
+con `portMAX_DELAY` e il livello HAL copia al massimo lo spazio disponibile.
+Il primo gruppo della prova PC occupa 356 byte con LF. La FIFO S3 è di
+128 byte. Senza svuotamento, una sola scrittura lascerebbe almeno 228
+byte in sospeso, oppure tutti i 356 a FIFO piena. Il test in
+`tests/console_app_host/summary.py` passa al validatore anche le catture
+con 0 o 128 byte del gruppo seguiti dalle risposte successive. Entrambe
+sono respinte. Non è una misura della velocità USB.
+
+Una coda dedicata al solo gruppo permetterebbe a `BENCH_STACK`, agli esiti
+del worker o ai log di inserirsi fra i frammenti. Prima di abilitare TX
+asincrono decidere come serializzare tutte le uscite UART0 e cosa fare
+a coda piena. Nessuna coda o task aggiunto. Nel frattempo, dopo una stampa
+lenta, `IMU`, `IMU_HEALTH` e `BENCH_MODULES` valutano la freschezza IMU
+all’esecuzione di ciascun comando. Nel test app_main, a 250 ms simulati
+il campione è scaduto e una lettura successiva lo rende di nuovo disponibile.
+
 Per confrontare anche i valori esportati prima e dopo la riconnessione,
 aggiungere `--phone-values prima.hex dopo.hex` allo stesso comando.
 Usare un valore di notifica esadecimale per riga, con variazioni degli assi

@@ -697,7 +697,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     // Use the same loop snapshot as STATUS. Never probe the card from UART.
     const char* sensor = !CONFIG_MOTOLINK_IMU_ENABLED ? "disabled"
                        : !(modules & motolink::MOD_IMU) ? "init_failed"
-                       : motolink::imu_sample_is_fresh(imu_sample, now) ? "fresh" : "no_fresh_sample";
+                       : motolink::imu_sample_is_fresh(imu_sample, now_ms()) ? "fresh" : "no_fresh_sample";
     const char* gps = !CONFIG_MOTOLINK_GNSS_ENABLED ? "disabled"
                     : !(modules & motolink::MOD_GNSS) ? "init_failed"
                     : nav.valid ? "current" : "uart_no_current_fix";
@@ -912,7 +912,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     }
 #endif
   } else if (std::strcmp(line, "IMU") == 0) {
-    if (!motolink::imu_sample_is_fresh(imu_sample, now)) std::printf("{\"valid\":false}\n");
+    if (!motolink::imu_sample_is_fresh(imu_sample, now_ms())) std::printf("{\"valid\":false}\n");
     else std::printf("{\"valid\":true,\"ax\":%d,\"ay\":%d,\"az\":%d,\"gx\":%d,\"gy\":%d,\"gz\":%d}\n",
                      imu_sample.ax, imu_sample.ay, imu_sample.az,
                      imu_sample.gx, imu_sample.gy, imu_sample.gz);
@@ -926,7 +926,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
                   online ? "waiting_first_poll" : "not_initialized");
     } else {
       using Read = motolink::Imu::ReadState;
-      const uint32_t age = now - imu_sample.timestamp_ms;
+      const uint32_t age = now_ms() - imu_sample.timestamp_ms;
       const char* state = "stale";
       if (age < 2 * motolink::imu_bench_poll_ms) {
         switch (imu.last_read_state()) {

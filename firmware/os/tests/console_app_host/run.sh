@@ -989,6 +989,8 @@ PYDETOUR
       mv "$tmp/$profile/logs" "$tmp/$boot-cycle-logs"
     done
     python3 -B tests/console_app_host/cycle.py "$tmp"
+    PROBE_AGE=1 SLOW_GROUP=1 USB_SUMMARY=1 USB_BOOT_CASE=first USB_IMU_CYCLE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
+      "$tmp/soak" trip-overflow > "$tmp/age.usb" 2> "$tmp/age.events" || { tail "$tmp/age.events"; exit 1; }
     SLOW_GROUP=1 USB_SUMMARY=1 USB_BOOT_CASE=first USB_IMU_CYCLE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
       "$tmp/soak" trip-overflow > "$tmp/summary.usb" 2> "$tmp/summary.events" || { tail "$tmp/summary.events"; exit 1; }
     grep -Fxq 'group read lag 0 ms' "$tmp/summary.events"

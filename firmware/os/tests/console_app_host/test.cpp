@@ -369,6 +369,8 @@ Read overflow_console(std::size_t tick) {
     return bytes("");
   }
   if (std::getenv("USB_SUMMARY")) {
+    if (std::getenv("PROBE_AGE") && (tick == 24 || tick == 33))
+      return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_IMU_GROUP\nBENCH_STACK\nBENCH_BOOT\nIMU\nIMU_HEALTH\nBENCH_MODULES\n");
     if (tick == 24 || tick == 33 || tick == 41)
       return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_IMU_GROUP\nBENCH_STACK\nBENCH_BOOT\n");
     if (tick == 31) return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_IMU_GROUP\nBENCH_BOOT\n");

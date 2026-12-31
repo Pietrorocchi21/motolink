@@ -25,6 +25,16 @@ def check(path, code, *extra):
 
 
 assert "simulated UART delay 250 ms" in (root / "summary.events").read_text()
+# These extra queries arrive in the same RX batch as each selected group.
+probe = (root / "age.usb").read_bytes().splitlines()
+assert probe[:8] + probe[11:26] + probe[29:] == source.read_bytes().splitlines()
+sample, health, modules = map(json.loads, probe[8:11])
+assert sample == {"valid": False}
+assert health == {"imu_sample": "stale", "last_poll_age_ms": 250}
+assert modules["bench_modules"]["imu"] == "no_fresh_sample"
+sample, health, modules = map(json.loads, probe[26:29])
+assert sample["valid"] and health == {"imu_sample": "fresh", "last_poll_age_ms": 0}
+assert modules["bench_modules"]["imu"] == "fresh"
 positive = check(source, 0)
 assert positive["zero_minimum"] and positive["memory_drop_bytes"]["min_free_internal_heap_bytes"] == 22222
 assert positive["gatt_accepts"]["offline"] == 0
@@ -42,6 +52,13 @@ assert set(check(bad, 1)["checks"].values()) == {"unknown"}
 assert json.loads(rows[2]) == json.loads(rows[5])
 bad.write_bytes(b"\n".join(rows[:5] + rows[6:]))
 assert set(check(bad, 1)["checks"].values()) == {"unknown"}
+# Model one immediate FIFO write with no drain, followed by the next
+# synchronous reply. Neither a missing group nor a prefix is evidence.
+group = b"\n".join(rows[2:6]) + b"\n"
+assert len(group) > 128
+for room in (0, 128):
+    bad.write_bytes(b"\n".join(rows[:2]) + b"\n" + group[:room] + b"\n".join(rows[6:]))
+    assert subprocess.run(cmd + [bad], capture_output=True).returncode in (1, 2)
 marker = json.loads(rows[-1])
 marker["boot_id"] = "e"*32 if marker["boot_id"] != "e"*32 else "d"*32
 rows[-1] = json.dumps(marker).encode()
