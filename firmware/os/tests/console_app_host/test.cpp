@@ -370,8 +370,9 @@ Read overflow_console(std::size_t tick) {
   }
   if (std::getenv("USB_SUMMARY")) {
     if (tick == 24 || tick == 33 || tick == 41)
-      return bytes("BENCH_BOOT\nBENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\nBENCH_STACK\nBENCH_BOOT\n");
-    if (tick != 31) return bytes("");
+      return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_IMU_GROUP\nBENCH_STACK\nBENCH_BOOT\n");
+    if (tick == 31) return bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_IMU_GROUP\nBENCH_BOOT\n");
+    return bytes("");
   }
   if (std::getenv("USB_IMU_CYCLE") && (tick == 24 || tick == 31 || tick == 33 || tick == 41))
     return bytes("BENCH_BOOT\nBENCH_INFO\nIMU_POLL_STATS\nIMU_STATS\nIMU_NOTIFY_STATS\nIMU_POLL_STATS\nBENCH_BOOT\n");

@@ -659,6 +659,31 @@ void print_json_status(uint32_t now, uint32_t modules) {
   std::fflush(stdout);
 }
 
+void print_imu_stats() {
+  std::printf("{\"valid_samples\":%lu,\"gyro_range_drops\":%lu,\"notify_queued\":%lu}\n",
+      static_cast<unsigned long>(imu_telemetry.valid_samples), static_cast<unsigned long>(imu_telemetry.gyro_range_drops),
+      static_cast<unsigned long>(imu_telemetry.notify_queued));
+}
+
+#if CONFIG_MOTOLINK_IMU_POLL_STATS
+void print_notify_stats() {
+  std::printf("{\"notify_queued\":%lu,\"not_connected\":%lu,\"not_subscribed\":%lu,"
+              "\"congested\":%lu,\"stack_rejected\":%lu,\"unavailable\":%lu}\n",
+              static_cast<unsigned long>(imu_notify_stats.queued), static_cast<unsigned long>(imu_notify_stats.not_connected),
+              static_cast<unsigned long>(imu_notify_stats.not_subscribed), static_cast<unsigned long>(imu_notify_stats.congested),
+              static_cast<unsigned long>(imu_notify_stats.stack_rejected), static_cast<unsigned long>(imu_notify_stats.unavailable));
+}
+
+void print_poll_stats() {
+  std::printf("{\"attempts\":%lu,\"valid\":%lu,\"not_ready\":%lu,\"read_failed\":%lu,"
+              "\"temperature_invalid\":%lu,\"inactive\":%lu}\n",
+              static_cast<unsigned long>(imu_poll_stats.attempts), static_cast<unsigned long>(imu_poll_stats.valid),
+              static_cast<unsigned long>(imu_poll_stats.not_ready), static_cast<unsigned long>(imu_poll_stats.read_failed),
+              static_cast<unsigned long>(imu_poll_stats.temperature_invalid), static_cast<unsigned long>(imu_poll_stats.inactive));
+}
+
+#endif
+
 void command(const char* line, uint32_t now, uint32_t modules) {
   const auto nav = gnss.navigation(now);
   const auto& imu_sample = last_imu_sample;
@@ -890,9 +915,7 @@ void command(const char* line, uint32_t now, uint32_t modules) {
                      imu_sample.ax, imu_sample.ay, imu_sample.az,
                      imu_sample.gx, imu_sample.gy, imu_sample.gz);
   } else if (std::strcmp(line, "IMU_STATS") == 0) {
-    std::printf("{\"valid_samples\":%lu,\"gyro_range_drops\":%lu,\"notify_queued\":%lu}\n",
-        static_cast<unsigned long>(imu_telemetry.valid_samples), static_cast<unsigned long>(imu_telemetry.gyro_range_drops),
-        static_cast<unsigned long>(imu_telemetry.notify_queued));
+    print_imu_stats();
 #if CONFIG_MOTOLINK_IMU_POLL_STATS
   } else if (std::strcmp(line, "IMU_HEALTH") == 0) {
     const bool online = (modules & motolink::MOD_IMU) != 0;
@@ -916,17 +939,17 @@ void command(const char* line, uint32_t now, uint32_t modules) {
                   state, static_cast<unsigned long>(age));
     }
   } else if (std::strcmp(line, "IMU_NOTIFY_STATS") == 0) {
-    std::printf("{\"notify_queued\":%lu,\"not_connected\":%lu,\"not_subscribed\":%lu,"
-                "\"congested\":%lu,\"stack_rejected\":%lu,\"unavailable\":%lu}\n",
-                static_cast<unsigned long>(imu_notify_stats.queued), static_cast<unsigned long>(imu_notify_stats.not_connected),
-                static_cast<unsigned long>(imu_notify_stats.not_subscribed), static_cast<unsigned long>(imu_notify_stats.congested),
-                static_cast<unsigned long>(imu_notify_stats.stack_rejected), static_cast<unsigned long>(imu_notify_stats.unavailable));
+    print_notify_stats();
   } else if (std::strcmp(line, "IMU_POLL_STATS") == 0) {
-    std::printf("{\"attempts\":%lu,\"valid\":%lu,\"not_ready\":%lu,\"read_failed\":%lu,"
-                "\"temperature_invalid\":%lu,\"inactive\":%lu}\n",
-                static_cast<unsigned long>(imu_poll_stats.attempts), static_cast<unsigned long>(imu_poll_stats.valid),
-                static_cast<unsigned long>(imu_poll_stats.not_ready), static_cast<unsigned long>(imu_poll_stats.read_failed),
-                static_cast<unsigned long>(imu_poll_stats.temperature_invalid), static_cast<unsigned long>(imu_poll_stats.inactive));
+    print_poll_stats();
+#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+  } else if (std::strcmp(line, "BENCH_IMU_GROUP") == 0) {
+    // All three counters belong to this loop. Keep the two actual poll reads.
+    print_poll_stats();
+    print_imu_stats();
+    print_notify_stats();
+    print_poll_stats();
+#endif
 #endif
 #if CONFIG_MOTOLINK_BENCH_STACK_STATS
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH

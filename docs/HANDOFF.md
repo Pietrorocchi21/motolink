@@ -262,10 +262,13 @@ seguenti, una per riga, senza eco o log. Usare lo stesso avvio della scheda.
    infine dopo riconnessione e nuova sottoscrizione. Lasciare passare nuovi
    campioni tra gruppi. Non riavviare la scheda.
 2. Per ogni gruppo inviare in ordine `BENCH_BOOT`, `BENCH_INFO`,
-   `IMU_POLL_STATS`, `IMU_STATS`, `IMU_NOTIFY_STATS`, `IMU_POLL_STATS`,
-   `BENCH_STACK`, `BENCH_BOOT`. Omettere solo `BENCH_STACK` nel secondo
-   gruppo. Inviare insieme i quattro comandi IMU per mantenere stabili
-   i contatori. Ripetere la cattura se cambiano tra le due letture di poll.
+   `BENCH_IMU_GROUP`, `BENCH_STACK`, `BENCH_BOOT`. Omettere solo
+   `BENCH_STACK` nel secondo gruppo. Il comando di banco raggruppa quattro
+   risposte nella stessa iterazione di app_main, senza avviare letture
+   del sensore. Conservare tutte le righe. Con le immagini precedenti usare
+   al suo posto `IMU_POLL_STATS`, `IMU_STATS`, `IMU_NOTIFY_STATS`,
+   `IMU_POLL_STATS` insieme. Se i contatori cambiano fra le due letture,
+   ripetere la cattura.
 3. Verificare le 31 risposte senza dividerle in file o aggiungere marcatori.
 
 ```sh
@@ -278,6 +281,9 @@ USB senza file aggiuntivi, 1 indica risultati mancanti o negativi, 2 un errore d
 Nei cicli USB con marcatori, un numero di tentativi IMU incompatibile con
 il periodo minimo di 100 ms lascia la riconnessione non verificata. Il
 controllo usa gli estremi esterni delle finestre e non misura la cadenza fisica.
+La suite host verifica il gruppo con il validatore USB esistente su dati
+sintetici. Al banco controllare il tempo di emissione delle quattro righe
+e la continuità dei campioni durante la cattura.
 La memoria riguarda la coerenza dei minimi di stack principale e heap interno.
 Controllare separatamente `zero_minimum` e i cali in byte. Nessuna soglia
 di sicurezza è certificata. La ricezione iPhone richiede una prova indipendente.
