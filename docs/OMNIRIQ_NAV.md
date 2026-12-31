@@ -57,7 +57,7 @@ tempi del pulsante reale sotto carico e il feedback LED con e senza fix.
 Da firmware/os su Linux con Python 3 e c++ eseguire
 
 ```sh
-python3 -B tools/gpx_preview.py tests/demo_track.gpx --turn 3:left \
+python3 -B tools/gpx_preview.py tests/demo_left.gpx --turn 3:left \
   --rmc '$GNRMC,120001,A,4500.015,N,01000.000,E,1,0,230324*00'
 ```
 
@@ -76,7 +76,7 @@ il digest RGB565 con app_main nel test di registrazione e verifica
 che un errore all'ultimo punto conservi la rotta già attiva.
 
 Su ESP32-S3 il percorso esistente resta la compilazione esplicita con
-`bash tools/build_bench_matrix.sh n16r8-nav --gpx tests/demo_track.gpx --turn 3:left`.
+`bash tools/build_bench_matrix.sh n16r8-nav --gpx tests/demo_left.gpx --turn 3:left`.
 La build temporanea incorpora la rotta primaria e non installa nulla.
 Il doppio clic alterna solo itinerari compilati.
 
@@ -219,7 +219,7 @@ quando la banda DMA è ancora in prestito.
 Solo nel profilo GNSS con registrazione asincrona, IMU e BLE spenti.
 Aggiungere localmente ai defaults di gnss-sd-nav un ultimo file contenente
 `CONFIG_MOTOLINK_LOCAL_GPX_BENCH=y`. L'opzione è spenta di default.
-Usare una copia sintetica di `firmware/os/tests/demo_track.gpx` già presente
+Usare una copia sintetica di `firmware/os/tests/demo_left.gpx` già presente
 come `/sdcard/DEMO.GPX`. Nessuna scansione. Il parser accetta il sottoinsieme
 canonico di una traccia continua entro 65536 byte e 512 punti.
 
@@ -287,7 +287,7 @@ Esempio locale con una traccia sintetica, in una directory temporanea:
 
 ```sh
 out=$(mktemp -d)
-python3 -B tools/prepare_bench_gpx.py tests/demo_track.gpx "$out/DEMO.GPX" --turn 3:left
+python3 -B tools/prepare_bench_gpx.py tests/demo_left.gpx "$out/DEMO.GPX" --turn 3:left
 ```
 
 Sostituire il percorso di ingresso con l'export GPX completo scelto.

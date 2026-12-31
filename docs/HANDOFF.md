@@ -128,7 +128,7 @@ eseguire in Bash con la traccia sintetica inclusa.
   cd firmware/os
   out=$(mktemp -d)
   python3 -B tools/preflight_gpx.py tests/demo_track.gpx --turn 2:straight --turn 3:right
-  python3 -B tools/prepare_bench_gpx.py tests/demo_track.gpx "$out/DEMO.GPX" --turn 3:left
+  python3 -B tools/prepare_bench_gpx.py tests/demo_left.gpx "$out/DEMO.GPX" --turn 3:left
   python3 -B tools/lcd_pattern.py "$out/frame.rgb565"
   python3 -B tools/lcd_pattern.py --check "$out/frame.rgb565"
   echo "$out"
@@ -138,6 +138,12 @@ eseguire in Bash con la traccia sintetica inclusa.
 Il [controllo multi-manovra](OMNIRIQ_NAV.md#controllo-offline-di-più-manovre)
 restituisce `usb_command: null`. La [copia DEMO.GPX](OMNIRIQ_NAV.md#preparare-demogpx-su-pc)
 è un esempio distinto per l’unica manovra USB supportata, `GPX_LOAD 3 LEFT`.
+Per la prova sinistra usare `demo_left.gpx`, che procede verso nord e
+poi verso ovest al terzo punto. La traccia condivisa `demo_track.gpx`
+prosegue verso est. Il test host `bench_route_session_test.cpp` controlla
+la geometria, il fix nuovo, la freccia sinistra a 84 m e la minimappa
+di avvicinamento fino alla svolta.
+
 A registratore fermo inviare `GPX_LIST`. Attendere `gpx_list=queued`,
 le dieci righe JSON con `gpx_slot` e `status`, poi `gpx_list=done`.
 Lo slot 0 indica DEMO.GPX. Il worker apre solo i dieci nomi previsti
