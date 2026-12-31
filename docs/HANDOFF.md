@@ -112,11 +112,11 @@ ESP-IDF 5.4.1, margini della partizione app in byte dopo la modifica
 
 - `gnss-sd-async` 299472
 - `gnss-sd-nav` 294768
-- `n16r8-async` 254112
-- `n16r8-ble` 110032
-- `n16r8-nav` 102336
-- `n16r8-gpx` 89936
-- `n16r8-lcd` 77808
+- `n16r8-async` 254080
+- `n16r8-ble` 110016
+- `n16r8-nav` 102288
+- `n16r8-gpx` 89904
+- `n16r8-lcd` 77744
 
 Nei profili sperimentali `n16r8-gpx` e `n16r8-lcd`, a registrazione conclusa
 e microSD montata, inviare `GNSS_TRIP_LIST` sulla console di banco.
@@ -364,6 +364,16 @@ a coda piena. Nessuna coda o task aggiunto. Nel frattempo, dopo una stampa
 lenta, `IMU`, `IMU_HEALTH` e `BENCH_MODULES` valutano la freschezza IMU
 all’esecuzione di ciascun comando. Nel test app_main, a 250 ms simulati
 il campione è scaduto e una lettura successiva lo rende di nuovo disponibile.
+
+Il timestamp IMU è l’uptime all’inizio della lettura del driver.
+In `firmware/os`, `bash tests/console_app_host/run.sh` confronta due pause
+di 250 ms nel ciclo di app_main. Con `BEFORE_IMU` la pausa precede la
+lettura. Prima l’API GATT simulata passava da 6000 a 8000 ms. Ora riceve
+anche il campione a 7250 ms. Con `IMU_PAUSE` la pausa è interna alla
+lettura e il dato scaduto resta escluso. Il file V1 coincide con il
+controllo in entrambi i casi. Resta al massimo un poll per ciclo.
+Questo non misura l’istante fisico di conversione del BMI270, il tempo
+di trasmissione radio o la ricezione sul telefono.
 
 Per confrontare anche i valori esportati prima e dopo la riconnessione,
 aggiungere `--phone-values prima.hex dopo.hex` allo stesso comando.

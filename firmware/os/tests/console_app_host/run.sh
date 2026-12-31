@@ -643,6 +643,11 @@ TIMING
     FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/fast-logs"
     python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
+    # The same 250 ms delay before acquisition must not age the next read.
+    BEFORE_IMU=1 FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/pre.out" 2> "$tmp/pre.events"
+    mv "$tmp/$profile/logs" "$tmp/pre-logs"
+    cmp "$tmp/fast-logs/gnss_0.bin" "$tmp/pre-logs/gnss_0.bin"
+    diff -u <(grep '^GATT ' "$tmp/fast.events" | sed 's/^GATT accepted 7000$/GATT accepted 7250/') <(grep '^GATT ' "$tmp/pre.events")
     IMU_PAUSE=1 FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/pause.out" 2> "$tmp/pause.events" || { cat "$tmp/pause.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/pause-logs"
     cmp "$tmp/fast-logs/gnss_0.bin" "$tmp/pause-logs/gnss_0.bin"

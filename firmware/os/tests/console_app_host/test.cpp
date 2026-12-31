@@ -1065,6 +1065,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
   ble->process(now);
 #elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
 #ifdef TEST_SD_BLE
+  if (delays == 7 && std::getenv("BEFORE_IMU")) paused_after_read = delays;
   if (!ble_boot_failure()) reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
   ble->process(now);
 #else

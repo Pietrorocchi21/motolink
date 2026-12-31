@@ -1223,14 +1223,18 @@ extern "C" void app_main() {
     if (async_trip.recording()) trip_badge.accepted();
 #endif
     // A grouped diagnostic reply can occupy UART0 beyond a poll deadline.
-    // Both call sites use the same tick and last_module_update guard.
+    // Check eligibility at loop entry, but date the sample at read start.
+    // A second call in this loop must not subtract a later poll from now.
+    bool polled = false;
     const auto poll_imu_if_due = [&]() {
-      if (now - last_module_update >= motolink::imu_bench_poll_ms) {
+      if (!polled && now - last_module_update >= motolink::imu_bench_poll_ms) {
+        polled = true;
+        last_module_update = imu_online ? now_ms() : now;
         if (imu_online) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
           motolink::bench_imu_timing().begin(esp_timer_get_time());
 #endif
-          last_imu_sample = imu.read(now);
+          last_imu_sample = imu.read(last_module_update);
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
           motolink::bench_imu_timing().end();
 #endif
@@ -1250,7 +1254,6 @@ extern "C" void app_main() {
 #endif
           }
         }
-        last_module_update = now;
       }
     };
 
