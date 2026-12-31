@@ -469,6 +469,9 @@ TIMING
         > "$tmp/$probe.rx" 2> "$tmp/$probe.events" || { tail "$tmp/$probe.events"; exit 1; }
       if [[ -d "$tmp/$profile/logs" ]]; then mv "$tmp/$profile/logs" "$tmp/$probe-rx-logs"; fi
     done
+    VOID_PAIR=1 GNSS_PROBE=1 MAX_GPX=1 "$tmp/console_app" trip-overflow \
+      > "$tmp/pair.rx" 2> "$tmp/pair.events" || { tail "$tmp/pair.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/pair-logs"
     python3 -B tests/console_app_host/gnss_rx.py "$tmp"
     RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/nav16.out" 2> "$tmp/nav16.events" || { cat "$tmp/nav16.events"; exit 1; }
     cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"

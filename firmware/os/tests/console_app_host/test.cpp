@@ -290,6 +290,8 @@ Read overflow_console(std::size_t tick) {
   if (std::getenv("GNSS_PROBE")) {
     if (!tick) return bytes("BENCH_MODULES\nGNSS_RX\nGNSS_STATS\nGNSS_QUALITY\nGNSS_TRIP_START\n");
     if (tick <= 5) return bytes("BENCH_MODULES\nGNSS_RX\nGNSS_STATS\nGNSS_QUALITY\n");
+    if (std::getenv("VOID_PAIR") && tick >= 6 && tick <= 8)
+      return bytes("GNSS_QUALITY\nGNSS_STATS\nGNSS_TIME\n");
     if (tick == 6 || tick == 7 || tick == 11) return bytes("GNSS_QUALITY\nGNSS_STATS\n");
     if (tick == 9 && !std::getenv("UART1_FAIL")) return bytes("GNSS_TRIP_STOP\n");
     if (tick == 12) return bytes("IMU_STATS\n");
@@ -393,6 +395,14 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (std::getenv("GNSS_PROBE")) {
     if (tick == 1) { std::memcpy(dst, "noise", 5); return 5; }
     if (tick == 2) return sentence("GPRMC,broken");
+    if (std::getenv("VOID_PAIR")) {
+      if (tick == 6) {
+        const int n = sentence("GPGGA,101507,0000.040,N,00000.000,E,1,04,2.5,900,M");
+        return n + sentence("GNRMC,101507,V,,,,,,,131226,,,N");
+      }
+      if (tick == 7) return sentence("GPRMC,101507,A,0000.040,N,00000.000,E,1,0,131226");
+      if (tick == 8) return sentence("GPGGA,101507,0000.040,N,00000.000,E,2,12,0.85,100,M");
+    }
     // Same epoch as the previous fix, but HDOP is missing.
     if (tick == 6) return sentence("GPGGA,101505,0000.040,N,00000.000,E,1,09,,100,M");
   }
@@ -1119,7 +1129,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
     }
     if (std::getenv("GNSS_PROBE")) {
       const auto expected = std::getenv("UART1_FAIL") ? LedPattern::fast_blink :
-          delays >= 5 && delays <= 10 ? LedPattern::heartbeat : LedPattern::breathing;
+          delays >= 5 && delays <= 10 && !(delays == 6 && std::getenv("VOID_PAIR")) ? LedPattern::heartbeat : LedPattern::breathing;
       assert(pattern == expected);
       return;
     }

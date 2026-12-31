@@ -51,3 +51,16 @@ for case in ("unavailable", "recovery"):
     fixes = list(csv.DictReader(io.StringIO(data)))
     assert [int(r["uptime_ms"]) for r in fixes] == [5000, 7000], fixes
 print("PASS: UART1 unavailable, silence, noise, malformed RMC, void and fresh fixes with GATT and V1")
+
+# A cached GGA for the epoch declared void must not supply recovery data.
+rows = [json.loads(line) for line in (root / "pair.rx").read_text().splitlines()]
+data = subprocess.check_output([sys.executable, "-B", "tools/export_gnss_log_v1.py",
+                                root / "pair-logs/gnss_0.bin"], text=True)
+fixes = list(csv.DictReader(io.StringIO(data)))
+assert [(r["uptime_ms"], r["fix_quality"], r["satellites"]) for r in fixes] == [
+    ("5000", "1", "9"), ("6000", "0", "0"), ("7000", "2", "12")], fixes
+assert [r["gga"] for r in rows if "gga" in r][6:9] == [
+    "no_current_fix", "no_matching_gga", "current"]
+assert [r["gnss_time"] for r in rows if "gnss_time" in r] == [
+    "unavailable", "unavailable", "receiver_reported"]
+print("PASS: only post-void GGA details reach USB and V1")
