@@ -13,14 +13,25 @@ session = Preview()
 session.load(track, ["3:left"])
 turn, meters, pixels = session.render(rmc)
 assert (turn, meters) == ("left", 84)
-digest = 2166136261
-for pixel in pixels:
-    for value in (pixel & 255, pixel >> 8):
-        digest = ((digest ^ value) * 16777619) & 0xffffffff
-events = Path(sys.argv[1]).read_text().splitlines()
-start = events.index("DEMO route left 84 m")
-frame = next(line for line in events[start:] if line.startswith("DEMO RGB565"))
-assert frame == f"DEMO RGB565 arrow {digest:08x}", (frame, hex(digest))
+
+def check_frame(event_path, direction, pixels):
+    digest = 2166136261
+    for pixel in pixels:
+        for value in (pixel & 255, pixel >> 8):
+            digest = ((digest ^ value) * 16777619) & 0xffffffff
+    events = Path(event_path).read_text().splitlines()
+    start = events.index(f"DEMO route {direction} 84 m")
+    frame = next(line for line in events[start:] if line.startswith("DEMO RGB565"))
+    assert frame == f"DEMO RGB565 arrow {digest:08x}", (frame, hex(digest))
+
+
+check_frame(sys.argv[1], turn, pixels)
+if len(sys.argv) > 2:
+    other = Preview()
+    other.load(track, ["3:straight"])
+    cue, distance, image = other.render(rmc)
+    assert (cue, distance) == ("straight", 84) and bytes(image) != bytes(pixels)
+    check_frame(sys.argv[2], cue, image)
 
 with tempfile.TemporaryDirectory() as tmp:
     bad = Path(tmp) / "broken.gpx"

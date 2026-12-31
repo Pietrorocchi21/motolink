@@ -585,7 +585,6 @@ PYGAP
     "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/local-app"
     RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/local.out" 2> "$tmp/local.events"
     grep -Fxq "DEMO route left 84 m" "$tmp/local.events"
-    python3 -B tests/gpx_preview_test.py "$tmp/local.events"
     grep -Fxq "DEMO route left 67 m" "$tmp/local.events"
     grep -Fxq "DEMO route none 0 m" "$tmp/local.events"
     cmp "$tmp/nav16.out" "$tmp/local.out"
@@ -598,6 +597,14 @@ assert [[p.get("lat") for p in s] for s in segments] == [["45.0002500"], ["45.00
 print("PASS: integrated local GPX, explicit left turn, saved V1 and separate track segments")
 PYLOCAL
     mv "$tmp/$profile/logs" "$tmp/local-logs"
+    python3 -B tools/gpx_demo.py tests/demo_track.gpx --turn 3:straight > "$tmp/local-route/motolink/demo_primary.inc"
+    "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/local-route" "${compile[@]:1}" -o "$tmp/straight-app"
+    RECONNECT_GATT=1 "$tmp/straight-app" trip-overflow > "$tmp/straight.out" 2> "$tmp/straight.events"
+    grep '^DEMO route ' "$tmp/local.events" | sed 's/route left /route straight /' > "$tmp/straight.expected"
+    grep '^DEMO route ' "$tmp/straight.events" | diff -u "$tmp/straight.expected" -
+    cmp "$tmp/local.out" "$tmp/straight.out"
+    python3 -B tests/gpx_preview_test.py "$tmp/local.events" "$tmp/straight.events"
+    mv "$tmp/$profile/logs" "$tmp/straight-logs"
     VERTEX_FIX=1 "$tmp/local-app" trip-overflow > "$tmp/vertex.out" 2> "$tmp/vertex.events"
     python3 -B - "$tmp/vertex.events" <<'PYVERTEX'
 import sys

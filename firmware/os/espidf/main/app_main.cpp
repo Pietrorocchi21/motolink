@@ -1304,7 +1304,8 @@ extern "C" void app_main() {
     const auto cue = frame.cue;
     if (cue.turn != previous.turn || cue.meters != previous.meters) {
       const char* direction = cue.turn == motolink::TurnCue::right ? "right" :
-                              cue.turn == motolink::TurnCue::left ? "left" : "none";
+                              cue.turn == motolink::TurnCue::left ? "left" :
+                              cue.turn == motolink::TurnCue::straight ? "straight" : "none";
       ESP_LOGI(tag, "DEMO route %s %lu m", direction, static_cast<unsigned long>(cue.meters));
       previous = cue;
     }
