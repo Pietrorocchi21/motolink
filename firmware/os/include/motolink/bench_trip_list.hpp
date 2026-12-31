@@ -140,14 +140,19 @@ class BenchTripList {
       crc_ = UINT32_MAX;
     }
     GnssEntry block[16];
-    const auto count = remaining_ > 16 ? 16u : remaining_;
-    if (std::fread(block, sizeof(GnssEntry), count, file_) != count) return row(false);
-    for (unsigned i = 0; i < count; ++i) {
-      if (!block[i].fix_quality) ++markers_;
-      if (gap_ms_) coverage_.add(block[i], header_, gap_ms_, distance_);
+    // Amortize the worker delay within this file only. Keep the original
+    // single block for summaries that compute intervals or spherical arcs.
+    const unsigned blocks = gap_ms_ ? 1u : 4u;
+    for (unsigned n = 0; n < blocks && remaining_; ++n) {
+      const auto count = remaining_ > 16 ? 16u : remaining_;
+      if (std::fread(block, sizeof(GnssEntry), count, file_) != count) return row(false);
+      for (unsigned i = 0; i < count; ++i) {
+        if (!block[i].fix_quality) ++markers_;
+        if (gap_ms_) coverage_.add(block[i], header_, gap_ms_, distance_);
+      }
+      crc_ = update_log_crc(crc_, block, count * sizeof(GnssEntry));
+      remaining_ -= count;
     }
-    crc_ = update_log_crc(crc_, block, count * sizeof(GnssEntry));
-    remaining_ -= count;
     if (remaining_) return Step::more;
     return row(~crc_ == header_.crc32 && std::fgetc(file_) == EOF && std::feof(file_));
   }

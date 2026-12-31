@@ -353,6 +353,26 @@ for name, r in dist.items():
         report = coverage(stream, 1000, distance=True)
     for key in ("coverage", "observed_distance_m", "segments"):
         assert r[key] == report[key], (r, report)
+# Replay the same START schedule with a long file and a short final block.
+body = b"".join(GNSS_RECORD.pack(i * 1000, *point[1:]) for i in range(513))
+header[3:] = [513, 0, 512000, zlib.crc32(body)]
+for corrupt in (False, True):
+    logs.rename(logs.with_name("archive-" + str(corrupt)))
+    logs.mkdir()
+    raw = HEADER.pack(*header) + body
+    if corrupt:
+        raw = raw[:-1] + bytes([raw[-1] ^ 1])
+    source = logs / "gnss_0.bin"
+    source.write_bytes(raw)
+    rows = consult()
+    expected = [] if corrupt else [{"trip_v1":"gnss_0.bin","records":513}]
+    assert rows[3:] == expected + [
+        {"trip_list":"done","rejected":int(corrupt)},
+        {"gnss_trip":"waiting_for_new_fix"}, {"error":"gnss_trip_busy"},
+        {"gnss_trip":"draining"}, {"gnss_trip":"saved","file":"gnss_15000.bin","dropped":0}
+    ], rows
+    assert source.read_bytes() == raw
+    assert (logs / "gnss_15000.bin").read_bytes() == saved
 VERIFY_LIST
     python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_15000.bin"
     echo 'PASS: USB V1 trip list, no pending or corrupt rows, exclusive read and subsequent recording'

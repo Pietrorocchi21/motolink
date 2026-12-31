@@ -115,8 +115,8 @@ ESP-IDF 5.4.1, margini della partizione app in byte dopo la modifica
 - `n16r8-async` 254112
 - `n16r8-ble` 110032
 - `n16r8-nav` 102336
-- `n16r8-gpx` 89968
-- `n16r8-lcd` 77840
+- `n16r8-gpx` 89936
+- `n16r8-lcd` 77808
 
 Nei profili sperimentali `n16r8-gpx` e `n16r8-lcd`, a registrazione conclusa
 e microSD montata, inviare `GNSS_TRIP_LIST` sulla console di banco.
@@ -165,8 +165,11 @@ Il numero nel nome è un uptime che può ripetersi dopo il riavvio.
 Usare il nome completo, compreso l’eventuale suffisso, per selezionare il
 file nella copia della scheda sul PC.
 
-Il worker legge solo i candidati GNSS in `logs`, fino a 16 record per
-passaggio. Esclude i `.part` e conta in `rejected` i candidati vuoti o
+Il worker legge solo i candidati GNSS in `logs`. Per la lista semplice e
+`DETAIL` senza soglia legge fino a quattro blocchi dello stesso file per
+passaggio, riusando il buffer da 16 record. Con soglia esplicita mantiene
+un blocco per passaggio per limitare il lavoro sui tempi e sulle distanze.
+Esclude i `.part` e conta in `rejected` i candidati vuoti o
 non conformi per intestazione, lunghezza o CRC V1. La verifica non
 certifica la continuità GPS. Con `trip_list_io` o senza `done` l’elenco
 è incompleto. Il tempo di lettura cresce con i dati presenti. Registrazione,
@@ -185,6 +188,14 @@ prima anche il secondo START era respinto. Ora la lista termina prima
 della seconda richiesta esplicita. Il viaggio successivo contiene i fix
 a 16, 17 e 18 secondi simulati, senza scarti né modifiche ai file precedenti.
 Questi istanti non misurano il tempo di accesso alla scheda.
+
+Nella stessa prova, per 513 record validi la lista semplice richiede
+9 passaggi sui dati anziché 33, esclusi i passaggi sulla directory.
+Prima il secondo START trovava ancora il worker occupato. Ora il viaggio
+successivo coincide byte per byte con quello di riferimento. Alterando
+l’ultimo byte del file lungo, la lista lo scarta senza pubblicarne una riga.
+Il limite riguarda il numero di letture, senza garanzie di latenza.
+Misurare sul banco il tempo massimo per passaggio e il margine stack SD.
 
 Da `firmware/os`, `bash tests/console_app_host/run.sh` usa il writer reale
 su filesystem temporaneo e verifica anche due viaggi, scarti, conflitti
