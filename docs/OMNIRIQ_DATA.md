@@ -60,6 +60,11 @@ indica integrità V1 e tipo coerente. Un .part rimane pending anche se integro.
 Per il nome selezionato usare lo stesso intervallo con
 `python3 -B tools/export_gnss_gpx_v1.py copia/logs/gnss_0.bin --gap-ms 5000`.
 L'export su stdout ricontrolla il contenuto. I 5000 ms sono un esempio.
+Per salvare direttamente aggiungere `--output viaggio.gpx` al comando.
+Il programma valida prima la traccia e crea il file solo se il nome è libero.
+Evitare `>` verso un file da conservare perché la shell può svuotarlo prima
+della validazione. In caso di errore di scrittura il nuovo file può essere
+parziale. Conservare il V1 originale e riprovare con un altro nome.
 
 Per scegliere fra più registrazioni su una **copia stabile** aggiungere
 `--trips` al comando di inventario. Questa opzione richiede `--gap-ms`,

@@ -38,6 +38,27 @@ class GpxExport(unittest.TestCase):
         self.assertEqual(gpx.findall(".//g:time", NS), [])
         self.assertEqual(len(gpx.findall(".//g:ele", NS)), 4)
 
+    def test_exclusive_destination_after_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "gnss_0.bin"
+            dest = source.with_suffix(".gpx")
+            cmd = [sys.executable, "-B", str(SCRIPT), str(source), "--gap-ms", "100"]
+            save = cmd + ["--output", str(dest)]
+            data = log([record(1, 0, 1, 0, 1)])
+            source.write_bytes(data[:-1])
+            self.assertNotEqual(subprocess.run(save, capture_output=True).returncode, 0)
+            self.assertFalse(dest.exists())
+            source.write_bytes(data)
+            expected = subprocess.check_output(cmd)
+            self.assertEqual(subprocess.check_output(save), b"")
+            self.assertEqual(dest.read_bytes(), expected.replace(b"\r\n", b"\n"))
+            dest.write_bytes(b"previous")
+            result = subprocess.run(save, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"already exists", result.stderr)
+            self.assertEqual(dest.read_bytes(), b"previous")
+            self.assertEqual(source.read_bytes(), data)
+
     def test_bad_input_never_releases_partial_xml(self):
         a = record(1, 0, 1, 0, 1)
         for data in (log([a])[:-1], log([a])[:-1] + b"x", log([bytes(20)], 20),

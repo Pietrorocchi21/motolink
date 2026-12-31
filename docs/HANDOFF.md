@@ -172,6 +172,8 @@ ammettono un ordine non decrescente, il confronto resta inconcludente.
 Usare una cattura senza rollover. I marcatori non identificano l’avvio del
 file V1 né certificano la provenienza delle singole righe intermedie.
 
+Banco PC, registrazione ed [export GPX](OMNIRIQ_DATA.md). In una copia della prova integrata con soli GGA senza posizione ai giri 51–58, dopo il fix a 49 s la guida si nasconde alla scadenza. V1 contiene un marcatore a 53 s e riprende a 59 s, senza scarti. Con `--gap-ms 30000` risultano 50 punti in due segmenti. L’opzione `--output viaggio.gpx` crea una nuova copia dopo la validazione e rifiuta destinazioni esistenti. Nessuna modifica alla politica di registrazione o ai formati.
+
 Se RMC V e un nuovo RMC A arrivano tra due aggiornamenti del quadrante, la perdita esplicita conclude la sequenza temporale precedente anche quando il ricevitore corregge indietro il proprio orologio. In `python3 -B tests/gpx_demo_test.py` da `firmware/os`, il primo fix distante dopo la correzione mostra verifica posizione anziché la freccia precedente. Il successivo fix associato riprende la guida al vertice 3. Il filtro dei messaggi tardivi a segnale continuo resta attivo. Prova sintetica con parser e renderer firmware su PC.
 
 Nel test PC `GPX_DISTANT` di `tests/console_app_host/run.sh`, il worker prepara la rotta e solo il ciclo principale la attiva. Il fix già letto al giro 6 non può contribuire alla deviazione sul nuovo itinerario. Il primo fix successivo (giro 7) mantiene la verifica posizione e il secondo (giro 8) mostra fuori rotta. Prima l’avviso compariva al giro 7. Il test confronta i digest RGB565, senza simulare accessi paralleli alla sessione o misurare ritardi fisici.

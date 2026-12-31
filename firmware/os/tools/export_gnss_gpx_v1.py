@@ -1,6 +1,7 @@
 """Export a complete V1 GNSS log as a GPX 1.1 track, offline."""
 
 import argparse
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
 import sys
@@ -13,7 +14,8 @@ from validate_log_v1 import require_published_path, InvalidLog
 GPX_NS = "http://www.topografix.com/GPX/1/1"
 
 
-def export_gpx(source, output, gap_ms, *, recovered=False):
+@contextmanager
+def _prepared_track(source, gap_ms, recovered):
     check_gap(gap_ms)
     # Do not publish even an XML header if a later record is rejected.
     with validated_gnss(source) as (info, raw), tempfile.SpooledTemporaryFile(
@@ -48,6 +50,11 @@ def export_gpx(source, output, gap_ms, *, recovered=False):
             staged.write("    </trkseg>\n")
         staged.write("  </trk>\n</gpx>\n")
         staged.seek(0)
+        yield staged
+
+
+def export_gpx(source, output, gap_ms, *, recovered=False):
+    with _prepared_track(source, gap_ms, recovered) as staged:
         shutil.copyfileobj(staged, output)
 
 
@@ -56,13 +63,26 @@ def main():
     parser.add_argument("file", type=Path)
     parser.add_argument("--gap-ms", type=int, required=True,
                         help="start a new segment if adjacent records are farther apart in uptime")
+    parser.add_argument("--output", type=Path, help="create a new .gpx file instead of stdout")
     args = parser.parse_args()
+    if args.output and args.output.suffix.lower() != ".gpx":
+        parser.error("--output requires a new .gpx file")
     if not 1 <= args.gap_ms <= MAX_FORWARD_MS:
         parser.error(f"--gap-ms must be between 1 and {MAX_FORWARD_MS}")
     try:
         require_published_path(args.file)
         with args.file.open("rb") as source:
-            export_gpx(source, sys.stdout, args.gap_ms)
+            if args.output is None:
+                export_gpx(source, sys.stdout, args.gap_ms)
+                return
+            with _prepared_track(source, args.gap_ms, False) as staged:
+                try:
+                    with args.output.open("x", encoding="utf-8", newline="") as dest:
+                        shutil.copyfileobj(staged, dest)
+                except FileExistsError:
+                    parser.exit(1, "GPX destination already exists, choose a new name\n")
+                except OSError as exc:
+                    parser.exit(1, f"GPX output failed, check for a partial file: {exc}\n")
     except (OSError, InvalidLog) as exc:
         parser.exit(1, f"invalid GNSS log: {exc}\n")
 
