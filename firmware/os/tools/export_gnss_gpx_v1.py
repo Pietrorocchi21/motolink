@@ -1,6 +1,7 @@
 """Export a complete V1 GNSS log as a GPX 1.1 track, offline."""
 
 import argparse
+import os
 from contextlib import contextmanager
 from pathlib import Path
 import shutil
@@ -58,6 +59,21 @@ def export_gpx(source, output, gap_ms, *, recovered=False):
         shutil.copyfileobj(staged, output)
 
 
+def publish_track(staged, output):
+    # Close before publication. A check followed by replace would race another exporter.
+    tmp = tempfile.NamedTemporaryFile(dir=output.parent, prefix=".track-", suffix=".part",
+                                      mode="w", encoding="utf-8", newline="", delete=False)
+    try:
+        with tmp:
+            shutil.copyfileobj(staged, tmp)
+        if os.name == "nt":
+            os.rename(tmp.name, output)  # Windows refuses an existing destination.
+            return
+        os.link(tmp.name, output)  # No overwrite fallback on unsupported filesystems.
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
@@ -77,12 +93,11 @@ def main():
                 return
             with _prepared_track(source, args.gap_ms, False) as staged:
                 try:
-                    with args.output.open("x", encoding="utf-8", newline="") as dest:
-                        shutil.copyfileobj(staged, dest)
+                    publish_track(staged, args.output)
                 except FileExistsError:
                     parser.exit(1, "GPX destination already exists, choose a new name\n")
                 except OSError as exc:
-                    parser.exit(1, f"GPX output failed, check for a partial file: {exc}\n")
+                    parser.exit(1, f"GPX publication failed: {exc}\n")
     except (OSError, InvalidLog) as exc:
         parser.exit(1, f"invalid GNSS log: {exc}\n")
 

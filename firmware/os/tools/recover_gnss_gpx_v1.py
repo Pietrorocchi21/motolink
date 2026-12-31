@@ -2,11 +2,10 @@
 
 import argparse
 from pathlib import Path
-import shutil
 import tempfile
 
 from audit_log_directory_v1 import LOG_NAME, inspect
-from export_gnss_gpx_v1 import export_gpx
+from export_gnss_gpx_v1 import export_gpx, publish_track
 from export_gnss_log_v1 import GNSS_RECORD
 from validate_log_v1 import CHUNK_SIZE, HEADER, InvalidLog, validate
 
@@ -57,8 +56,7 @@ def recover(path, output, gap_ms):
         block.seek(0)
         export_gpx(block, xml, gap_ms, recovered=True)
         xml.seek(0)
-        with output.open("x", encoding="utf-8", newline="") as dest:
-            shutil.copyfileobj(xml, dest)
+        publish_track(xml, output)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,9 @@ import tempfile
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
+import shutil
+import export_gnss_gpx_v1 as exporter
 import xml.etree.ElementTree as ET
 
 from export_gnss_log_v1_test import record, log
@@ -58,6 +61,40 @@ class GpxExport(unittest.TestCase):
             self.assertIn(b"already exists", result.stderr)
             self.assertEqual(dest.read_bytes(), b"previous")
             self.assertEqual(source.read_bytes(), data)
+
+    def test_publication_boundary(self):
+        copy = shutil.copyfileobj
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "gnss_0.bin"
+            dest = source.with_suffix(".gpx")
+            source.write_bytes(log([record(1, 0, 1, 0, 1)]))
+            args = [str(SCRIPT), str(source), "--gap-ms", "100", "--output", str(dest)]
+
+            def interrupted(src, out, *rest, **kwargs):
+                if not isinstance(src.read(0), str):
+                    return copy(src, out, *rest, **kwargs)
+                out.write(src.read(12))
+                out.flush()
+                raise KeyboardInterrupt
+
+            with patch.object(sys, "argv", args), patch.object(shutil, "copyfileobj", interrupted):
+                with self.assertRaises(KeyboardInterrupt):
+                    exporter.main()
+            self.assertEqual(list(Path(tmp).iterdir()), [source])
+
+            def concurrent(src, out, *rest, **kwargs):
+                copy(src, out, *rest, **kwargs)
+                if isinstance(src.read(0), str):
+                    with dest.open("xb") as competitor:
+                        competitor.write(b"other")
+
+            with patch.object(sys, "argv", args), patch.object(shutil, "copyfileobj", concurrent), \
+                    patch.object(sys, "stderr", io.StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    exporter.main()
+            self.assertEqual(result.exception.code, 1)
+            self.assertEqual(dest.read_bytes(), b"other")
+            self.assertEqual(set(Path(tmp).iterdir()), {source, dest})
 
     def test_bad_input_never_releases_partial_xml(self):
         a = record(1, 0, 1, 0, 1)
