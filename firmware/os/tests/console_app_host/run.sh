@@ -71,6 +71,18 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     grep -Fxq '{"error":"gpx_missing"}' "$tmp/missing"
     if grep -Fq '"gpx":"loaded"' "$tmp/missing"; then exit 1; fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    # Tick 6 reads a distant fix before publishing the route in the same loop.
+    GPX_DISTANT=1 "$tmp/local" trip-overflow > "$tmp/distant" 2>&1
+    sed -n '/^end 5$/,/^end 8$/p' "$tmp/distant" | grep -E '^(end |DEMO |\{"gpx")' | diff -u - <(cat <<'DISTANT'
+end 5
+{"gpx":"loaded"}
+DEMO RGB565 arrow 751f3d6f
+end 6
+end 7
+DEMO RGB565 arrow a531265f
+end 8
+DISTANT
+)
     GPX_COMMAND_CHECK=1 "$tmp/local" trip-overflow > "$tmp/load" 2>&1 || { cat "$tmp/load"; exit 1; }
     python3 -B - "$tmp/load" <<'VERIFY_LOAD'
 import sys

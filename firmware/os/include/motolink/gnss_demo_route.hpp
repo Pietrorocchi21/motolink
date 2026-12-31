@@ -36,6 +36,8 @@ class GnssDemoRoute {
  private:
   friend class BenchRouteSession;
   void reset_route(uint32_t now) {
+    awaiting_route_fix_ = true;
+    activated_ms_ = now;
     finish_ = Finish::unknown;
     outside_ = confirmed_outside_ = false;
     geometry_ = {};
@@ -61,7 +63,12 @@ class GnssDemoRoute {
         date / 10000 == sample_date_ / 10000 ? date > sample_date_ :
         date / 10000 == (sample_date_ / 10000 + 1) % 100;
     const bool resume = !current_ || fix.updated_ms - last_sample_ > freshness_ms;
-    if (fix.valid && (resume || (fix.updated_ms != last_sample_ && newer))) {
+    // The tracker gates arrows, but off-route evidence is collected before
+    // tracker.update(). Exclude cached and activation-tick fixes here too.
+    const auto elapsed = fix.updated_ms - activated_ms_;
+    const bool eligible = !awaiting_route_fix_ || (elapsed && elapsed < 0x80000000u);
+    if (fix.valid && eligible && (resume || (fix.updated_ms != last_sample_ && newer))) {
+      awaiting_route_fix_ = false;
       if (resume) {
         outside_ = false;
         finish_ = Finish::unknown;
@@ -158,6 +165,8 @@ class GnssDemoRoute {
   uint32_t generation_ = 1;
   bool west_ = false;
   static constexpr uint32_t freshness_ms = 3000;
+  uint32_t activated_ms_ = 0;
+  bool awaiting_route_fix_ = false;
   bool current_ = false;
   uint32_t sample_date_ = 0, sample_utc_ms_ = 0;
   uint32_t last_void_ = 0;

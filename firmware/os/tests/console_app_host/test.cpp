@@ -374,7 +374,9 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 21 || tick == 24) return 0;
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
-  if (tick < overflow_first || tick > ((std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY")) ? 27u : 7u)) return 0;
+  const unsigned last = (std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY"))
+                            ? 27u : (std::getenv("GPX_DISTANT") ? 8u : 7u);
+  if (tick < overflow_first || tick > last) return 0;
 #else
   if (tick < overflow_first || tick > overflow_last) return 0;
 #endif
@@ -457,6 +459,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   const char* position = "1200.000,S,17900.000,E";
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (std::getenv("GPX_DISTANT") && tick >= 6) position = "4500.024,N,00959.980,E";
   if (std::getenv("GPX_FAULT") && tick >= 13) position = "4500.027,N,01000.000,E";
 #endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
@@ -1159,7 +1162,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
     const bool live = std::getenv("GPX_MOVING") ?
         delays >= 1 && delays != 3 && delays != 9 :
-        delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY") || delays <= 10) && delays != 3;
+        delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY") || delays <= (std::getenv("GPX_DISTANT") ? 11u : 10u)) && delays != 3;
 #else
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #endif
