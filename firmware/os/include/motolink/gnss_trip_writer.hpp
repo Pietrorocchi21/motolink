@@ -199,6 +199,9 @@ class GnssTripWriter {
     return true;
   }
 
+  // SD worker only. STOP may switch to draining before the file is closed.
+  bool writer_file_open() const { return file_open_; }
+
   // Same owner as service_one. On sync failure Storage discards its
   // open slot; surface failure now rather than waiting to append again.
   bool sync_open_log() {

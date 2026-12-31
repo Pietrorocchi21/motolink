@@ -1273,6 +1273,13 @@ PYJOINT
     diff -u "$tmp/batch-loss.expected" "$tmp/batch-loss.jsonl"
     cmp "$tmp/ordinary-logs/gnss_11000.bin" "$tmp/$profile/logs/gnss_11000.bin"
     mv "$tmp/$profile/logs" "$tmp/batched-logs"
+    # The writer stays open during the GNSS gap. No optional FAT refresh
+    # between points, then a fresh capacity sample after closing.
+    TRIP_QUIET=1 "$tmp/console_app" > "$tmp/quiet.jsonl"
+    grep -Fxq '{"storage_capacity":"stale","cached":true}' "$tmp/quiet.jsonl"
+    grep -Fxq '{"gnss_trip":"saved","file":"gnss_11000.bin","dropped":0}' "$tmp/quiet.jsonl"
+    grep -Fxq '{"free_bytes":2048,"total_bytes":17179869184,"cached":true}' "$tmp/quiet.jsonl"
+    mv "$tmp/$profile/logs" "$tmp/quiet-logs"
     mv "$tmp/ordinary-logs" "$tmp/$profile/logs"
     "$tmp/console_app" capacity-age > "$tmp/capacity-age.jsonl"
     python3 -B - "$tmp/capacity-age.jsonl" <<'PYCAPACITY'

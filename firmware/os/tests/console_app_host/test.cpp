@@ -613,6 +613,7 @@ int uart_read_bytes(int port, void* dst, unsigned cap, int wait) {
   if (port == UART_NUM_1) {
     assert(gps_installed && cap == 128 && wait == 0 && next_gps_read < read_count);
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
+    if (std::getenv("TRIP_QUIET") && next_gps_read >= 14) { ++next_gps_read; return 0; }
     if (test_trip_overflow) return overflow_gps(next_gps_read++, static_cast<char*>(dst), cap);
 #endif
 #ifdef OMNIRIQ_TEST_GNSS_IMU
@@ -653,6 +654,7 @@ int uart_read_bytes(int port, void* dst, unsigned cap, int wait) {
   const auto read = test_capacity_age ? (next_read == 3 ? bytes("STORAGE_CAPACITY\nSTORAGE_INFO\nPING\n") :
       next_read < 6 ? bytes("STORAGE_CAPACITY\n") : bytes("")) :
       test_trip_overflow ? overflow_console(next_read) :
+      std::getenv("TRIP_QUIET") && next_read == 15 ? bytes("STORAGE_CAPACITY\nGNSS_TRIP_STOP\nGNSS_TRIP_DISPLAY\n") :
       failure_fixture ? (next_read == 3 ? query : bytes("")) : input[next_read];
   ++next_read;
 #else
@@ -1243,7 +1245,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
   }
 #endif
   const bool fix = (delays >= 2 && delays <= 4) || (delays >= 7 && delays <= 9) ||
-                   (delays >= 11 && delays <= 18 && delays != 13)
+                   (delays >= 11 && delays <= 18 && delays != 13 && (!std::getenv("TRIP_QUIET") || delays < 13))
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
                    || (test_batch_loss && delays == 13)
 #endif

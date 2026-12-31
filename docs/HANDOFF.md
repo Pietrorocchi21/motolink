@@ -95,6 +95,29 @@ il digest ELF di BENCH_INFO con il manifesto della build scelta.
 
 ## Consultare i viaggi da USB
 
+Durante la registrazione asincrona il worker rinvia la richiesta di spazio
+libero FAT finché il file è aperto, anche quando mancano punti in coda.
+Il sync periodico resta attivo. Per controllare lo spazio usare
+`STORAGE_CAPACITY` prima del viaggio o dopo la chiusura e il successivo
+aggiornamento della cache. Da 3000 ms di età il campione risulta `stale`.
+`STORAGE_INFO` continua a restituire la cache senza indicarne l’età.
+
+Prova PC in `firmware/os` con `bash tests/run_bench_host.sh`, caso
+`TRIP_QUIET` di app_main. Nella pausa GNSS la chiamata a esp_vfs_fat_info
+al secondo simulato 14 passa da una a zero. STOP produce `saved` senza
+scarti e il worker aggiorna di nuovo lo spazio. Sul banco resta da misurare
+il costo effettivo di FAT e sync sulla microSD scelta.
+
+ESP-IDF 5.4.1, margini della partizione app in byte dopo la modifica
+
+- `gnss-sd-async` 299472
+- `gnss-sd-nav` 294768
+- `n16r8-async` 254112
+- `n16r8-ble` 110032
+- `n16r8-nav` 102336
+- `n16r8-gpx` 90080
+- `n16r8-lcd` 77936
+
 Nei profili sperimentali `n16r8-gpx` e `n16r8-lcd`, a registrazione conclusa
 e microSD montata, inviare `GNSS_TRIP_LIST` sulla console di banco.
 Dopo `{"trip_list":"queued"}` attendere le righe come
