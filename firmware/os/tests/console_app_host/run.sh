@@ -262,8 +262,8 @@ data = (logs / "gnss_0.bin").read_bytes()
 (logs / "gnss_3.bin").write_bytes(data[:-1])
 (logs / "other.bin").write_bytes(data)
 before = {p: p.read_bytes() for p in logs.iterdir()}
-def consult():
-    out = subprocess.check_output([app, "trip-overflow"], env=dict(os.environ, TRIP_LIST="1"),
+def consult(mode="1"):
+    out = subprocess.check_output([app, "trip-overflow"], env=dict(os.environ, TRIP_LIST=mode),
                                   text=True, stderr=subprocess.PIPE)
     return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
 
@@ -276,10 +276,27 @@ assert rows == [
 ], rows
 assert all(p.read_bytes() == raw for p, raw in before.items())
 assert set(logs.iterdir()) == set(before) | {logs / "gnss_15000.bin"}
+# Include explicit no-fix records across the worker's 16-record boundary.
+sys.path.insert(0, "tools")
+from export_gnss_log_v1 import GNSS_RECORD, HEADER
+import zlib
+header = list(HEADER.unpack_from(data))
+point = list(GNSS_RECORD.unpack_from(data, HEADER.size))
+assert point[6]
+body = b"".join(GNSS_RECORD.pack(i * 1000, *([0]*9 if i in (4,16) else point[1:]))
+                for i in range(18))
+header[3:] = [18, 0, 17000, zlib.crc32(body)]
+(logs / "gnss_4.bin").write_bytes(HEADER.pack(*header) + body)
 before = {p: p.read_bytes() for p in logs.iterdir()}
-rows = consult()
-assert sorted((r["trip_v1"], r["records"]) for r in rows if "trip_v1" in r) == [
-    ("gnss_0.bin", 5), ("gnss_15000.bin", 3)], rows
+rows = consult("detail")
+details = [r for r in rows if "trip_v1" in r]
+assert sorted(r["trip_v1"] for r in details) == ["gnss_0.bin", "gnss_15000.bin", "gnss_4.bin"], rows
+for r in details:
+    raw = before[logs / r["trip_v1"]]
+    quality = [entry[6] for entry in GNSS_RECORD.iter_unpack(raw[HEADER.size:])]
+    assert (r["records"], r["fixes"], r["no_fix_markers"]) == (
+        len(quality), sum(map(bool, quality)), quality.count(0)), rows
+assert {"trip_list":"done","rejected":2} in rows, rows
 assert rows[-1] == {"gnss_trip":"saved","file":"gnss_15000_1.bin","dropped":0}, rows
 assert all(p.read_bytes() == raw for p, raw in before.items())
 VERIFY_LIST

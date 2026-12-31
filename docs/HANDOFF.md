@@ -100,6 +100,14 @@ e microSD montata, inviare `GNSS_TRIP_LIST` sulla console di banco.
 Dopo `{"trip_list":"queued"}` attendere le righe come
 `{"trip_v1":"gnss_0.bin","records":5}` e infine
 `{"trip_list":"done","rejected":0}`. L’ordine è quello della directory.
+Per distinguere punti e interruzioni, usare invece `GNSS_TRIP_LIST DETAIL`.
+La stessa scansione aggiunge a ciascuna riga verificata `fixes` (qualità
+diversa da zero) e `no_fix_markers` (qualità zero). La somma dà `records`.
+Il caso sintetico da 18 record in app_main contiene 16 posizioni e due
+marcatori in blocchi di lettura diversi. Il conteggio non espone coordinate
+e non rileva eventuali pause prive di marcatore. Senza DETAIL la risposta
+resta invariata.
+
 Il numero nel nome è un uptime che può ripetersi dopo il riavvio.
 Usare il nome completo, compreso l’eventuale suffisso, per selezionare il
 file nella copia della scheda sul PC.
@@ -166,6 +174,18 @@ Questa strada incorpora la traccia in compilazione. Il GPX su microSD
 contiene solo geometria. Per più manovre senza ricompilare serve decidere
 come fornirle esplicitamente e associarle alla copia corretta. Nessuna
 direzione viene dedotta dalla geometria. `GPX_LOAD` resta a manovra singola.
+
+**Proposta da decidere per la microSD.** Preferire un file manovre separato
+per ogni GPX preparato, così il lettore della geometria può restare invariato.
+Verificare SHA-256 dei byte esatti del GPX, numero di punti, indici crescenti
+in intervallo e direzioni esplicite ammesse. Una riscrittura del GPX richiede
+un nuovo abbinamento. Il digest rileva scambi accidentali, senza autenticare
+la fonte. In alternativa GPX 1.1 consente `extensions` con namespace esterno
+nei punti. Un solo file riduce gli scambi, ma il lettore di banco richiede
+punti autocontenuti e altri editor possono perdere le estensioni.
+Restano da approvare versione, associazione allo slot, convenzione degli
+indici e gestione di dati assenti o discordanti. In caso di dubbio si propone
+di conservare la rotta attiva. Nessuna delle due opzioni è abilitata.
 
 A registratore fermo inviare `GPX_LIST`. Attendere `gpx_list=queued`,
 le dieci righe JSON con `gpx_slot` e `status`, poi `gpx_list=done`.

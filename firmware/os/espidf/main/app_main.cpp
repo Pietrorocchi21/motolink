@@ -737,13 +737,14 @@ void command(const char* line, uint32_t now, uint32_t modules) {
     else print_navigation_replay(now, motolink::NavigationLayout::minimap, true, true);
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
-  } else if (std::strcmp(line, "GNSS_TRIP_LIST") == 0) {
+  } else if (std::strcmp(line, "GNSS_TRIP_LIST") == 0 ||
+             std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gnss_trip_worker_unavailable\"}");
 #ifdef OMNIRIQ_WORKER_MOUNT
     else if (console_mount != Mount::ready)
       std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
 #endif
-    else if (local_request || !trip_list.request(async_trip)) std::puts("{\"error\":\"gnss_trip_busy\"}");
+    else if (local_request || !trip_list.request(async_trip, std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0)) std::puts("{\"error\":\"gnss_trip_busy\"}");
     else std::puts("{\"trip_list\":\"queued\"}");
   } else if (is_local_load(line) || !std::strcmp(line, "GPX_LIST")) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
