@@ -259,7 +259,15 @@ app, logs = sys.argv[1], Path(sys.argv[2])
 data = (logs / "gnss_0.bin").read_bytes()
 (logs / "gnss_1.part").write_bytes(data)
 (logs / "gnss_2.bin").write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
-(logs / "gnss_3.bin").write_bytes(data[:-1])
+# A truncated long trip must not consume the worker until the next START.
+sys.path.insert(0, "tools")
+from export_gnss_log_v1 import GNSS_RECORD, HEADER
+import zlib
+truncated = list(HEADER.unpack_from(data))
+payload = data[HEADER.size:] * 100
+truncated[3] = len(payload) // GNSS_RECORD.size
+truncated[-1] = zlib.crc32(payload)
+(logs / "gnss_3.bin").write_bytes(HEADER.pack(*truncated) + payload[:-1])
 (logs / "other.bin").write_bytes(data)
 before = {p: p.read_bytes() for p in logs.iterdir()}
 def consult(mode="1"):
@@ -276,10 +284,10 @@ assert rows == [
 ], rows
 assert all(p.read_bytes() == raw for p, raw in before.items())
 assert set(logs.iterdir()) == set(before) | {logs / "gnss_15000.bin"}
+# Only the three fresh fixes between the accepted START and STOP belong here.
+saved = (logs / "gnss_15000.bin").read_bytes()
+assert [r[0] for r in GNSS_RECORD.iter_unpack(saved[HEADER.size:])] == [16000, 17000, 18000]
 # Include explicit no-fix records across the worker's 16-record boundary.
-sys.path.insert(0, "tools")
-from export_gnss_log_v1 import GNSS_RECORD, HEADER
-import zlib
 header = list(HEADER.unpack_from(data))
 point = list(GNSS_RECORD.unpack_from(data, HEADER.size))
 assert point[6]

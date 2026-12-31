@@ -5,6 +5,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include "motolink/gnss_trip_writer.hpp"
 
 namespace motolink {
@@ -127,6 +128,12 @@ class BenchTripList {
       if (!std::fread(&header_, sizeof(header_), 1, file_) ||
           header_.magic != 0x4D4F544Cu || header_.version != 1 ||
           header_.entry_size != sizeof(GnssEntry) || !header_.entry_count) return row(false);
+      // ESP-IDF FatFS exposes the open file size without scanning its data.
+      // Fall back to streaming if unavailable or outside signed off_t range.
+      struct stat info{};
+      const uint64_t expected = sizeof(header_) + uint64_t(header_.entry_count) * sizeof(GnssEntry);
+      if (::fstat(::fileno(file_), &info) == 0 && info.st_size >= 0 &&
+          static_cast<uint64_t>(info.st_size) != expected) return row(false);
       coverage_ = {};
       markers_ = 0;
       remaining_ = header_.entry_count;

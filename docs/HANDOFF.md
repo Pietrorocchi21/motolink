@@ -115,8 +115,8 @@ ESP-IDF 5.4.1, margini della partizione app in byte dopo la modifica
 - `n16r8-async` 254112
 - `n16r8-ble` 110032
 - `n16r8-nav` 102336
-- `n16r8-gpx` 90080
-- `n16r8-lcd` 77936
+- `n16r8-gpx` 89968
+- `n16r8-lcd` 77840
 
 Nei profili sperimentali `n16r8-gpx` e `n16r8-lcd`, a registrazione conclusa
 e microSD montata, inviare `GNSS_TRIP_LIST` sulla console di banco.
@@ -172,6 +172,19 @@ certifica la continuità GPS. Con `trip_list_io` o senza `done` l’elenco
 è incompleto. Il tempo di lettura cresce con i dati presenti. Registrazione,
 finalizzazione e import GPX escludono la consultazione. Se occupato,
 attendere il completamento e ripetere esplicitamente il comando.
+
+Il worker confronta la dimensione del file aperto con quella dichiarata
+dall’intestazione V1 prima di leggere i blocchi. Se la dimensione manca,
+prosegue con la verifica sequenziale. La corrispondenza non sostituisce
+i controlli di CRC e fine file. In ESP-IDF 5.4.1 FatFS usa `f_size` per
+`fstat`. Un archivio valido lungo può comunque tenere occupato il worker.
+
+Prova PC da `firmware/os` con `bash tests/console_app_host/run.sh`.
+Nel caso VERIFY_LIST con 500 record dichiarati e un byte mancante,
+prima anche il secondo START era respinto. Ora la lista termina prima
+della seconda richiesta esplicita. Il viaggio successivo contiene i fix
+a 16, 17 e 18 secondi simulati, senza scarti né modifiche ai file precedenti.
+Questi istanti non misurano il tempo di accesso alla scheda.
 
 Da `firmware/os`, `bash tests/console_app_host/run.sh` usa il writer reale
 su filesystem temporaneo e verifica anche due viaggi, scarti, conflitti
