@@ -871,7 +871,7 @@ PYMAX
     mv "$tmp/$profile/logs" "$tmp/max-logs"
     objects=()
     if (( ${#sanitize[@]} )); then objects=(-save-temps=obj); fi
-    "${compile[0]}" "${objects[@]}" -DTEST_SOAK -Itests/lcd_host -DTEST_LOCAL_GPX -I"$tmp/local-route" -include cstdio "${compile[@]:1}" -o "$tmp/soak"
+    "${compile[0]}" "${objects[@]}" -DTEST_SOAK -Wl,--wrap=printf -Itests/lcd_host -DTEST_LOCAL_GPX -I"$tmp/local-route" -include cstdio "${compile[@]:1}" -o "$tmp/soak"
     if (( ${#sanitize[@]} )); then
       for obj in "$tmp"/soak-*.o "$tmp"/bt/*.o; do
         case "${obj##*/}" in
@@ -989,8 +989,9 @@ PYDETOUR
       mv "$tmp/$profile/logs" "$tmp/$boot-cycle-logs"
     done
     python3 -B tests/console_app_host/cycle.py "$tmp"
-    USB_SUMMARY=1 USB_BOOT_CASE=first USB_IMU_CYCLE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
+    SLOW_GROUP=1 USB_SUMMARY=1 USB_BOOT_CASE=first USB_IMU_CYCLE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
       "$tmp/soak" trip-overflow > "$tmp/summary.usb" 2> "$tmp/summary.events" || { tail "$tmp/summary.events"; exit 1; }
+    grep -Fxq 'group read lag 0 ms' "$tmp/summary.events"
     python3 -B tests/console_app_host/summary.py "$tmp"
     USB_TIMELINE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
       "$tmp/soak" trip-overflow > "$tmp/time.usb" 2> "$tmp/time.events" || { tail "$tmp/time.events"; exit 1; }

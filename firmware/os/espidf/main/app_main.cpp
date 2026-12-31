@@ -659,32 +659,34 @@ void print_json_status(uint32_t now, uint32_t modules) {
   std::fflush(stdout);
 }
 
-void print_imu_stats() {
+void print_imu_stats(const decltype(imu_telemetry)& stats = imu_telemetry) {
   std::printf("{\"valid_samples\":%lu,\"gyro_range_drops\":%lu,\"notify_queued\":%lu}\n",
-      static_cast<unsigned long>(imu_telemetry.valid_samples), static_cast<unsigned long>(imu_telemetry.gyro_range_drops),
-      static_cast<unsigned long>(imu_telemetry.notify_queued));
+      static_cast<unsigned long>(stats.valid_samples), static_cast<unsigned long>(stats.gyro_range_drops),
+      static_cast<unsigned long>(stats.notify_queued));
 }
 
 #if CONFIG_MOTOLINK_IMU_POLL_STATS
-void print_notify_stats() {
+void print_notify_stats(const decltype(imu_notify_stats)& stats = imu_notify_stats) {
   std::printf("{\"notify_queued\":%lu,\"not_connected\":%lu,\"not_subscribed\":%lu,"
               "\"congested\":%lu,\"stack_rejected\":%lu,\"unavailable\":%lu}\n",
-              static_cast<unsigned long>(imu_notify_stats.queued), static_cast<unsigned long>(imu_notify_stats.not_connected),
-              static_cast<unsigned long>(imu_notify_stats.not_subscribed), static_cast<unsigned long>(imu_notify_stats.congested),
-              static_cast<unsigned long>(imu_notify_stats.stack_rejected), static_cast<unsigned long>(imu_notify_stats.unavailable));
+              static_cast<unsigned long>(stats.queued), static_cast<unsigned long>(stats.not_connected),
+              static_cast<unsigned long>(stats.not_subscribed), static_cast<unsigned long>(stats.congested),
+              static_cast<unsigned long>(stats.stack_rejected), static_cast<unsigned long>(stats.unavailable));
 }
 
-void print_poll_stats() {
+void print_poll_stats(const decltype(imu_poll_stats)& stats = imu_poll_stats) {
   std::printf("{\"attempts\":%lu,\"valid\":%lu,\"not_ready\":%lu,\"read_failed\":%lu,"
               "\"temperature_invalid\":%lu,\"inactive\":%lu}\n",
-              static_cast<unsigned long>(imu_poll_stats.attempts), static_cast<unsigned long>(imu_poll_stats.valid),
-              static_cast<unsigned long>(imu_poll_stats.not_ready), static_cast<unsigned long>(imu_poll_stats.read_failed),
-              static_cast<unsigned long>(imu_poll_stats.temperature_invalid), static_cast<unsigned long>(imu_poll_stats.inactive));
+              static_cast<unsigned long>(stats.attempts), static_cast<unsigned long>(stats.valid),
+              static_cast<unsigned long>(stats.not_ready), static_cast<unsigned long>(stats.read_failed),
+              static_cast<unsigned long>(stats.temperature_invalid), static_cast<unsigned long>(stats.inactive));
 }
 
 #endif
 
-void command(const char* line, uint32_t now, uint32_t modules) {
+template <typename Poll>
+void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_imu_if_due) {
+  (void)poll_imu_if_due;
   const auto nav = gnss.navigation(now);
   const auto& imu_sample = last_imu_sample;
 
@@ -944,11 +946,16 @@ void command(const char* line, uint32_t now, uint32_t modules) {
     print_poll_stats();
 #if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
   } else if (std::strcmp(line, "BENCH_IMU_GROUP") == 0) {
-    // All three counters belong to this loop. Keep the two actual poll reads.
-    print_poll_stats();
-    print_imu_stats();
-    print_notify_stats();
-    print_poll_stats();
+    // Preserve the request boundary even if the due poll changes delivery state.
+    const auto before = imu_poll_stats;
+    const auto samples = imu_telemetry;
+    const auto notifications = imu_notify_stats;
+    const auto after = imu_poll_stats;
+    poll_imu_if_due();
+    print_poll_stats(before);
+    print_imu_stats(samples);
+    print_notify_stats(notifications);
+    print_poll_stats(after);
 #endif
 #endif
 #if CONFIG_MOTOLINK_BENCH_STACK_STATS
@@ -1214,6 +1221,38 @@ extern "C" void app_main() {
     report_async_trip(now);
     if (async_trip.recording()) trip_badge.accepted();
 #endif
+    // A grouped diagnostic reply can occupy UART0 beyond a poll deadline.
+    // Both call sites use the same tick and last_module_update guard.
+    const auto poll_imu_if_due = [&]() {
+      if (now - last_module_update >= motolink::imu_bench_poll_ms) {
+        if (imu_online) {
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+          motolink::bench_imu_timing().begin(esp_timer_get_time());
+#endif
+          last_imu_sample = imu.read(now);
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+          motolink::bench_imu_timing().end();
+#endif
+#if CONFIG_MOTOLINK_IMU_POLL_STATS
+          imu_poll_seen = true;
+          imu_poll_stats.count(imu.last_read_state());
+#endif
+          // A pause during acquisition can outlive the same freshness window
+          // used by the console. Keep the valid read, but do not queue stale data.
+          if (last_imu_sample.valid && !motolink::imu_sample_is_fresh(last_imu_sample, now_ms())) {
+            ++imu_telemetry.valid_samples;
+          } else {
+#if CONFIG_MOTOLINK_IMU_POLL_STATS
+            imu_notify_stats.count(imu_telemetry.publish(last_imu_sample, ble));
+#else
+            imu_telemetry.publish(last_imu_sample, ble);
+#endif
+          }
+        }
+        last_module_update = now;
+      }
+    };
+
     // Console input
     if (console_ready) {
       console.expire(now);
@@ -1236,7 +1275,9 @@ extern "C" void app_main() {
       } else {
         for (int i = 0; i < received; ++i) {
           switch (console.feed(bytes[i], now)) {
-            case motolink::ConsoleLine::Result::ready: command(console.text(), now, modules); break;
+            case motolink::ConsoleLine::Result::ready:
+              command(console.text(), now, modules, poll_imu_if_due);
+              break;
             case motolink::ConsoleLine::Result::invalid:
               std::printf("{\"error\":\"invalid_line\"}\n");
               std::fflush(stdout);
@@ -1255,35 +1296,7 @@ extern "C" void app_main() {
     gnss_trip.offer(gnss, now);
     gnss_trip.write_next();
 #endif
-    // Periodic module updates
-    if (now - last_module_update >= motolink::imu_bench_poll_ms) {
-      if (imu_online) {
-#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
-        motolink::bench_imu_timing().begin(esp_timer_get_time());
-#endif
-        last_imu_sample = imu.read(now);
-#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
-        motolink::bench_imu_timing().end();
-#endif
-#if CONFIG_MOTOLINK_IMU_POLL_STATS
-        imu_poll_seen = true;
-        imu_poll_stats.count(imu.last_read_state());
-#endif
-        // A pause during acquisition can outlive the same freshness window
-        // used by the console. Keep the valid read, but do not queue stale data.
-        if (last_imu_sample.valid && !motolink::imu_sample_is_fresh(last_imu_sample, now_ms())) {
-          ++imu_telemetry.valid_samples;
-        } else {
-#if CONFIG_MOTOLINK_IMU_POLL_STATS
-          imu_notify_stats.count(imu_telemetry.publish(last_imu_sample, ble));
-#else
-          imu_telemetry.publish(last_imu_sample, ble);
-#endif
-        }
-      }
-      // BLE and CAN updated in board_update
-      last_module_update = now;
-    }
+    poll_imu_if_due();
 
     // Acquisition can outlast the fix. Check freshness at presentation time.
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE

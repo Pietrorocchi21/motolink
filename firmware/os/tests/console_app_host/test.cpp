@@ -687,6 +687,21 @@ int esp_task_wdt_reset() { ++resets; return 0; }
 #if defined(OMNIRIQ_TEST_GNSS_ACTIVE) && !defined(OMNIRIQ_TEST_IMU)
 static unsigned paused_after_read;
 #endif
+#ifdef TEST_SOAK
+#include <cstdarg>
+static unsigned delayed_tick;
+extern "C" int __wrap_printf(const char* format, ...) {
+  if (!delayed_tick && delays == 24 && std::getenv("SLOW_GROUP") && std::strstr(format, "\"attempts\"")) {
+    delayed_tick = delays;
+    std::fprintf(stderr, "simulated UART delay 250 ms\n");
+  }
+  va_list args;
+  va_start(args, format);
+  const int result = std::vprintf(format, args);
+  va_end(args);
+  return result;
+}
+#endif
 std::int64_t esp_timer_get_time() {
 #if defined(OMNIRIQ_TEST_IMU)
   // Keep the first 15 iterations intact, then sample at each 100 ms
@@ -698,6 +713,7 @@ std::int64_t esp_timer_get_time() {
   if (test_capacity_age) return (UINT32_MAX - 1500LL + delays * 1000LL) * 1000LL;
 #endif
 #ifdef TEST_SOAK
+  if (delayed_tick && delayed_tick == delays) return delays * 1000000LL + 250000;
   if (std::getenv("WRAP_MS")) return ((1LL << 32) - 85000 + delays * 1000LL) * 1000LL;
 #endif
   // Cross the fix deadline inside poll 9. Keep the next loop monotonic.
@@ -1079,6 +1095,10 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
 ImuSample Imu::read(uint32_t now) {
   assert(!std::getenv("BOOT_IMU_FAIL"));
+#ifdef TEST_SOAK
+  if (delays == 24 && std::getenv("SLOW_GROUP"))
+    std::fprintf(stderr, "group read lag %u ms\n", unsigned(esp_timer_get_time() / 1000 - now));
+#endif
 #ifdef TEST_PANEL_FRAME
   uint64_t us = esp_timer_get_time();
   assert(bench_imu_timing().read([&] { return us; }, [&] { us += 40; return 0; }) == 0);

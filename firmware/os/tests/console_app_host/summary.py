@@ -24,13 +24,23 @@ def check(path, code, *extra):
     return report
 
 
+assert "simulated UART delay 250 ms" in (root / "summary.events").read_text()
 positive = check(source, 0)
 assert positive["zero_minimum"] and positive["memory_drop_bytes"]["min_free_internal_heap_bytes"] == 22222
 assert positive["gatt_accepts"]["offline"] == 0
 rows = source.read_bytes().splitlines()
+# Compare all four complete counter groups to the unblocked individual commands.
+baseline = (root / "first.cycle").read_bytes().splitlines()
+groups = [baseline[i+1:i+5] for i, line in enumerate(baseline)
+          if b"elf_sha256" in line and i and b"boot_id" in baseline[i-1]]
+assert groups == [rows[i:i+4] for i in (2, 10, 17, 25)]
 original = rows.copy()
 bad = root / "mixed.usb"
 bad.write_bytes(b"\n".join(rows[:-1]))
+assert set(check(bad, 1)["checks"].values()) == {"unknown"}
+# Lose the last poll row of group one, keeping the next three groups intact.
+assert json.loads(rows[2]) == json.loads(rows[5])
+bad.write_bytes(b"\n".join(rows[:5] + rows[6:]))
 assert set(check(bad, 1)["checks"].values()) == {"unknown"}
 marker = json.loads(rows[-1])
 marker["boot_id"] = "e"*32 if marker["boot_id"] != "e"*32 else "d"*32

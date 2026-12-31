@@ -281,9 +281,21 @@ USB senza file aggiuntivi, 1 indica risultati mancanti o negativi, 2 un errore d
 Nei cicli USB con marcatori, un numero di tentativi IMU incompatibile con
 il periodo minimo di 100 ms lascia la riconnessione non verificata. Il
 controllo usa gli estremi esterni delle finestre e non misura la cadenza fisica.
-La suite host verifica il gruppo con il validatore USB esistente su dati
-sintetici. Al banco controllare il tempo di emissione delle quattro righe
-e la continuità dei campioni durante la cattura.
+Il gruppo conserva i contatori al momento della richiesta. Se la lettura
+IMU è già dovuta, app_main la esegue prima di stampare il gruppo, una sola
+volta nel giro. Il GNSS è già stato servito da board_update. In
+`bash tests/console_app_host/run.sh` un ritardo sintetico di 250 ms alla
+prima stampa aggiungeva 250 ms alla lettura IMU del giro, ora aggiunge
+0 ms. Il test confronta le quattro righe di ogni gruppo con i comandi
+singoli. Una riga mancante rende la cattura inconcludente, da ripetere
+senza ricostruire i contatori.
+
+L’uscita resta sincrona. Una FIFO piena può ancora ritardare il giro
+successivo e le stampe precedenti al gruppo possono ritardare quello
+corrente. UART0 a 115200 senza controllo di flusso non dimostra che un
+lettore PC lento blocchi la scheda. Al banco confrontare intervalli fra
+poll IMU e scarti GNSS con e senza cattura, controllando le righe perse
+anche lato PC.
 La memoria riguarda la coerenza dei minimi di stack principale e heap interno.
 Controllare separatamente `zero_minimum` e i cali in byte. Nessuna soglia
 di sicurezza è certificata. La ricezione iPhone richiede una prova indipendente.
