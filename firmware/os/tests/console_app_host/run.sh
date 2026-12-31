@@ -609,6 +609,18 @@ assert [[p.get("lat") for p in s] for s in segments] == [["45.0002500"], ["45.00
 print("PASS: integrated local GPX, explicit left turn, saved V1 and separate track segments")
 PYLOCAL
     mv "$tmp/$profile/logs" "$tmp/local-logs"
+    FINAL_LEG=1 RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/final.out" 2> "$tmp/final.events"
+    grep '^DEMO ' "$tmp/final.events" > "$tmp/final.frames"
+    diff -u "$tmp/final.frames" - <<'FINAL'
+DEMO route left 84 m
+DEMO RGB565 arrow a27ec80b
+DEMO route none 0 m
+DEMO RGB565 arrow 790042e9
+DEMO RGB565 arrow b5eb5eb9
+DEMO RGB565 arrow b0c9d659
+DEMO RGB565 arrow 790042e9
+FINAL
+    mv "$tmp/$profile/logs" "$tmp/final-logs"
     # Last fix at 7 s. A pause in poll 9 crosses the 10 s guidance deadline.
     FIX_EXPIRES_DURING_READ=1 RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/expired.out" 2> "$tmp/expired.events" || { tail -20 "$tmp/expired.events"; exit 1; }
     grep -E "^(DEMO route|GATT accepted 10011)" "$tmp/expired.events" | tail -2 | diff -u <(printf "DEMO route none 0 m\nGATT accepted 10011\n") -

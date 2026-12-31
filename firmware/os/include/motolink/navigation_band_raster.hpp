@@ -60,6 +60,9 @@ class NavigationBandRaster {
         case NavigationFrameStatus::gps_missing:
           label = literal("ATTESA"); detail = literal("GPS");
           break;
+        case NavigationFrameStatus::final_leg:
+          label = literal("TRATTO"); detail = literal("FINALE");
+          break;
         case NavigationFrameStatus::arrived:
           label = literal("FINE"); detail = literal("ROTTA");
           break;

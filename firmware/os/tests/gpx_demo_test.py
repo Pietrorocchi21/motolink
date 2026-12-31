@@ -135,7 +135,8 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
   Nmea rx;
   GnssDemoRoute demo;
   uint32_t now = 0;
-  Pixels gps, checking, outside, arrival;
+  Pixels gps, checking, outside, arrival, final_leg;
+  bool expect_final_leg = false;
   bool expect_arrival = false;
   bool expect_outside = false;
   std::string previous, latest;
@@ -167,12 +168,13 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
     if (turn == TurnCue::none) {
       const bool lost = position[0] == 'V';
       const auto expected = lost ? NavigationFrameStatus::gps_missing :
+          expect_final_leg ? NavigationFrameStatus::final_leg :
           expect_arrival ? NavigationFrameStatus::arrived :
           expect_outside ? NavigationFrameStatus::off_route : NavigationFrameStatus::matching;
       assert(a.status == expected);
       const auto pixels = raster(a, demo.geometry());
       assert(pixels == raster(b, demo.geometry()));
-      auto& reference = lost ? gps : expect_arrival ? arrival : expect_outside ? outside : checking;
+      auto& reference = lost ? gps : expect_final_leg ? final_leg : expect_arrival ? arrival : expect_outside ? outside : checking;
       if (reference.empty()) reference = pixels;
       assert(reference == pixels);
       assert(!a.arc_visible && !b.arc_visible && !a.minimap_opacity && !b.minimap_opacity);
@@ -187,6 +189,11 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
     assert(a.minimap_opacity == b.minimap_opacity);
     assert(make_map_slice(settled.update(rx, now + 260), demo.geometry(), slice));
   };
+  auto final_sample = [&](const char* position) {
+    expect_final_leg = true;
+    sample(position, TurnCue::none, 0, 0);
+    expect_final_leg = false;
+  };
   if (loop) {
     // A jump from one terminal fix is insufficient.
     const char* seam = "A,0000.000,N,00000.000,E,1,0,230324";
@@ -196,10 +203,10 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
       sample("A,0000.030,N,00000.018,E,1,90,230324", TurnCue::right, 23, 2);
       sample("A,0000.012,N,00000.030,E,1,180,230324", TurnCue::right, 23, 3);
     }
-    sample("A,0000.000,N,00000.012,E,1,270,230324", TurnCue::none, 0, 0);
+    final_sample("A,0000.000,N,00000.012,E,1,270,230324");
     const auto approach_loop = [&]() {
-      sample("A,0000.000,N,00000.0042,E,12,270,230324", TurnCue::none, 0, 0);
-      sample("A,0000.000,N,00000.002,E,12,270,230324", TurnCue::none, 0, 0);
+      final_sample("A,0000.000,N,00000.0042,E,12,270,230324");
+      final_sample("A,0000.000,N,00000.002,E,12,270,230324");
     };
     if (interrupted) {
       sample(seam, TurnCue::none, 0, 0);
@@ -315,22 +322,22 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
   sample("A,0000.054,N,00000.072,E,14,0,230324", TurnCue::right, 12, 8);
   const char* approach = "A,0000.060,N,00000.090,E,1,90,230324";
   const char* end = "A,0000.060,N,00000.096,E,1,90,230324";
-  sample(approach, TurnCue::none, 0, 0);
+  final_sample(approach);
   if (interrupted) {
     sample("V,,,,,,,230324,,,N", TurnCue::none, 0, 0);
     // A lone terminal projection after GPS loss is insufficient.
     sample(end, TurnCue::none, 0, 0);
-    sample(approach, TurnCue::none, 0, 0);
+    final_sample(approach);
     // The corner is ambiguous and breaks the evidence of progression.
     sample("A,0000.060,N,00000.072,E,1,90,230324", TurnCue::none, 0, 0);
     sample(end, TurnCue::none, 0, 0);
-    sample(approach, TurnCue::none, 0, 0);
+    final_sample(approach);
   }
   expect_arrival = true;
   sample(end, TurnCue::none, 0, 0);
   sample(end, TurnCue::none, 0, 0);
   expect_arrival = false;
-  assert(arrival != checking);
+  assert(arrival != checking && final_leg != arrival && final_leg != checking && final_leg != gps);
   if (interrupted) assert(arrival != gps && arrival != outside);
   // A delayed RMC keeps the receiver current without refreshing the route match.
   now += 2500;
@@ -344,7 +351,7 @@ void replay(bool interrupted, int loop = 0, bool detour = false) {
     assert(raster(expired, demo.geometry()) == checking);
     demo.toggle_layout();
   }
-  sample(approach, TurnCue::none, 0, 0);
+  final_sample(approach);
   expect_arrival = true;
   sample(end, TurnCue::none, 0, 0);
   expect_arrival = false;

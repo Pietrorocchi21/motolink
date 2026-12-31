@@ -90,6 +90,9 @@ class GnssDemoRoute {
     if (now - last_sample_ >= freshness_ms) return frame;
     if (confirmed_outside_ && frame.status == NavigationFrameStatus::matching)
       frame.status = NavigationFrameStatus::off_route;
+    if ((finish_ == Finish::approach || finish_ == Finish::closing) &&
+        frame.status == NavigationFrameStatus::matching)
+      frame.status = NavigationFrameStatus::final_leg;
     if (finish_ == Finish::arrived && frame.status == NavigationFrameStatus::matching)
       frame.status = NavigationFrameStatus::arrived;
     return frame;

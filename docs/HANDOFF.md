@@ -117,6 +117,15 @@ restituisce `usb_command: null`. La [copia DEMO.GPX](OMNIRIQ_NAV.md#preparare-de
 La verifica del [pattern LCD](../firmware/os/ESP_LCD_BRIDGE.md#first-panel-check-before-enabling-the-bridge)
 controlla i byte generati sul PC. Restano da verificare sul pannello colori e orientamento.
 
+Dopo l’ultima svolta il quadrante distingue il [tratto finale](OMNIRIQ_NAV.md#fine-della-rotta-locale)
+dall’attesa di una posizione affidabile. Da `firmware/os`, `bash tests/run_bench_host.sh`
+riproduce in `app_main` la sequenza sintetica `FINAL_LEG` con `demo_track.gpx`.
+Il fotogramma RGB565 sul segmento finale passa da `751f3d6f` (verifica posizione)
+a `b5eb5eb9` (tratto finale), prima di `b0c9d659` (fine rotta).
+Il replay controlla anche entrambe le viste su un anello. Al banco resta da
+verificare se il ricevitore fornisce un fix interno su segmenti finali corti
+e se il testo è leggibile sul pannello.
+
 ## Primo banco n16r8-nav con una cattura USB
 
 Da `firmware/os` usare il manifest privato della build attesa e il suo

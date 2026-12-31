@@ -14,6 +14,7 @@ static const char* status_name(motolink::NavigationFrameStatus status) {
     case Status::unavailable: return "unavailable";
     case Status::idle: return "idle";
     case Status::off_route: return "off_route";
+    case Status::final_leg: return "final_leg";
     case Status::arrived: return "arrived";
   }
   return "unknown";
