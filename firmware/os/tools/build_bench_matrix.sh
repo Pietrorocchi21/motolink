@@ -2,6 +2,10 @@
 # Compile and verify bench profiles; never flashes or accesses a device.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -n ${IDF_TARGET:-} && $IDF_TARGET != esp32s3 ]]; then
+  printf 'Unsupported IDF_TARGET=%q. Use IDF_TARGET=esp32s3 or unset IDF_TARGET.\n' "$IDF_TARGET" >&2
+  exit 2
+fi
 command -v idf.py >/dev/null || { echo 'Load ESP-IDF 5.4.1 first.' >&2; exit 1; }
 version="$(idf.py --version)"
 [[ "$version" == 'ESP-IDF v5.4.1' ]] || { printf 'Expected ESP-IDF v5.4.1, got %s\n' "$version" >&2; exit 1; }

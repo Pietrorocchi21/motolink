@@ -18,6 +18,17 @@ if [[ ${1:-} == --imu-delivery ]]; then
   bash tools/build_bench_matrix.sh --keep-imu "$dest"
   check=(python3 -B tools/bench_manifest.py imu "$rev" "$dest/manifest.json" --imu-artifacts "$dest")
   "${check[@]}" >/dev/null
+  # Reject an inherited target before invoking even the SDK version check.
+  (
+    idf.py() { touch "$out/sdk-called"; return 1; }
+    export -f idf.py
+    if IDF_TARGET=esp32 bash tools/build_bench_matrix.sh --keep-imu "$out/rejected" >"$out/result" 2>"$out/error"; then
+      exit 1
+    fi
+    grep -q 'IDF_TARGET=esp32.*IDF_TARGET=esp32s3' "$out/error"
+    [[ ! -e "$out/sdk-called" && ! -e "$out/rejected" && ! -s "$out/result" ]]
+  )
+  "${check[@]}" >/dev/null
   if bash tools/build_bench_matrix.sh --keep-imu "$dest" 2>"$out/error"; then exit 1; fi
   grep -q 'expected a new directory' "$out/error"
   for name in motolink.bin motolink.elf bootloader/bootloader.bin partition_table/partition-table.bin; do

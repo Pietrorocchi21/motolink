@@ -30,6 +30,11 @@ attivo, dalla radice usare `bash firmware/os/tools/build_bench_matrix.sh PROFILO
 | Isolamento di moduli N16R8 | `n16r8-async`, `n16r8-ble` |
 | Prove separate di moduli e navigazione | `sd`, `gnss`, `gnss-demo`, `gnss-imu`, `gnss-imu-nav`, `gnss-sd`, `gnss-sd-async`, `gnss-sd-nav` |
 
+La matrice richiede ESP32-S3. Se la shell eredita un altro target, lo
+rifiuta prima di invocare ESP-IDF. Per la sola build corrente anteporre
+`IDF_TARGET=esp32s3` al comando Bash. Il pacchetto precedente resta verificabile
+con la revisione originale.
+
 Per il banco minimo compilare dalla radice con
 `bash firmware/os/tools/build_bench_matrix.sh imu`. Per impostazione predefinita la matrice verifica la compilazione e
 elimina i binari temporanei. Per identificare la scheda serve il rapporto JSON
