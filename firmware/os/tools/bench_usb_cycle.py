@@ -7,6 +7,10 @@ from bench_memory import compare_memory
 from compare_imu_snapshots import unique_keys
 
 
+class PollIntervalError(ValueError):
+    """The firmware cannot poll this many times between the markers."""
+
+
 class PhoneIntervalError(ValueError):
     """Safe diagnostic without any capture path or raw values."""
 
@@ -64,6 +68,8 @@ def summarize(raw, manifest, report_bytes, imu_report, phone_values=None):
     snapshots = [encode(group[:6] + group[-1:]) for group in groups]
     try:
         imu = imu_report(manifest, report_bytes, snapshots, True, True)["imu"]
+    except PollIntervalError as exc:
+        return dict(result, reason=str(exc))
     except ValueError:
         return dict(result, reason="inconsistent or insufficient IMU and notification counters")
     result["gatt_accepts"] = imu["gatt_accepts"]

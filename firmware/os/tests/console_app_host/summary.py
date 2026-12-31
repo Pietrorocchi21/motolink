@@ -65,3 +65,16 @@ paired = check(source, 0, *args)
 assert paired["phone_values"] == dict(consistent=True, source_verified=False,
                                       timing_checked=True, packets=[2, 2])
 assert paired["gatt_accepts"] == positive["gatt_accepts"]
+
+# Keep the actual app_main counters but splice in a second group only 1 ms
+# after the first. Several poll attempts cannot fit between those markers.
+fast = [json.loads(line) for line in source.read_bytes().splitlines()]
+assert fast[10]["attempts"] - fast[2]["attempts"] > 1
+for index in (8, 14):
+    fast[index]["uptime_ms"] = fast[7]["uptime_ms"] + 1
+bad.write_text("\n".join(map(json.dumps, fast)))
+impossible = check(bad, 1)
+assert impossible["checks"]["gatt_reconnect"] == "unknown"
+assert impossible["checks"]["memory_readings"] == "verified"
+assert impossible["reason"] == "IMU attempts exceed USB time window"
+print("PASS: impossible poll count cannot confirm a GATT reconnection")

@@ -141,6 +141,9 @@ python3 -B tools/bench_manifest.py n16r8-nav "$COMMIT" manifest.json --usb-cycle
 `verified` indica evidenza coerente per la singola voce, `failed` un controllo
 fallito e `unknown` prove insufficienti. Il codice 0 riguarda solo le verifiche
 USB senza file aggiuntivi, 1 indica risultati mancanti o negativi, 2 un errore di input o manifest.
+Nei cicli USB con marcatori, un numero di tentativi IMU incompatibile con
+il periodo minimo di 100 ms lascia la riconnessione non verificata. Il
+controllo usa gli estremi esterni delle finestre e non misura la cadenza fisica.
 La memoria riguarda la coerenza dei minimi di stack principale e heap interno.
 Controllare separatamente `zero_minimum` e i cali in byte. Nessuna soglia
 di sicurezza è certificata. La ricezione iPhone richiede una prova indipendente.

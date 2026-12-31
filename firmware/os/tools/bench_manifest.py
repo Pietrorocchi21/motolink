@@ -62,6 +62,14 @@ def imu_report(data, report_bytes, snapshots, cycle, require_notify, phone_value
                 sum(counters.values()) + stats["gyro_range_drops"] != stats["valid_samples"]):
             raise ValueError("inconsistent notification evidence")
     if cycle:
+        # app_main records now after each attempt, without catch-up polling.
+        # Use outer bounds and allow one attempt at the first marker.
+        from bench_usb_cycle import PollIntervalError
+        for j, (_, end) in enumerate(times):
+            for i in range(j):
+                attempts = readings[j][0]["attempts"] - readings[i][0]["attempts"]
+                if (attempts - 1) * 100 > end - times[i][0]:  # imu_bench_poll_ms
+                    raise PollIntervalError("IMU attempts exceed USB time window")
         from check_bench_usb import compare as check_usb
         pattern = check_usb([json.dumps(stats) for _, stats in readings])
         connected_again = (pattern["gatt_pattern"] and
