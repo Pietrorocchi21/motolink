@@ -133,6 +133,30 @@ with tempfile.TemporaryDirectory() as folder:
             blank = sheet.crop((0, 240, 240, 480))
             assert all(color not in guidance_colors for _, color in blank.getcolors(57600))
         preview.unlink()
+        demo = [*verify[:3], root / "tests/demo_left.gpx", *turn, "--preview", preview]
+        for rmc in ("120001,A,4500.015", "120002,A,4500.036", "120003,A,4500.051"):
+            body = f"GNRMC,{rmc},N,01000.000,E,1,0,230324"
+            checksum = 0
+            for byte in body.encode():
+                checksum ^= byte
+            demo.extend(["--rmc", f"${body}*{checksum:02X}"])
+        expected = json.loads(subprocess.check_output(demo))
+        with Image.open(preview) as strip:
+            arrow = strip.copy()
+        preview.unlink()
+        paired = json.loads(subprocess.check_output(demo + ["--both-views"]))
+        assert paired == expected
+        assert [(f["turn"], f["meters"]) for f in paired["simulated_frames"]] == [
+            ("left", 84), ("left", 45), ("left", 17)]
+        with Image.open(preview) as sheet:
+            assert sheet.size == (480, 750)
+            assert sheet.crop((0, 30, 240, 750)).tobytes() == arrow.tobytes()
+            for y in (30, 270, 510):
+                a = sheet.crop((0, y, 240, y+240))
+                b = sheet.crop((240, y, 480, y+240))
+                assert a.crop((0, 0, 240, 170)).tobytes() == b.crop((0, 0, 240, 170)).tobytes()
+                assert a.tobytes() != b.tobytes()
+        preview.unlink()
         print("PASS: session replay, ambiguous vertex and pixel comparison")
     assert source.read_bytes() == before and list(source.parent.iterdir()) == [source]
 print("PASS: offline maneuver indices and chainage, distinct USB capability")

@@ -53,9 +53,13 @@ int main(int argc, char** argv) {
   }
   if (argc == 2) return 0;
   std::ofstream pixels(argv[2], std::ios::binary);
+  const bool map = std::string(argv[3]) == "--minimap";
+  if (map) session.toggle_layout();
+  const int first = map ? 4 : 3;
+  if (first >= argc) return 2;
   Nmea rx;
-  for (int i = 3; i < argc; ++i) {
-    const unsigned now = (i - 2) * 500;
+  for (int i = first; i < argc; ++i) {
+    const unsigned now = (i - first + 1) * 500;
     for (char ch : std::string(argv[i]) + "\r\n") rx.feed(ch, now);
     const auto fix = rx.navigation(now);
     // Each sentence gets a distinct nonzero tick. A previous V cannot excuse a bad line.

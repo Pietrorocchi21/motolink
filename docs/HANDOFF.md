@@ -144,6 +144,29 @@ prosegue verso est. Il test host `bench_route_session_test.cpp` controlla
 la geometria, il fix nuovo, la freccia sinistra a 84 m e la minimappa
 di avvicinamento fino alla svolta.
 
+Su PC con Pillow, da `firmware/os`, salvare il confronto sintetico
+delle due viste in un nuovo PNG esterno al checkout.
+
+```bash
+out=$(mktemp -d)
+python3 -B tools/preflight_gpx.py tests/demo_left.gpx --turn 3:left --both-views \
+  --preview "$out/left.png" \
+  --rmc '$GNRMC,120001,A,4500.015,N,01000.000,E,1,0,230324*00' \
+  --rmc '$GNRMC,120002,A,4500.036,N,01000.000,E,1,0,230324*02' \
+  --rmc '$GNRMC,120003,A,4500.051,N,01000.000,E,1,0,230324*02'
+echo "$out/left.png"
+```
+
+I pixel 240×240 del renderer mostrano 84, 45 e 17 m. La minimappa
+termina al punto della manovra. Con `--turn 2:straight --turn 3:left`
+e un altro file di uscita si vede prima dritto a 28 m e poi sinistra
+a 45 m. Anche la build ESP-IDF 5.4.1 accetta entrambe le istruzioni
+con `bash tools/build_bench_matrix.sh n16r8-nav --gpx tests/demo_left.gpx --turn 2:straight --turn 3:left`.
+Questa strada incorpora la traccia in compilazione. Il GPX su microSD
+contiene solo geometria. Per più manovre senza ricompilare serve decidere
+come fornirle esplicitamente e associarle alla copia corretta. Nessuna
+direzione viene dedotta dalla geometria. `GPX_LOAD` resta a manovra singola.
+
 A registratore fermo inviare `GPX_LIST`. Attendere `gpx_list=queued`,
 le dieci righe JSON con `gpx_slot` e `status`, poi `gpx_list=done`.
 Lo slot 0 indica DEMO.GPX. Il worker apre solo i dieci nomi previsti
