@@ -51,6 +51,14 @@ def assess(rows, expected):
 
 
 report = assess(usb, "compatible_windows")
+split = [json.loads(line) for line in (root / "split.usb").read_text().splitlines()]
+assert split[-3] == usb[-2], split[-5:]
+assert assess(split, "compatible_windows") == report
+mixed = list(split)
+mixed[-2] = dict(split[-2], boot_id="e"*32 if split[-2]["boot_id"] != "e"*32 else "d"*32)
+assess(mixed, "inconclusive")
+assess(split[:-1], "inconclusive")
+print("PASS: early SD completion between STOP and the next boot reply")
 assert not report["v1_boot_verified"] and not report["physical_sync_verified"]
 assert {p["poll_min_ms"]: p["v1_at_poll"] for p in report["polls"]}[49000] == "fix"
 assert report["polls"][-2]["v1_at_poll"] == "no_record"
@@ -96,3 +104,10 @@ assert out["gps_segments"] == [dict(first_fix_ms=100, last_fix_ms=300, fixes=3)]
 assert out["unplaced_polls"] == [dict(poll_index=1, reason="no_matching_fix")]
 assert [gap["reason"] for gap in out["gaps"]] == ["before_first_fix", "after_last_fix"]
 print("PASS: observed GPS spans, explicit break and no interpolation between valid fixes")
+
+# A result before the marker at 950 cannot certify a file closed at 1000.
+rows[-3], rows[-2] = rows[-2], rows[-3]
+capture.write_text("\n".join(map(json.dumps, rows)))
+late = subprocess.run([sys.executable, "-B", "tools/check_trip_timing.py",
+                       capture, path], capture_output=True)
+assert late.returncode == 1 and json.loads(late.stdout)["reason"] == "V1 outside USB trip bounds"

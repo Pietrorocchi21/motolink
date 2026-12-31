@@ -14,6 +14,10 @@ def compare(rows, path, gap_ms=None):
         raise ValueError("incomplete USB groups")
     start, waiting, started = rows[:3]
     stop, draining, stopped, saved, final = rows[-5:]
+    # Completion can precede the reply to the post-STOP boot query.
+    early_result = stopped.get("gnss_trip") in ("saved", "saved_with_drops")
+    if early_result:
+        stopped, saved = saved, stopped
     if waiting != {"gnss_trip": "waiting_for_new_fix"} or draining != {"gnss_trip": "draining"}:
         raise ValueError("missing trip transitions")
     boot = BootContinuity()
@@ -41,6 +45,7 @@ def compare(rows, path, gap_ms=None):
     boot.observe(final, final)
     if not boot.report()["boot_verified"]:
         raise ValueError("no boot evidence")
+    end_bound = stopped if early_result else final
     # Only compare equal loop timestamps. No nearest-neighbour position assignment.
     exact = {p["poll_min_ms"]: "no_record" for p in polls if p["poll_min_ms"] == p["poll_max_ms"]}
 
@@ -51,7 +56,7 @@ def compare(rows, path, gap_ms=None):
     def observe(begin, end, offset, fix, new_segment):
         nonlocal first_break, trip_start, trip_end
         if not (start["uptime_ms"] <= begin <= started["uptime_ms"] and
-                stop["uptime_ms"] <= end <= final["uptime_ms"]):
+                stop["uptime_ms"] <= end <= end_bound["uptime_ms"]):
             raise ValueError("V1 outside USB trip bounds")
         trip_start, trip_end = begin, end
         tick = begin + offset

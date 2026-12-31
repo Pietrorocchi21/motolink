@@ -46,9 +46,10 @@ avanzi tra gruppi. Inviare insieme le righe di ciascun gruppo.
    l’esito asincrono saved o saved_with_drops dopo draining.
 4. Solo dopo l’esito finale richiedere ancora `BENCH_BOOT`.
 
-Se l’esito arriva prima del secondo marcatore di STOP, mantenere il
-file originale e ripetere il banco. Il formato accetta solo l’ordine
-descritto. Da firmware/os con una copia locale del file finalizzato,
+Se l’esito arriva dopo `draining` ma prima del secondo marcatore di STOP,
+conservare l’ordine ricevuto e acquisire comunque entrambi i marcatori
+rimanenti, con uptime crescente. In questo caso il viaggio deve risultare
+chiuso entro il primo dei due. Da firmware/os con una copia locale del file finalizzato,
 conservando il nome assegnato dalla scheda, eseguire
 
 ```bash

@@ -804,6 +804,10 @@ PYDETOUR
     USB_TIMELINE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
       "$tmp/soak" trip-overflow > "$tmp/time.usb" 2> "$tmp/time.events" || { tail "$tmp/time.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/time-logs"
+    SPLIT_STOP=1 USB_TIMELINE=1 SOAK=1 MAX_GPX=1 VERTEX_FIX=1 RECONNECT_GATT=1 \
+      "$tmp/soak" trip-overflow > "$tmp/split.usb" 2> "$tmp/split.events" || { tail "$tmp/split.events"; exit 1; }
+    mv "$tmp/$profile/logs" "$tmp/split-logs"
+    cmp "$tmp/time-logs/gnss_0.bin" "$tmp/split-logs/gnss_0.bin"
     PYTHONPATH=tools python3 -B tests/console_app_host/timing.py "$tmp"
     python3 -B tests/console_app_host/congestion.py "$tmp" "$tmp/$profile/logs"
     python3 -B tests/console_app_host/panel.py "$tmp" "$tmp/$profile/logs"

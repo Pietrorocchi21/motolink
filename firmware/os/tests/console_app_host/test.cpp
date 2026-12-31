@@ -315,6 +315,10 @@ Read overflow_console(std::size_t tick) {
   if (tick == 6 && std::getenv("DETOUR")) return bytes("NAV_REPLAY MINIMAP\n");
   if (std::getenv("USB_TIMELINE")) {
     if (tick == 0) return bytes("BENCH_BOOT\nGNSS_TRIP_START\nBENCH_BOOT\n");
+    if (std::getenv("SPLIT_STOP")) {
+      if (tick == 109) return bytes("BENCH_BOOT\nGNSS_TRIP_STOP\n");
+      if (tick == 118) return bytes("BENCH_BOOT\n");
+    }
     if (tick == 109) return bytes("BENCH_BOOT\nGNSS_TRIP_STOP\nBENCH_BOOT\n");
     if (tick == 119) return bytes("BENCH_BOOT\n");
     if (tick == 31 || tick == 32 || tick == 33 || tick == 34 ||
