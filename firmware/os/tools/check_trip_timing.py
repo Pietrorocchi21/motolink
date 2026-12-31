@@ -23,6 +23,7 @@ def compare(rows, path, gap_ms=None):
     boot = BootContinuity()
     boot.observe(start, started)
     polls = []
+    earliest = 0
     for i in range(3, len(rows)-5, 4):
         left, health, gnss, right = rows[i:i+4]
         boot.observe(left, right)
@@ -32,6 +33,11 @@ def compare(rows, path, gap_ms=None):
                 state not in ("fresh", "stale", "inactive", "not_ready", "read_failed",
                               "temperature_invalid", "unavailable")):
             raise ValueError("missing or invalid IMU poll reference")
+        # A repeated poll is possible, but no ordering can explain a window
+        # ending before the greatest lower bound of all earlier polls.
+        earliest = max(earliest, left["uptime_ms"] - age)
+        if right["uptime_ms"] - age < earliest:
+            raise ValueError("IMU poll windows out of order")
         reported = gnss.get("gnss_time")
         if reported not in ("receiver_reported", "unavailable"):
             raise ValueError("missing GNSS observation")

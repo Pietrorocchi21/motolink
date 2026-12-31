@@ -69,6 +69,17 @@ for index, change in [(3, dict(boot_id="a"*32)), (-1, dict(boot_id=None)),
     assess(altered, "inconclusive")
 assess(usb[:-1], "inconclusive")
 assess([dict(row, boot_id=None) if "boot_id" in row else row for row in usb], "inconclusive")
+# Unmarked health responses can contradict the surrounding USB markers.
+# At 32 s an age of 3 s places the latest poll before the one seen at 30 s.
+backwards = list(usb)
+backwards[8] = dict(usb[8], last_poll_age_ms=3000)
+assert assess(backwards, "inconclusive")["reason"] == "IMU poll windows out of order"
+repeated = list(usb)
+repeated[8] = dict(usb[8], last_poll_age_ms=2000)
+assess(repeated, "compatible_windows")
+wrapped = list(usb)
+wrapped[6] = dict(usb[6], uptime_ms=0)
+assess(wrapped, "inconclusive")
 wide = list(usb)
 wide[6] = dict(usb[6], uptime_ms=usb[6]["uptime_ms"]+1)
 assert assess(wide, "compatible_windows")["polls"][0]["v1_at_poll"] == "indeterminate"

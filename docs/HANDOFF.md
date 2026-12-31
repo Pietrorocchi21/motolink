@@ -164,7 +164,10 @@ Per [confrontare i tempi USB con il file V1](OMNIRIQ_TIME.md), conservare
 le risposte nell’ordine ricevuto. Se il salvataggio termina fra `draining`
 e il successivo `BENCH_BOOT`, acquisire anche il marcatore finale.
 Il controllo offline accetta entrambi gli ordini verificati su PC e richiede
-sempre la continuità dell’avvio USB.
+sempre la continuità dell’avvio USB. Se le finestre dei poll IMU non
+ammettono un ordine non decrescente, il confronto resta inconcludente.
+Usare una cattura senza rollover. I marcatori non identificano l’avvio del
+file V1 né certificano la provenienza delle singole righe intermedie.
 
 La prova PC integrata satura la coda (8 record, 2 scarti), inietta un errore al secondo append e verifica che il viaggio successivo, avviato esplicitamente, coincida byte per byte con il controllo senza guasto. Il primo file fallito resta .part. BLE simulato e navigazione mantengono la sequenza di riferimento. Prima del banco confermare revisione e moduli, poi seguire [la procedura USB](OMNIRIQ_USB.md). Tenere tracce, log e immagini contenenti coordinate fuori da Git.
 
