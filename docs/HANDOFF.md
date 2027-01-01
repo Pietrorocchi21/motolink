@@ -275,6 +275,15 @@ il file V1 appena chiuso (tre fix e un marcatore senza fix). La prova
 confronta i byte con quelli del viaggio di riferimento senza consultazione.
 Restano da misurare sul banco tempi FAT e margine di stack del worker.
 
+Sui profili di banco N16R8, se il terminale invia i caratteri uno alla
+volta, Backspace (BS o DEL) elimina l’ultimo carattere prima di Invio.
+Non viene aggiunto eco USB. Restano 95 byte per riga, correzioni incluse.
+Backspace a riga vuota invalida la riga. Dopo timeout, errore o superamento
+del limite, terminare la riga e riscriverla interamente.
+Il caso `EDIT_TRIPS` corregge due refusi di `GNSS_TRIP_LIST DETAIL` fra
+letture UART successive. Confronta risposte e file V1 con la digitazione
+senza errori. Verificare al banco quale byte trasmette il terminale.
+
 Dopo `{"trip_list":"queued"}` attendere le righe come
 `{"trip_v1":"gnss_0.bin","records":5}` e infine
 `{"trip_list":"done","rejected":0}`. L’ordine è quello della directory.

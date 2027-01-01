@@ -738,6 +738,10 @@ assert [r for r in rows if r.keys() & {"error", "gnss_trip", "trip_list", "trip_
     {"trip_v1": "gnss_0.bin", "records": 4, "fixes": 3, "no_fix_markers": 1},
     {"trip_list": "done", "rejected": 0}], rows
 TRIPS
+    NAV_TRIPS=1 EDIT_TRIPS=1 "$tmp/console_app" trip-overflow > "$tmp/edited.out" 2> "$tmp/edited.events"
+    cmp "$tmp/nav-trips.out" "$tmp/edited.out"
+    cmp "$tmp/nav-trips-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+    mv "$tmp/$profile/logs" "$tmp/edited-logs"
     USB_DEMO_VIEW=1 RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/view.out" 2> "$tmp/view.events"
     grep -Fxq '{"nav_view":"minimap"}' "$tmp/view.out"
     grep -Fxq 'DEMO RGB565 minimap ef4baf67' "$tmp/view.events"

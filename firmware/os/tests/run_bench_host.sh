@@ -106,6 +106,8 @@ c++ -std=c++11 -Wall -Wextra -Wformat=2 -Werror -Iinclude tests/display_frame_co
 "$tmp/display_frame_commit"
 c++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/console_line_test.cpp -o "$tmp/console_line"
 "$tmp/console_line"
+c++ -std=c++11 -Wall -Wextra -Werror -DCONFIG_MOTOLINK_N16R8_CANDIDATE=1 -Iinclude tests/console_line_test.cpp -o "$tmp/console_edit"
+"$tmp/console_edit"
 python3 -B tests/imu_snapshot_test.py
 bash tests/console_app_host/run.sh
 bash tests/console_app_host/nav_link.sh

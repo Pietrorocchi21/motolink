@@ -95,4 +95,22 @@ int main() {
   // An expired command stays discarded through a complete timer cycle.
   chunk("ATUS\nSTATUS\n", 2001);
   assert((seen == std::vector<std::string>{"<invalid>", "STATUS"}));
+
+  seen.clear();
+  chunk("PINX\bG\r\n");
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  assert((seen == std::vector<std::string>{"PING"}));
+  seen.clear();
+  chunk("PINX", 10);
+  chunk("\bG\n", 5010);
+  chunk("PINX");
+  console.read_failed();
+  chunk("\177G\n");
+  chunk("\bPING\n");
+  for (int i = 0; i < 46; ++i) chunk("X\b");
+  chunk("PING\nPING\n");
+  assert((seen == std::vector<std::string>{"<invalid>", "<invalid>", "<invalid>", "<invalid>", "PING"}));
+#else
+  assert((seen == std::vector<std::string>{"<invalid>"}));
+#endif
 }

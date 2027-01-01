@@ -40,11 +40,30 @@ class ConsoleLine {
       const auto result = discard_ ? Result::invalid :
                         used_ ? Result::ready : Result::pending;
       if (result == Result::ready) line_[used_] = '\0';
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+      received_ = 0;
+#endif
       used_ = 0;
       discard_ = false;
       return result;
     }
     if (!discard_) {
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+      // Terminal Backspace may send BS or DEL. Count edits against the
+      // original wire limit and never recover a discarded or truncated line.
+      if (++received_ > capacity) {
+        discard_ = true;
+        return Result::pending;
+      }
+      if (byte == 8 || byte == 127) {
+        if (!used_) discard_ = true;
+        else {
+          --used_;
+          last_byte_ms_ = now_ms;
+        }
+        return Result::pending;
+      }
+#endif
       if (byte < 32 || byte > 126 || used_ >= capacity) discard_ = true;
       else {
         line_[used_++] = static_cast<char>(byte);
@@ -63,6 +82,9 @@ class ConsoleLine {
 
  private:
   char line_[capacity + 1]{};
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  std::uint8_t received_ = 0;
+#endif
   std::size_t used_ = 0;
   bool discard_ = false;
   std::uint32_t last_byte_ms_ = 0;
