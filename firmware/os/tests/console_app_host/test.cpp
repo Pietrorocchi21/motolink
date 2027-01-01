@@ -249,6 +249,10 @@ Read overflow_console(std::size_t tick) {
   if (tick == 2) return bytes("BENCH_MODULES\n");
 #endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (std::getenv("TRIP_DEMO")) {
+    if (tick == 16 || tick == 18) return bytes("");
+    if (tick == 20) return bytes("GNSS_TRIP_STOP\n");
+  }
   if (tick == 9 && std::getenv("SAME_VIEW")) return bytes("NAV_VIEW MINIMAP\n");
   switch (tick) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
@@ -603,6 +607,11 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (std::getenv("GPX_FAULT") && tick >= 13) position = "4500.027,N,01000.000,E";
 #endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (std::getenv("TRIP_DEMO") && tick >= 11)
+    position = tick < 13 ? "4500.032,N,01000.000,E" :
+               tick < 15 ? "4500.034,N,01000.000,E" :
+               tick < 17 ? "4500.036,N,01000.000,E" :
+               tick < 19 ? "4500.038,N,01000.000,E" : "4500.040,N,01000.000,E";
   if (tick >= 21) position = "4500.040,N,01000.000,E";
   if (std::getenv("VIEW_DURING_STOP") && tick >= 17)
     position = "0000.030,N,00000.000,E";
@@ -1342,7 +1351,7 @@ ButtonEvent ServiceButton::poll(uint32_t) {
     if (delays == overflow_stop) return ButtonEvent::double_click;
     if (delays == 23) return ButtonEvent::very_long_press;
   }
-  if (delays == 9 || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) return ButtonEvent::short_press;
+  if (delays == (std::getenv("TRIP_DEMO") ? 14u : 9u) || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) return ButtonEvent::short_press;
 #endif
 #ifdef TEST_TRIP_MARK
   if (!delays && std::getenv("MARK_MAP")) return ButtonEvent::short_press;
@@ -1395,7 +1404,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
     const bool live = (delays >= 1 && delays < 51) || (delays >= 59 && delays <= 110);
 #else
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-    if (delays == 9 || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) { assert(pattern == LedPattern::triple_blink); return; }
+    if (delays == (std::getenv("TRIP_DEMO") ? 14u : 9u) || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) { assert(pattern == LedPattern::triple_blink); return; }
     const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2) &&
                       !(std::getenv("LCD_IDLE") && delays >= 25 && delays < 65);
 #else

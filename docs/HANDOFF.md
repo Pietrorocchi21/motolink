@@ -313,6 +313,24 @@ e completa solo il frame GPS assente (RGB565, digest `790042e9`).
 Questo controlla le bande prodotte da `app_main`. I pixel già inviati
 a un pannello possono restare visibili fino alla riscrittura delle righe.
 
+### Demo di un viaggio in un solo avvio simulato
+
+Dalla radice, con Bash, C++17, Python 3 e Pillow, scegliere due nomi nuovi
+fuori dal checkout. L'opzione finale è facoltativa.
+
+```bash
+bash firmware/os/tests/console_app_host/run.sh --trip-preview ../viaggio.png --trip-gpx ../viaggio.gpx
+```
+
+Prima i cambi vista a 9 e 20 s cadevano fuori dalla registrazione (10–16 s)
+e i tre punti coincidevano. Ora il banco carica `demo_left.gpx` con
+`GPX_LOAD 3 LEFT`, avvia a 10 s, simula una pressione breve a 14 s
+e ferma a 20 s. Il PNG mostra REC a 52 m e 45 m da due fotogrammi RGB565.
+Dopo la conferma di salvataggio, il validatore controlla il V1 e la CLI
+esporta cinque posizioni distinte in un segmento (intervalli di 2 s,
+soglia di separazione di 3 s). Il GPX contiene solo il tratto registrato
+prima della svolta. Restano fisici pulsante, pannello, ricevitore e microSD.
+
 Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
 Prima la fascia tornava subito vuota. Ora si libera al successo senza
 scarti. Se STOP precede il primo punto e il worker conferma `empty`,

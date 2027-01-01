@@ -2,8 +2,12 @@
 set -euo pipefail
 export OMNIRIQ_BENCH_ART="${OMNIRIQ_BENCH_ART:-synthetic}"
 preview=
+trip_gpx=
 if [[ ${1:-} == --trip-preview ]]; then
-  [[ $# == 2 && -n "$2" ]] || exit 2
+  if [[ $# == 4 && $3 == --trip-gpx && -n $4 ]]; then
+    trip_gpx=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$4")
+  elif [[ $# != 2 ]]; then exit 2; fi
+  [[ -n "$2" ]] || exit 2
   preview=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$2")
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -419,13 +423,57 @@ VERIFY_LIST
   "${compile[@]}" -o "$tmp/console_app"
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
     "${compile[@]}" ${preview:+-DTRIP_PREVIEW} -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 -o "$tmp/integrated"
+    # One moving trip, including a short press between START and STOP.
+    cp tests/demo_left.gpx "$tmp/$profile/DEMO.GPX"
+    TRIP_DEMO=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/demo.out" 2> "$tmp/demo.events"
+    mv "$tmp/$profile/logs" "$tmp/demo-logs"
+    python3 -B - "$tmp" "$preview" "$trip_gpx" <<'DEMO'
+import json, subprocess, sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+sys.path.insert(0, "tools")
+from validate_log_v1 import validate
+root = Path(sys.argv[1])
+rows = [json.loads(line) for line in (root / "demo.out").read_text().splitlines()]
+assert [r.get("gpx") or r.get("gnss_trip") for r in rows if "gpx" in r or "gnss_trip" in r] == [
+    "queued", "loaded", "waiting_for_new_fix", "draining", "saved"]
+saved, = [r for r in rows if r.get("gnss_trip") == "saved"]
+assert saved == {"gnss_trip":"saved", "file":"gnss_10000.bin", "dropped":0}
+source = root / "demo-logs" / saved["file"]
+with source.open("rb") as stream:
+    info = validate(stream)
+assert (info["start_ms"], info["end_ms"], info["records"]) == (10000, 20000, 5)
+events = (root / "demo.events").read_text().splitlines()
+frames = [line for line in events if line.startswith("DEMO RGB565")]
+# Completed REC frames before the press and after the map fade.
+assert frames[2] == "DEMO RGB565 arrow 4c4d4549"
+assert frames[4] == "DEMO RGB565 minimap d48b24f5"
+assert events.index(frames[2]) < events.index("Service button: short press") < events.index(frames[4])
+assert [line for line in events if line.startswith("DEMO route left")] == [
+    f"DEMO route left {m} m" for m in (54, 52, 49, 45, 41, 38)]
+track = root / "trip.gpx"
+export = [sys.executable, "-B", "tools/export_gnss_gpx_v1.py", source, "--gap-ms", "3000", "--output"]
+subprocess.run([*export, track], check=True)
+segment, = ET.parse(track).findall(".//{*}trkseg")
+assert [(p.get("lat"), p.get("lon")) for p in segment.findall("{*}trkpt")] == [
+    ("45.000" + suffix, "10.0000000") for suffix in ("5333", "5667", "6000", "6333", "6667")]
+if sys.argv[3]:
+    target = Path(sys.argv[3])
+    if target.suffix.lower() != ".gpx" or target.exists() or target.is_symlink() or Path.cwd().parents[1] in target.resolve().parents:
+        sys.exit("choose a new GPX outside the repository")
+if sys.argv[2]:
+    from preview_gnss import trip_sheet
+    trip_sheet(root / "trip.raw", frames, info, Path(sys.argv[2]))
+if sys.argv[3]:
+    subprocess.run([*export, sys.argv[3]], check=True)
+print("PASS: one moving trip, REC in both views, STOP, five V1 points in one GPX segment")
+DEMO
+    if [[ -n "$preview" ]]; then exit 0; fi
     # Query before and after the failed mount. Never inspect a retiring task.
-    if [[ -z "$preview" ]]; then
-      echo '<gpx>' > "$tmp/$profile/bad.gpx"
-      COLD_SD=missing RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow \
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    COLD_SD=missing RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow \
         > "$tmp/no-card.out" 2> "$tmp/no-card.events"
-      test "$(grep -Fxc '{"task":"gnss_sd","min_free_stack_bytes":null}' "$tmp/no-card.out")" = 3
-    fi
+    test "$(grep -Fxc '{"task":"gnss_sd","min_free_stack_bytes":null}' "$tmp/no-card.out")" = 3
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
     RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/import.out" 2> "$tmp/import.events" || { cat "$tmp/import.events"; exit 1; }
@@ -486,11 +534,7 @@ frames = [e for e in events if e.startswith("DEMO RGB565")]
 assert [f.split()[-1] for f in frames[1:5]] == ["a0757921", "ab9d9f41", "ab9d9f41", "99bdf373"]
 assert " minimap " in frames[1] and " arrow " in frames[-1]
 assert events.index("DEMO route left 38 m") > events.index("GATT accepted 21000")
-if sys.argv[2]:
-    from preview_gnss import trip_sheet
-    trip_sheet(root / "trip.raw", frames, saved, Path(sys.argv[2]))
 CHECK
-    if [[ -n "$preview" ]]; then exit 0; fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
     # A short press and the same explicit USB selection arrive on tick 9.

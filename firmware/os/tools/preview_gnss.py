@@ -65,15 +65,12 @@ def main():
 
 
 
-def trip_sheet(trace, frames, saved, output):
+def trip_sheet(trace, frames, info, output):
     """Export only complete frames matched to the integrated run's digests."""
     import struct
-    from validate_log_v1 import validate
 
     if output.suffix.lower() != ".png" or Path(__file__).resolve().parents[3] in output.resolve().parents:
         raise ValueError("choose a new PNG outside the repository")
-    with (trace.parent / "import-logs" / saved["file"]).open("rb") as source:
-        info = validate(source)
     images = []
     pixels = bytearray()
     with trace.open("rb") as source:
@@ -98,13 +95,13 @@ def trip_sheet(trace, frames, saved, output):
         ink.text((x, y), text, font=font(16, True), fill=color, anchor="mm")
 
     label(300, 25, "GNSS simulato   /   Banco virtuale", "#c2a9ff")
-    # Skip the first arrow frame during the fade and the final loss of fix.
-    for x, index, mode, title in ((150, -2, "arrow", "Solo freccia"), (450, 1, "minimap", "Con minimappa")):
-        if frames[index].split()[2] != mode or images[-2][0] == images[1][0]:
+    # Select complete recording frames on either side of the short press.
+    for x, index, mode, title in ((150, 2, "arrow", "Solo freccia"), (450, 4, "minimap", "Con minimappa")):
+        if frames[index].split()[2] != mode or images[2][0] == images[4][0]:
             raise ValueError("expected distinct guidance frames")
         sheet.paste(images[index][1], (x - 120, 52))
         label(x, 316, title)
-    label(300, 363, f"V1 verificato   /   {info['records']} record   /   {saved['dropped']} scartati", "#c2a9ff")
+    label(300, 363, f"V1 verificato   /   {info['records']} record   /   GPX verificato", "#c2a9ff")
     with output.open("xb") as stream:
         sheet.save(stream, format="PNG")
 
