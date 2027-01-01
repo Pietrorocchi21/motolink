@@ -1,5 +1,6 @@
 #pragma once
 void vTaskDelay(int ticks);
+void vTaskDelete(void* handle);
 
 #ifdef OMNIRIQ_TEST_GNSS_ASYNC
 using TaskHandle_t = void*;

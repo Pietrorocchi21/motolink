@@ -179,7 +179,7 @@ unsigned long legacy_capacity(uint64_t bytes) {
   return static_cast<unsigned long>(bytes > UINT32_MAX ? UINT32_MAX : bytes);
 }
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-TaskHandle_t sd_worker_handle = nullptr;  // Worker lives until reboot.
+TaskHandle_t sd_worker_handle = nullptr;  // Only a successfully mounted worker lives until reboot.
 #endif
 #ifdef OMNIRIQ_WORKER_MOUNT
 enum class Mount { pending, failed, ready };
@@ -394,9 +394,13 @@ void sd_task(void*) {
   if (mount_result.load() == Mount::pending) {
     const bool mounted = storage.begin(now_ms());
     mount_result.store(mounted ? Mount::ready : Mount::failed);
-    if (!mounted) ESP_LOGE(tag, "SD mount failed");
+    if (!mounted) {
+      ESP_LOGE(tag, "SD mount failed");
+      // No open trip or queued work before ready. FreeRTOS reclaims this task.
+      vTaskDelete(nullptr);
+      return;
+    }
   }
-  while (mount_result.load() == Mount::failed) vTaskDelay(pdMS_TO_TICKS(1000));
 #endif
   static uint32_t last_sync = now_ms();
   static uint32_t last_cache = last_sync - 1000;
@@ -1014,7 +1018,8 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   } else if (std::strcmp(line, "BENCH_STACK_SD") == 0) {
     // A null handle would measure main instead of the worker.
-    if (!sd_worker_ready || !sd_worker_handle) {
+    // While mounting, the worker could still self-delete on failure.
+    if (!(modules & motolink::MOD_STORAGE) || !sd_worker_ready || !sd_worker_handle) {
       std::puts("{\"task\":\"gnss_sd\",\"min_free_stack_bytes\":null}");
     } else {
       const auto minimum = uxTaskGetStackHighWaterMark(sd_worker_handle) * sizeof(StackType_t);

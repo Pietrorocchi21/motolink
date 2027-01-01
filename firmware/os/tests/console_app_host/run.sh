@@ -406,6 +406,13 @@ VERIFY_LIST
   "${compile[@]}" -o "$tmp/console_app"
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
     "${compile[@]}" ${preview:+-DTRIP_PREVIEW} -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 -o "$tmp/integrated"
+    # Query before and after the failed mount. Never inspect a retiring task.
+    if [[ -z "$preview" ]]; then
+      echo '<gpx>' > "$tmp/$profile/bad.gpx"
+      COLD_SD=missing RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow \
+        > "$tmp/no-card.out" 2> "$tmp/no-card.events"
+      test "$(grep -Fxc '{"task":"gnss_sd","min_free_stack_bytes":null}' "$tmp/no-card.out")" = 3
+    fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
     RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/import.out" 2> "$tmp/import.events" || { cat "$tmp/import.events"; exit 1; }

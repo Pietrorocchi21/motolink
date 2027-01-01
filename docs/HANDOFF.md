@@ -404,6 +404,17 @@ Senza numero si torna esplicitamente a `DEMO.GPX`. La prova host
 mantiene la seconda rotta con file invalido o assente e torna a 67 m.
 Resta da provare su microSD fisica il passaggio tra file.
 
+Sui profili N16R8 con montaggio asincrono, se il primo montaggio
+fallisce, il worker `gnss_sd` pubblica `mount_failed` e termina con
+`vTaskDelete(nullptr)`. Prima restava in attesa con uno stack configurato
+di 4096 byte e si risvegliava ogni secondo. Nessun viaggio o lavoro SD
+è ammesso prima del montaggio. Nessun nuovo tentativo automatico.
+Dove disponibile, `BENCH_STACK_SD` restituisce `null` finché il montaggio
+non è confermato. La prova host `COLD_SD=missing` controlla la richiesta
+di terminazione e le interrogazioni USB. Il montaggio lento riuscito
+mantiene il worker. Sul banco verificare il recupero effettivo della
+memoria dopo l’esecuzione del task idle di FreeRTOS.
+
 In `n16r8-lcd`, `app_main` richiede il worker microSD prima di preparare
 il pannello opzionale, senza attendere il montaggio. In
 `firmware/os/tests/console_app_host/run.sh` la prova `ONE_WORKER` consente

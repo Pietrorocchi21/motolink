@@ -831,6 +831,12 @@ extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* fi
 struct WorkerYield {};
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE
 static std::thread mounting;
+static bool worker_deleted = false;
+void vTaskDelete(void* handle) {
+  assert(worker_running && !handle && !worker_deleted);
+  worker_deleted = true;
+  throw WorkerYield{};
+}
 void hold_mount() {
   assert(worker_running);
   blocked.set_value();
@@ -892,7 +898,11 @@ void vTaskDelay(int ticks) {
     catch (const WorkerYield&) { worker_running = false; }
   }
 #endif
-  assert(bool(sd_entry) == (!fail_sd_mount && !fail_sd_worker));
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE
+  if (!mounting.joinable() && worker_deleted) assert(!sd_entry);
+  else
+#endif
+    assert(bool(sd_entry) == (!fail_sd_mount && !fail_sd_worker));
 #ifdef TEST_SD_NAV
   std::fprintf(stderr, "end %u\n", delays);
   constexpr unsigned resume_writer = overflow_stop;
@@ -904,6 +914,8 @@ void vTaskDelay(int ticks) {
     if (delays == 4) {
       resume.set_value();
       mounting.join();
+      assert(worker_deleted == (std::strcmp(std::getenv("COLD_SD"), "missing") == 0));
+      if (worker_deleted) sd_entry = nullptr;
     }
     ++delays;
     return;
