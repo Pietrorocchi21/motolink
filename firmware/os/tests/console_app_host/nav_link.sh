@@ -20,6 +20,7 @@ TEST_BUSY=1 "$tmp/app" >"$tmp/stalled" 2>"$tmp/blocked" || { cat "$tmp/blocked";
 cmp "$tmp/replies" "$tmp/stalled"
 NAV_STREAM=1 "$tmp/app" >"$tmp/stream-replies" 2>"$tmp/stream"
 cmp "$tmp/replies" "$tmp/stream-replies"
+NAV_STREAM=1 NAV_SILENCE=1 TEST_BUSY=1 "$tmp/app" >"$tmp/silent-replies" 2>"$tmp/silent"
 python3 -B - "$tmp" <<'PY'
 import json
 from pathlib import Path
@@ -54,6 +55,12 @@ assert blocked == events[:5] + [
     "BUSY 15 3 64", "BUSY 16 3 64", events[6], "BUSY 17 4 0", events[7],
     "BUSY 18 4 0", events[9], "BUSY 19 4 0", events[10], events[8],
 ] + events[11:], blocked
+# No void sentence. The first poll after expiry must discard the pending
+# guided frame and retry only the GPS-missing frame from row zero.
+silent = [s for s in (root / "silent").read_text().splitlines() if s.startswith(("DEMO ", "BUSY "))]
+assert silent == [events[0], events[1], *([events[2]] * 3),
+                  "BUSY 15 6 64", "BUSY 16 6 64", "BUSY 17 7 0", events[7],
+                  "BUSY 18 7 0", "BUSY 19 7 0", events[8]], silent
 rows = [json.loads(line) for line in (root / "replies").read_text().splitlines()]
 # Simulated byte counts, including an exhausted stack margin.
 assert [r for r in rows if "task" in r] == [

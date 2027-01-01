@@ -78,7 +78,7 @@ Read joint_gps(std::size_t tick) {
     return bytes(sentence);
   }
   if (tick == 8) return bytes("$GNRMC,120000,A,0000.030,N,00000.000,E,1,0,230324*06\r\n");
-  if (tick == 17) return bytes("$GNRMC,,V,,,,,,,,,,N*4D\r\n");
+  if (tick == 17 && !std::getenv("NAV_SILENCE")) return bytes("$GNRMC,,V,,,,,,,,,,N*4D\r\n");
   return bytes("");
 #else
   switch (tick) {
@@ -760,6 +760,9 @@ extern "C" int __wrap_printf(const char* format, ...) {
 #endif
 std::int64_t esp_timer_get_time() {
 #if defined(OMNIRIQ_TEST_IMU)
+  // Last streamed RMC at 210 ms. Resume the loop at 3211 ms, just past expiry.
+  if (delays >= 17 && std::getenv("NAV_SILENCE"))
+    return (3211 + (delays - 17) / 2 * 100 + (delays - 17) % 2 * 10) * 1000LL;
   // Keep the first 15 iterations intact, then sample at each 100 ms
   // boundary and query on the following loop rather than waiting on a PC.
   if (delays >= 15) return ((200 + (delays - 15) / 2 * 100) + (delays - 15) % 2 * 10) * 1000LL;
@@ -1019,7 +1022,7 @@ void Ble::process(uint32_t now) {
 #endif
 ImuSample Imu::read(uint32_t now) {
   ++sampled;
-  assert(now == sampled * 100u);
+  assert(now == sampled * 100u + (std::getenv("NAV_SILENCE") && sampled >= 3 ? 2911u : 0u));
   ImuSample sample{};
   sample.timestamp_ms = now;
 #ifdef TEST_NAV_LINK

@@ -199,6 +199,13 @@ uno in Minimappa per la destra a 56 m, poi guida oscurata. Restano sette
 invii accettati dal GATT simulato. Al banco misurare i tempi di completamento
 sotto flusso GNSS continuo e verificare separatamente la ricezione radio.
 
+Lo stesso script verifica anche la scadenza senza RMC di perdita fix
+(`NAV_SILENCE`). Dopo l’ultimo RMC a 210 ms la minimappa è ferma alla
+riga 64. Al giro simulato a 3211 ms il renderer riparte dalla riga zero
+e completa solo il frame GPS assente (RGB565, digest `790042e9`).
+Questo controlla le bande prodotte da `app_main`. I pixel già inviati
+a un pannello possono restare visibili fino alla riscrittura delle righe.
+
 Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
 Prima la fascia tornava subito vuota. Ora si libera al successo senza
 scarti, oppure mostra `PARZIALE` o `NO FILE` secondo l’esito. Per la

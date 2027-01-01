@@ -130,7 +130,8 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
   std::fprintf(stderr, "GATT %s %u\n", notify_result ? "rejected" : "accepted",
                unsigned(last_frame.timestamp_ms));
 #elif defined(TEST_NAV_LINK)
-  assert(id == 7 && last_frame.timestamp_ms == 100u * notify_calls);
+  assert(id == 7 && last_frame.timestamp_ms == 100u * notify_calls +
+         (std::getenv("NAV_SILENCE") && notify_calls >= 3 ? 2911u : 0u));
   assert(last_frame.az == 1000 && last_frame.ax == 125 * notify_calls);
   std::fprintf(stderr, "GATT accepted %u\n", unsigned(last_frame.timestamp_ms));
 #endif
