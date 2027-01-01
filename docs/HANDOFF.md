@@ -213,8 +213,18 @@ ESP-IDF 5.4.1, margini della partizione app in byte dopo la modifica
 - `n16r8-gpx` 89904
 - `n16r8-lcd` 77744
 
-Nei profili sperimentali `n16r8-gpx` e `n16r8-lcd`, a registrazione conclusa
-e microSD montata, inviare `GNSS_TRIP_LIST` sulla console di banco.
+Con microSD montata, dopo la chiusura della registrazione inviare
+`GNSS_TRIP_LIST` sulla console USB. Il comando usa il worker SD anche in
+`n16r8-async`, `n16r8-ble` e `n16r8-nav`, senza richiedere l’import GPX.
+Resta disponibile in `n16r8-gpx` e `n16r8-lcd`.
+
+In `firmware/os`, `bash tests/console_app_host/run.sh` (caso `NAV_TRIPS`)
+prova `GNSS_TRIP_LIST DETAIL` su `n16r8-nav`. Durante la registrazione
+risponde `gnss_trip_busy`. Dopo `saved` la stessa richiesta restituisce
+il file V1 appena chiuso (tre fix e un marcatore senza fix). La prova
+confronta i byte con quelli del viaggio di riferimento senza consultazione.
+Restano da misurare sul banco tempi FAT e margine di stack del worker.
+
 Dopo `{"trip_list":"queued"}` attendere le righe come
 `{"trip_v1":"gnss_0.bin","records":5}` e infine
 `{"trip_list":"done","rejected":0}`. L’ordine è quello della directory.

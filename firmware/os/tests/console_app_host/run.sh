@@ -710,6 +710,21 @@ TIMING
       mv "$tmp/$profile/logs" "$tmp/mode-$mode"
       grep -E "^(DEMO |GATT )" "$tmp/mode.events" > "$tmp/mode-$mode.events"
     done
+    # No GPX option: query this boot's own recording during and after the trip.
+    NAV_TRIPS=1 "$tmp/console_app" trip-overflow > "$tmp/nav-trips.out" 2> "$tmp/nav-trips.events"
+    cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+    mv "$tmp/$profile/logs" "$tmp/nav-trips-logs"
+    python3 -B - "$tmp/nav-trips.out" <<'TRIPS'
+import json, sys
+with open(sys.argv[1]) as stream:
+    rows = [json.loads(line) for line in stream]
+assert [r for r in rows if r.keys() & {"error", "gnss_trip", "trip_list", "trip_v1"}] == [
+    {"gnss_trip": "waiting_for_new_fix"}, {"error": "gnss_trip_busy"},
+    {"gnss_trip": "draining"}, {"gnss_trip": "saved", "file": "gnss_0.bin", "dropped": 0},
+    {"trip_list": "queued"},
+    {"trip_v1": "gnss_0.bin", "records": 4, "fixes": 3, "no_fix_markers": 1},
+    {"trip_list": "done", "rejected": 0}], rows
+TRIPS
     USB_DEMO_VIEW=1 RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/view.out" 2> "$tmp/view.events"
     grep -Fxq '{"nav_view":"minimap"}' "$tmp/view.out"
     grep -Fxq 'DEMO RGB565 minimap ef4baf67' "$tmp/view.events"

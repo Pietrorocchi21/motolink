@@ -59,6 +59,9 @@ bool demo_sink_ready(uint32_t, unsigned, const uint16_t*, std::size_t);
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 #include "motolink/bench_route_import.hpp"
+#endif
+#if defined(OMNIRIQ_WORKER_MOUNT) || CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+#define OMNIRIQ_TRIP_LIST 1
 #ifndef MOTOLINK_STORAGE_MOUNT_PATH
 #define MOTOLINK_STORAGE_MOUNT_PATH "/sdcard"
 #endif
@@ -163,6 +166,9 @@ motolink::GnssStorageProbe gnss_storage_probe;
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
 using AsyncTrip = motolink::GnssTripWriter<8>;
 AsyncTrip async_trip{storage};
+#ifdef OMNIRIQ_TRIP_LIST
+motolink::BenchTripList<AsyncTrip> trip_list;
+#endif
 motolink::TripBadge trip_badge;
 struct CachedCapacity {
   motolink::Storage::Capacity bytes;
@@ -229,7 +235,6 @@ void mark_trip_band(unsigned row, unsigned rows) {
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
 using LocalImport = motolink::BenchRouteImport<8>;
-motolink::BenchTripList<AsyncTrip> trip_list;
 LocalImport local_route(async_trip, raster_size, raster_scratch, raster_size * raster_band_rows);
 uint64_t local_request = 0;  // Main task only.
 constexpr char load_command[] = "GPX_LOAD 3 LEFT";
@@ -411,8 +416,10 @@ void sd_task(void*) {
       if (!async_trip.sync_open_log()) ESP_LOGE(tag, "Storage flush failed");
     }
     bool operated = async_trip.service_one();
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+#ifdef OMNIRIQ_TRIP_LIST
     if (!operated) operated = trip_list.service(async_trip);
+#endif
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (!operated) operated = local_route.service(local_path);
 #endif
     // START reserves the worker even before the first fix opens a file.
@@ -798,7 +805,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     if (async_trip.busy()) std::puts("{\"error\":\"nav_raster_trip_busy\"}");
     else print_navigation_replay(now, motolink::NavigationLayout::minimap, true, true);
 #endif
-#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+#ifdef OMNIRIQ_TRIP_LIST
   } else if (std::strcmp(line, "GNSS_TRIP_LIST") == 0 ||
              std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0 ||
              std::strncmp(line, "GNSS_TRIP_LIST DETAIL ", sizeof("GNSS_TRIP_LIST DETAIL ") - 1) == 0) {
@@ -827,8 +834,13 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     else if (console_mount != Mount::ready)
       std::puts(console_mount == Mount::pending ? "{\"error\":\"sd_mounting\"}" : "{\"error\":\"sd_not_mounted\"}");
 #endif
-    else if (local_request || !trip_list.request(async_trip, detail, gap, distance)) std::puts("{\"error\":\"gnss_trip_busy\"}");
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    else if (local_request) std::puts("{\"error\":\"gnss_trip_busy\"}");
+#endif
+    else if (!trip_list.request(async_trip, detail, gap, distance)) std::puts("{\"error\":\"gnss_trip_busy\"}");
     else std::puts("{\"trip_list\":\"queued\"}");
+#endif
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
   } else if (is_local_load(line) || !std::strcmp(line, "GPX_LIST")) {
     if (!sd_worker_ready) std::puts("{\"error\":\"gpx_worker_unavailable\"}");
 #ifdef OMNIRIQ_WORKER_MOUNT
@@ -1342,6 +1354,9 @@ extern "C" void app_main() {
 
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
     async_trip.offer(gnss, now);
+#ifdef OMNIRIQ_TRIP_LIST
+    trip_list.poll(async_trip);
+#endif
 #elif CONFIG_MOTOLINK_GNSS_TRIP_BENCH
     // Serialized bench only: at most one synchronous append per loop.
     // Commands run first so STOP cannot include a fix received on its tick.
@@ -1355,7 +1370,6 @@ extern "C" void app_main() {
     const auto display_now = now_ms();
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     bool published = false;
-    trip_list.poll(async_trip);
     local_route.handle_button(evt, now);
     if (checking_slot < slot_count) poll_slot_list();
     else if (local_request) {

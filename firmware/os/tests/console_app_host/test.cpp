@@ -405,6 +405,7 @@ Read overflow_console(std::size_t tick) {
     if (tick == 48) return bytes("GNSS_TRIP_DISPLAY\n");
   }
 #endif
+  if (std::getenv("NAV_TRIPS") && (tick == 4 || tick == 12)) return bytes("GNSS_TRIP_LIST DETAIL\n");
   if (tick == 0 && std::getenv("USB_DEMO_VIEW")) return bytes("BENCH_STACK\nNAV_VIEW MINIMAP\nGNSS_TRIP_START\n");
   if (tick == 0) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\nGNSS_TRIP_START\n");
   if (tick == read_count - 1) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\n");
