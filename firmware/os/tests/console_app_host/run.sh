@@ -977,6 +977,16 @@ FINAL
     mv "$tmp/$profile/logs" "$tmp/final-logs"
     # Last fix at 7 s. A pause in poll 9 crosses the 10 s guidance deadline.
     FIX_EXPIRES_DURING_READ=1 RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/expired.out" 2> "$tmp/expired.events" || { tail -20 "$tmp/expired.events"; exit 1; }
+    # The same serial batch spans the fix deadline during the IMU group.
+    grep -E '^\{"(screen|gnss_time|gga)"' "$tmp/expired.out" | diff -u <(cat <<'SCREENS'
+{"screen":"dashboard","link":"connected","fault":0,"speed_kmh":1.85}
+{"gnss_time":"receiver_reported","date_ddmmyy":"131226","time_of_day_ms":36907000}
+{"gga":"current","quality":1,"satellites":9,"hdop":1.1}
+{"gnss_time":"unavailable"}
+{"gga":"no_current_fix","quality":null,"satellites":null,"hdop":null}
+{"screen":"dashboard","link":"connected","fault":0,"speed_kmh":null}
+SCREENS
+    ) -
     grep -E "^(DEMO route|GATT accepted 10011)" "$tmp/expired.events" | tail -2 | diff -u <(printf "DEMO route none 0 m\nGATT accepted 10011\n") -
     grep -E "^(DEMO RGB565|GATT accepted 11000)" "$tmp/expired.events" | grep -B1 "^GATT accepted 11000$" | grep -Fxq "DEMO RGB565 arrow 790042e9"
     cmp "$tmp/local-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"

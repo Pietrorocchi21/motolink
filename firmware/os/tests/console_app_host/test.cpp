@@ -233,6 +233,9 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
+  if (tick == 9 && std::getenv("FIX_EXPIRES_DURING_READ"))
+    return bytes("DISPLAY_STATUS\nGNSS_TIME\nGNSS_QUALITY\n"
+                 "BENCH_IMU_GROUP\nGNSS_TIME\nGNSS_QUALITY\nDISPLAY_STATUS\nGNSS_TRIP_STOP\nGNSS_TRIP_DISPLAY\n");
   if (std::getenv("CUT_STOP")) {
     if (tick == 3) {
       console_events = 1;

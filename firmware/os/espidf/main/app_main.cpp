@@ -710,9 +710,10 @@ void print_poll_stats(const decltype(imu_poll_stats)& stats = imu_poll_stats) {
 
 template <typename Poll>
 void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_imu_if_due) {
+  (void)now;
   (void)poll_imu_if_due;
-  // Serial SD operations can outlast a fix within one batch of commands.
-#if CONFIG_MOTOLINK_GNSS_STORAGE_PROBE
+  // SD operations or an IMU poll can outlast a fix within one batch of commands.
+#if CONFIG_MOTOLINK_GNSS_STORAGE_PROBE || CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
   const auto observation_ms = now_ms();
 #else
   const auto observation_ms = now;
@@ -755,7 +756,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
 #if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
   } else if (std::strcmp(line, "GNSS_QUALITY") == 0) {
     motolink::GnssFixDetails details{};
-    if ((modules & motolink::MOD_GNSS) && gnss.fix_details(now, details)) {
+    if ((modules & motolink::MOD_GNSS) && gnss.fix_details(observation_ms, details)) {
       std::printf("{\"gga\":\"current\",\"quality\":%u,\"satellites\":%u,\"hdop\":%.9g}\n",
                   static_cast<unsigned>(details.quality),
                   static_cast<unsigned>(details.satellites), details.hdop);
@@ -865,7 +866,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     print_navigation_replay(now, motolink::NavigationLayout::minimap, true);
   } else if (std::strcmp(line, "GNSS_TIME") == 0) {
     motolink::GnssReportedTime reported;
-    if (!(modules & motolink::MOD_GNSS) || !gnss.reported_fix_time(now, reported)) {
+    if (!(modules & motolink::MOD_GNSS) || !gnss.reported_fix_time(observation_ms, reported)) {
       std::printf("{\"gnss_time\":\"unavailable\"}\n");
     } else {
       std::printf("{\"gnss_time\":\"receiver_reported\",\"date_ddmmyy\":\"%02u%02u%02u\","
