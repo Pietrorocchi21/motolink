@@ -30,6 +30,19 @@ Sul pannello restano da misurare frequenza dei quadri e ritardo visibile.
 
 ## Comando locale della vista
 
+Con la console USB dei profili `n16r8-gpx`, `n16r8-lcd` o della variante
+`CONFIG_MOTOLINK_LOCAL_GPX_BENCH=y`, inviare una riga esatta anche a
+itinerario già attivo:
+
+- `NAV_VIEW MINIMAP` seleziona Con minimappa e risponde `{"nav_view":"minimap"}`.
+- `NAV_VIEW ARROW` seleziona Solo freccia e risponde `{"nav_view":"arrow"}`.
+
+Ripetere la stessa scelta la mantiene. Argomenti extra producono
+`unknown_command` e lasciano invariata la vista. La risposta conferma la
+selezione in RAM. Il disegno segue il normale aggiornamento e senza
+posizione valida le indicazioni restano nascoste. `NAV_REPLAY` continua
+a operare sulla simulazione separata.
+
 Con CONFIG_MOTOLINK_GNSS_DEMO_ROUTE attivo (ad esempio n16r8-nav),
 app_main legge una volta per ciclo il pulsante di servizio. Una pressione
 breve alterna Solo freccia e Con minimappa. L'evento arriva dopo la

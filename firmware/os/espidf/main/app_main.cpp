@@ -775,6 +775,12 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     else print_navigation_replay(now, motolink::NavigationLayout::minimap, true, true);
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  } else if (std::strcmp(line, "NAV_VIEW ARROW") == 0) {
+    local_route.select_layout(motolink::NavigationLayout::arrow);
+    std::puts("{\"nav_view\":\"arrow\"}");
+  } else if (std::strcmp(line, "NAV_VIEW MINIMAP") == 0) {
+    local_route.select_layout(motolink::NavigationLayout::minimap);
+    std::puts("{\"nav_view\":\"minimap\"}");
   } else if (std::strcmp(line, "GNSS_TRIP_LIST") == 0 ||
              std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0 ||
              std::strncmp(line, "GNSS_TRIP_LIST DETAIL ", sizeof("GNSS_TRIP_LIST DETAIL ") - 1) == 0) {

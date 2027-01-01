@@ -38,6 +38,7 @@ class BenchRouteSession {
     if (event == ButtonEvent::double_click) active_ = false;
     demo_.handle_button(event, now);
   }
+  void select_layout(NavigationLayout layout) { demo_.select_layout(layout); }
   void toggle_layout() { demo_.toggle_layout(); }
 
   // Snapshot once per requested redraw, not once per band.

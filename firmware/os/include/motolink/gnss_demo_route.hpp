@@ -23,6 +23,7 @@ class GnssDemoRoute {
     if (event == ButtonEvent::double_click) switch_itinerary(now);
   }
 
+  void select_layout(NavigationLayout layout) { tracker_.select(layout); }
   void toggle_layout() {
     tracker_.select(tracker_.layout() == NavigationLayout::arrow ?
                     NavigationLayout::minimap : NavigationLayout::arrow);

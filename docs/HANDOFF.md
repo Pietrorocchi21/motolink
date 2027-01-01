@@ -265,6 +265,14 @@ del worker su scheda con una microSD popolata.
 
 ## Controllo GPX e LCD su PC
 
+Per cambiare vista senza pulsante durante la guida locale usare
+[`NAV_VIEW MINIMAP` o `NAV_VIEW ARROW`](OMNIRIQ_NAV.md#comando-locale-della-vista).
+Da `firmware/os`, `bash tests/console_app_host/run.sh` confronta i digest
+RGB565 di USB e pulsante sulla stessa svolta a sinistra a 67 m, con
+selezione ripetuta, argomento errato e cambio dopo scadenza del fix.
+Su PC il confronto integrato ha dato la stessa progressione da 54 a 38 m
+e da 0 a 29% di arco. Restano da verificare tempi e resa sul pannello.
+
 La [vista iniziale del banco](OMNIRIQ_NAV.md#comando-locale-della-vista)
 è configurabile con `CONFIG_MOTOLINK_BOOT_MINIMAP` (default disattivato).
 Da `firmware/os`, `bash tests/console_app_host/run.sh` confronta le sequenze

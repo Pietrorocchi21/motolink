@@ -73,6 +73,28 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     grep -Fxq '{"error":"gpx_missing"}' "$tmp/missing"
     if grep -Fq '"gpx":"loaded"' "$tmp/missing"; then exit 1; fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    BUTTON_VIEW=1 "$tmp/local" trip-overflow > "$tmp/button-view" 2>&1
+    USB_VIEW=1 "$tmp/local" trip-overflow > "$tmp/usb-view" 2>&1
+    python3 -B - "$tmp/button-view" "$tmp/usb-view" <<'VIEW_CHECK'
+import json, sys
+from pathlib import Path
+button, usb = (Path(path).read_text().splitlines() for path in sys.argv[1:])
+def guidance(lines):
+    return [line for line in lines if line.startswith(("DEMO RGB565 ", "DEMO route "))]
+assert guidance(button) == guidance(usb)
+assert not any(line.startswith("Service button:") for line in usb)
+assert [json.loads(line) for line in usb if line.startswith("{")] == [
+    {"gpx": "queued"}, {"gpx": "loaded"}, {"nav_view": "minimap"},
+    {"nav_view": "minimap"}, {"error": "unknown_command"},
+    {"nav_view": "arrow"}, {"nav_view": "minimap"}]
+# Same first frame at the switch, then the map fades in. No stale cue after expiry.
+assert guidance(usb)[-8:] == [
+    "DEMO RGB565 arrow 04617b2f", "DEMO route left 67 m",
+    "DEMO RGB565 minimap 04617b2f", "DEMO RGB565 minimap f4abdad7",
+    "DEMO RGB565 arrow bef2235f", "DEMO route none 0 m",
+    "DEMO RGB565 arrow 790042e9", "DEMO RGB565 minimap 790042e9"]
+print("PASS: active GPX USB selection matches button frames, invalid input and expired fix")
+VIEW_CHECK
     # Select a different prepared geometry, then fail twice and return to the default.
     sed 's/45[.]0010/45.0012/g' tests/demo_track.gpx > "$tmp/second.gpx"
     python3 -B tools/prepare_bench_gpx.py "$tmp/second.gpx" "$tmp/$profile/DEMO1.GPX" --turn 3:left |

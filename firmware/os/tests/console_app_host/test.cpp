@@ -247,6 +247,16 @@ Read overflow_console(std::size_t tick) {
   if (tick == 33) return bytes("GNSS_TRIP_DISPLAY\n");
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (std::getenv("BUTTON_VIEW")) return tick ? bytes("") : bytes("GPX_LOAD 3 LEFT\n");
+  if (std::getenv("USB_VIEW")) {
+    switch (tick) {
+      case 0: return bytes("GPX_LOAD 3 LEFT\n");
+      case 8: case 13: return bytes("NAV_VIEW MINIMAP\n");
+      case 9: return bytes("NAV_VIEW MINIMAP\nNAV_VIEW ARROW extra\n");
+      case 10: return bytes("NAV_VIEW ARROW\n");
+      default: return bytes("");
+    }
+  }
   if (const char* listing = std::getenv("GPX_LIST_TEST")) {
     if (!std::strcmp(listing, "active")) {
       if (!tick) return bytes("GPX_LOAD 3 LEFT 1\n");
@@ -1180,6 +1190,10 @@ static bool view_press() {
 }
 #endif
 ButtonEvent ServiceButton::poll(uint32_t) {
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+  if (std::getenv("BUTTON_VIEW") && (delays == 8 || delays == 10 || delays == 13))
+    return ButtonEvent::short_press;
+#endif
   if (std::getenv("COLD_SD") && delays == 2) std::fprintf(stderr, "button poll 2\n");
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
   if (std::getenv("VIEW_DURING_STOP")) {
@@ -1252,6 +1266,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
     if (!delays && std::getenv("MARK_MAP")) { assert(pattern == LedPattern::triple_blink); return; }
     const bool live = delays >= 1 && delays != 3;
 #elif CONFIG_MOTOLINK_LOCAL_GPX_BENCH
+    if (std::getenv("BUTTON_VIEW") && (delays == 8 || delays == 10 || delays == 13)) { assert(pattern == LedPattern::triple_blink); return; }
     const bool live = std::getenv("GPX_MOVING") ?
         delays >= 1 && delays != 3 && delays != 9 :
         delays >= 1 && (std::getenv("GPX_FAULT") || std::getenv("GPX_LIST_TEST") || std::getenv("GPX_SLOTS") || std::getenv("TRIP_LIST") || std::getenv("BENCH_COPY") || delays <= (std::getenv("GPX_DISTANT") ? 11u : 10u)) && delays != 3;

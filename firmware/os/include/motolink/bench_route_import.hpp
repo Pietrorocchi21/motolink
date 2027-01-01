@@ -108,6 +108,7 @@ class BenchRouteImport {
     if (ticket_ && event == ButtonEvent::double_click) superseded_ = true;
     session_.handle_button(event, now);
   }
+  void select_layout(NavigationLayout layout) { session_.select_layout(layout); }
   void toggle_layout() { session_.toggle_layout(); }
   NavigationFrame snapshot(const Nmea& receiver, uint32_t now) {
     return session_.snapshot(receiver, now);
