@@ -142,7 +142,19 @@ tentativo è condiviso tra rifiuto immediato (`ESP_FAIL`) e controller occupato
 (`ESP_BT_STATUS_HCI_CONTROLLER_BUSY` in `ESP_GAP_BLE_ADV_START_COMPLETE_EVT`).
 La callback segnala soltanto la richiesta. Il ciclo la esegue e resta in
 `starting` fino alla conferma GAP. Un secondo rifiuto porta a `failed`.
-Nessuna riprova per avvio iniziale, callback mancante o altri errori asincroni.
+
+Al primo avvio, se ESP-IDF 5.4.1 restituisce `ESP_FAIL` senza accodare
+la richiesta di advertising, il ciclo applicativo può ora ripeterla una
+volta entro i 5 s dalla registrazione GATT. Prima lo stack si spegneva.
+Il termine originale resta invariato. Nessuna riprova all’avvio per
+callback mancante, errore asincrono o altri codici di ritorno.
+
+Nel caso host `BOOT_REFUSED` di `app_main`, il secondo invio precede
+la conferma GAP e la sottoscrizione simulata. Si verificano 19 notifiche
+accettate dall’API finta e un viaggio V1 identico al controllo.
+Con rifiuto persistente si verificano due richieste a 4999 ms e una
+sola alla scadenza di 5000 ms. Visibilità radio e ricezione su iPhone
+restano da provare al banco.
 
 Su PC, `bash tests/run_bench_host.sh` da `firmware/os` verifica il limite e
 la scadenza. Nel caso integrato `app_main` riprende le notifiche solo dopo

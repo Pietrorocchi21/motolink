@@ -15,6 +15,7 @@ namespace motolink {
 static constexpr char tag[] = "ble";
 // The GAP callbacks run on a Bluetooth task, not the board loop.
 enum class GapPhase : uint8_t { off, boot, configuring_advertisement, starting_advertisement,
+                                boot_retry_pending, boot_retrying,
                                 restart_pending, retry_pending, restarting, retrying, advertising, connected, failed };
 static std::atomic<GapPhase> gap_state{GapPhase::off};
 static constexpr uint32_t advertising_timeout_ms = 5000;
@@ -22,7 +23,7 @@ static constexpr uint32_t advertising_timeout_ms = 5000;
 static bool is_starting(GapPhase phase) {
   return phase == GapPhase::boot || phase == GapPhase::configuring_advertisement ||
          phase == GapPhase::starting_advertisement || phase == GapPhase::restarting ||
-         phase == GapPhase::retrying;
+         phase == GapPhase::boot_retrying || phase == GapPhase::retrying;
 }
 
 static BleState public_state(GapPhase phase) {
@@ -31,6 +32,8 @@ static BleState public_state(GapPhase phase) {
     case GapPhase::boot:
     case GapPhase::configuring_advertisement:
     case GapPhase::starting_advertisement:
+    case GapPhase::boot_retry_pending:
+    case GapPhase::boot_retrying:
     case GapPhase::restart_pending:
     case GapPhase::retry_pending:
     case GapPhase::retrying:
@@ -96,12 +99,12 @@ static void gap_failed(const char* operation, int code) {
          !gap_state.compare_exchange_weak(phase, GapPhase::failed)) {}
 }
 
-static void start_advertising(bool retry_if_unqueued = false) {
+static void start_advertising(GapPhase attempt) {
   const auto ret = esp_ble_gap_start_advertising(&adv_params);
   // IDF 5.4.1 returns ESP_FAIL when BTC did not queue this request.
-  if (retry_if_unqueued && ret == ESP_FAIL) {
-    auto expected = GapPhase::restarting;
-    gap_state.compare_exchange_strong(expected, GapPhase::retry_pending);
+  if (ret == ESP_FAIL && (attempt == GapPhase::starting_advertisement || attempt == GapPhase::restarting)) {
+    const auto pending = attempt == GapPhase::restarting ? GapPhase::retry_pending : GapPhase::boot_retry_pending;
+    gap_state.compare_exchange_strong(attempt, pending);
     return;
   }
   if (ret != ESP_OK) gap_failed("start advertising request", ret);
@@ -116,10 +119,10 @@ static void gap_event(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* para
       return;
     }
     if (gap_state.compare_exchange_strong(phase, GapPhase::starting_advertisement))
-      start_advertising();
+      start_advertising(GapPhase::starting_advertisement);
   } else if (event == ESP_GAP_BLE_ADV_START_COMPLETE_EVT &&
              (phase == GapPhase::starting_advertisement || phase == GapPhase::restarting ||
-              phase == GapPhase::retrying)) {
+              phase == GapPhase::boot_retrying || phase == GapPhase::retrying)) {
     // The controller rejected the first restart. Share the single retry
     // with synchronous queue failures and leave submission to process().
     if (phase == GapPhase::restarting &&
@@ -186,7 +189,7 @@ static void gatt_event(esp_gatts_cb_event_t event, esp_gatt_if_t iface, esp_ble_
       auto phase = state;
       if (peer.load() == no_peer &&
           (phase == GapPhase::starting_advertisement || phase == GapPhase::restarting ||
-           phase == GapPhase::retrying || phase == GapPhase::advertising) &&
+           phase == GapPhase::boot_retrying || phase == GapPhase::retrying || phase == GapPhase::advertising) &&
           gap_state.compare_exchange_strong(phase, GapPhase::connected)) {
         peer.store(p->connect.conn_id);
       }
@@ -399,11 +402,14 @@ void Ble::process(uint32_t now_ms) {
     // Board polling may have consumed part of this loop before GAP submission.
     now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);
     adv_start_ms_ = now_ms;
-    start_advertising(true);
+    start_advertising(GapPhase::restarting);
     phase = gap_state.load();
-  } else if (phase == GapPhase::retry_pending &&
-             gap_state.compare_exchange_strong(phase, GapPhase::retrying)) {
-    if (now_ms - adv_start_ms_ < advertising_timeout_ms) start_advertising();
+  } else if (phase == GapPhase::retry_pending || phase == GapPhase::boot_retry_pending) {
+    // One deferred attempt within the original registration or restart deadline.
+    const auto retry = phase == GapPhase::retry_pending ? GapPhase::retrying : GapPhase::boot_retrying;
+    if (gap_state.compare_exchange_strong(phase, retry)) {
+      if (now_ms - adv_start_ms_ < advertising_timeout_ms) start_advertising(retry);
+    }
     phase = gap_state.load();
   }
   if (is_starting(phase) && now_ms - adv_start_ms_ >= advertising_timeout_ms) {

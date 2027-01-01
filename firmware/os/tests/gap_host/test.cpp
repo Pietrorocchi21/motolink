@@ -54,6 +54,7 @@ int esp_ble_gap_config_adv_data(esp_ble_adv_data_t* data) {
 }
 int esp_ble_gap_start_advertising(esp_ble_adv_params_t* p) {
   ++start_calls; assert(p->adv_type == ADV_TYPE_IND);
+  if (start_calls == 1 && std::getenv("BOOT_REFUSED")) return ESP_FAIL;
   if (start_calls == 2 && std::getenv("RESTART_REFUSED")) return ESP_FAIL;
   assert(p->adv_int_min == 800 && p->adv_int_max == 800); return adv_start_result;
 }
@@ -153,8 +154,13 @@ static void service_started() {
 }
 
 #ifdef TEST_NAV_LINK
+static void complete_subscription();
 #ifdef TEST_SD_BLE
 void reconnect_during_append(uint32_t now) {
+  if (now == 1000 && std::getenv("BOOT_REFUSED")) {
+    assert(start_calls == 2 && deinit_calls == 0);
+    complete_subscription();
+  }
   if (!std::getenv("RECONNECT_GATT")) return;
   if ((std::getenv("RESTART_REFUSED") || std::getenv("ADV_BUSY")) && now >= 4000) {
     if (now == 4000) {
@@ -220,6 +226,14 @@ void subscribe_demo_peer() {
   service_started();
   esp_ble_gap_cb_param_t adv{};
   gap(ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT, &adv);
+  if (std::getenv("BOOT_REFUSED")) {
+    assert(start_calls == 1);  // No recursive attempt in the callback.
+    return;
+  }
+  complete_subscription();
+}
+static void complete_subscription() {
+  esp_ble_gap_cb_param_t adv{};
   gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
   esp_ble_gatts_cb_param_t e{};
   e.connect.conn_id = 7;
@@ -564,6 +578,21 @@ int main() {
   assert(stop_calls == stop_before_restart_timeout + 1);
   assert(begin_at(6000u) && ble.state() == BleState::starting);
   ble.end();
+  // The first advertising request can fail to enter BTC too. A second
+  // rejection is terminal, and registration time consumes the same budget.
+  for (uint32_t elapsed : {4999u, 5000u}) {
+    assert(begin_at(100)); service_started();
+    const auto starts = start_calls;
+    adv_start_result = ESP_FAIL;
+    gap(ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT, &adv);
+    assert(start_calls == starts + 1);
+    ble.process(100 + elapsed);
+    ble.process(6000);
+    assert(ble.state() == BleState::failed);
+    assert(start_calls == starts + (elapsed < 5000 ? 2 : 1));
+    adv_start_result = ESP_OK;
+    ble.end();
+  }
   struct RestartCase { uint32_t delay; bool controller_busy; };
   for (auto scenario : {RestartCase{1, false}, RestartCase{5000, false}, RestartCase{1, true}}) {
     const auto delay = scenario.delay;

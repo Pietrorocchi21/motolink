@@ -1363,10 +1363,11 @@ PYSPACE
     continue
   fi
   if [[ "$profile" == gnss-sd-n16-ble ]]; then
-    for result in accepted rejected reconnect retry adv_busy; do
-      unset REJECT_GATT RECONNECT_GATT RESTART_REFUSED ADV_BUSY
+    for result in accepted rejected reconnect retry adv_busy boot_retry; do
+      unset REJECT_GATT RECONNECT_GATT RESTART_REFUSED ADV_BUSY BOOT_REFUSED
       if [[ "$result" == reconnect ]]; then export RECONNECT_GATT=1; fi
       if [[ "$result" == retry ]]; then export RECONNECT_GATT=1 RESTART_REFUSED=1; fi
+      if [[ "$result" == boot_retry ]]; then export BOOT_REFUSED=1; fi
       if [[ "$result" == adv_busy ]]; then export RECONNECT_GATT=1 ADV_BUSY=1; fi
       if [[ "$result" == rejected ]]; then export REJECT_GATT=1; fi
       outcome=accepted
@@ -1384,16 +1385,17 @@ PYSPACE
       queued=0
       if [[ "$result" == reconnect ]]; then queued=15; fi
       if [[ "$result" =~ ^(retry|adv_busy)$ ]]; then queued=14; fi
-      if [[ "$result" == accepted ]]; then queued=17; fi
+      if [[ "$result" == accepted || "$result" == boot_retry ]]; then queued=17; fi
       # Console reads counters before the tick 18 sample.
       grep -Fxq '{"valid_samples":17,"gyro_range_drops":0,"notify_queued":'"$queued"'}' "$tmp/out"
       python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_0.bin" | grep -q '"records": 8,'
       mv "$tmp/$profile/logs" "$tmp/$result"
     done
-    unset REJECT_GATT RECONNECT_GATT RESTART_REFUSED ADV_BUSY
+    unset REJECT_GATT RECONNECT_GATT RESTART_REFUSED ADV_BUSY BOOT_REFUSED
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/rejected/gnss_0.bin"
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/reconnect/gnss_0.bin"
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/retry/gnss_0.bin"
+    cmp "$tmp/accepted/gnss_0.bin" "$tmp/boot_retry/gnss_0.bin"
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/adv_busy/gnss_0.bin"
     echo "PASS: subscribed GATT accept/reject/reconnect during blocked SD append, identical V1 files"
     continue
