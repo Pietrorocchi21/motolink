@@ -386,8 +386,10 @@ controlla i byte generati sul PC. Restano da verificare sul pannello colori e or
 Dopo l’ultima svolta il quadrante distingue il [tratto finale](OMNIRIQ_NAV.md#fine-della-rotta-locale)
 dall’attesa di una posizione affidabile. Da `firmware/os`, `bash tests/run_bench_host.sh`
 riproduce in `app_main` la sequenza sintetica `FINAL_LEG` con `demo_track.gpx`.
-Il fotogramma RGB565 sul segmento finale passa da `751f3d6f` (verifica posizione)
-a `b5eb5eb9` (tratto finale), prima di `b0c9d659` (fine rotta).
+Nel caso sintetico il fotogramma RGB565 passa da `b5eb5eb9` (solo testo)
+a `aee097f9` (tratto finale con distanza residua), prima di `b0c9d659` (fine rotta).
+Sul percorso ad anello i fix sintetici danno 23, 8 e 4 m, senza freccia o arco.
+La distanza sparisce se la posizione non è più associata.
 Il replay controlla anche entrambe le viste su un anello. Al banco resta da
 verificare se il ricevitore fornisce un fix interno su segmenti finali corti
 e se il testo è leggibile sul pannello.

@@ -1395,7 +1395,7 @@ extern "C" void app_main() {
       new_sample = false;
 #endif
     const bool changed = frame.status != last.status || frame.layout != last.layout ||
-                         frame.route != last.route || new_sample;
+                         frame.route != last.route || frame.final_meters != last.final_meters || new_sample;
     // Opacity advances between fixes. Finish a partial frame before refreshing it.
     if (!rendered || changed || frame.minimap_opacity != last.minimap_opacity) {
       uint32_t digest = 0;

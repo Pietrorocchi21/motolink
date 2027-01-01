@@ -14,6 +14,7 @@ struct NavigationFrame {
   uint16_t arc_permyriad;  // 0..10000, independent of panel geometry.
   uint16_t minimap_opacity;  // 0..10000; never changes the cue geometry.
   uint32_t route, sequence, maneuver, sampled_ms;  // Same observation as the cue.
+  uint32_t final_meters;  // Only for a confirmed final leg. Zero means unavailable.
 };
 
 // Local display model, called repeatedly by a renderer. The arc and map
@@ -42,7 +43,7 @@ class NavigationPresentation {
                          : !fix_current ? NavigationFrameStatus::gps_missing
                          : (waiting_for_rematch_ || state.position_match_pending) ? NavigationFrameStatus::matching
                                                : NavigationFrameStatus::unavailable;
-      return {status, {TurnCue::none, 0}, state.layout, false, 0, 0, 0, 0, 0, 0};
+      return {status, {TurnCue::none, 0}, state.layout, false, 0, 0, 0, 0, 0, 0, 0};
     }
     const auto desired = static_cast<uint16_t>(state.progress.percent * 100u);
     if (!visible_ || route_ != state.route || maneuver_ != state.maneuver ||
@@ -70,7 +71,7 @@ class NavigationPresentation {
     const auto opacity = minimap_at(now);
     if (opacity == minimap_to_) minimap_from_ = minimap_to_;
     return {NavigationFrameStatus::guidance, state.cue, state.layout, true, current(now), opacity,
-            state.route, state.sequence, state.maneuver, state.sampled_ms};
+            state.route, state.sequence, state.maneuver, state.sampled_ms, 0};
   }
 
  private:

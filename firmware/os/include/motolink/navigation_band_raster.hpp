@@ -51,6 +51,7 @@ class NavigationBandRaster {
     const int arc_y = fill && fill < 10000 ? -static_cast<int>(std::cos(angle) * 1024) : -1024;
     Label label{};
     Label detail{};
+    Label remaining{};
     if (guide) {
       label = distance(frame.cue.meters);
     } else {
@@ -63,6 +64,7 @@ class NavigationBandRaster {
           break;
         case NavigationFrameStatus::final_leg:
           label = literal("TRATTO"); detail = literal("FINALE");
+          if (frame.final_meters) remaining = distance(frame.final_meters);
           break;
         case NavigationFrameStatus::arrived:
           label = literal("FINE"); detail = literal("ROTTA");
@@ -96,7 +98,8 @@ class NavigationBandRaster {
         if (guide) {
           if (arrow(frame.cue.turn, px, py) ||
               label_pixel(label, px, py, 137, label.count <= 7 ? 7 : 4)) color = text;
-        } else if (label_pixel(label, px, py, 103, 5) ||
+        } else if ((remaining.count && label_pixel(remaining, px, py, 181, 5)) ||
+                   label_pixel(label, px, py, 103, 5) ||
                    label_pixel(detail, px, py, 140, 4)) {
           color = status_text;
         }

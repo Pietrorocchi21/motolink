@@ -92,8 +92,11 @@ class GnssDemoRoute {
     if (confirmed_outside_ && frame.status == NavigationFrameStatus::matching)
       frame.status = NavigationFrameStatus::off_route;
     if ((finish_ == Finish::approach || finish_ == Finish::closing) &&
-        frame.status == NavigationFrameStatus::matching)
+        frame.status == NavigationFrameStatus::matching) {
       frame.status = NavigationFrameStatus::final_leg;
+      // Keep a positive remainder distinct from arrival, even below one metre.
+      frame.final_meters = remaining_mm_ / 1000 + (remaining_mm_ % 1000 != 0);
+    }
     if (finish_ == Finish::arrived && frame.status == NavigationFrameStatus::matching)
       frame.status = NavigationFrameStatus::arrived;
     return frame;

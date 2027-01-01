@@ -826,7 +826,7 @@ DEMO route left 84 m
 DEMO RGB565 arrow a27ec80b
 DEMO route none 0 m
 DEMO RGB565 arrow 790042e9
-DEMO RGB565 arrow b5eb5eb9
+DEMO RGB565 arrow aee097f9
 DEMO RGB565 arrow b0c9d659
 DEMO RGB565 arrow 790042e9
 FINAL
