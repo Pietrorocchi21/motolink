@@ -188,6 +188,22 @@ Controllo puntuale su PC con il writer a due posti e STOP prima del
 primo svuotamento. Il CSV letto dal V1 finalizzato conserva, a 25501–25504
 ms, punto, interruzione, punto e interruzione finale, con zero scarti.
 
+Il ricevitore può ora fornire frasi NMEA RMC e GGA con prefisso GA
+(Galileo) o GL (GLONASS). Usare un flusso da un solo ricevitore.
+Come prima, un RMC valido alimenta la guida. Per registrare il punto,
+oltre ai controlli esistenti di tempo e posizione, GA richiede GGA di GA
+e GL richiede GGA di GL. GP e GN restano abbinabili fra loro.
+Il prefisso non identifica il dispositivo. Non c’è selezione fra più
+ricevitori né fusione di flussi alternati.
+
+Da `firmware/os`, `bash tests/console_app_host/run.sh` confronta in
+`app_main` i viaggi sintetici GA e GL con il V1 di riferimento su
+`n16r8-nav`. Prima la guida restava in attesa. Ora la prima indicazione
+è destra a 56 m e i file sono identici. Con il solo GGA a 5 s di un
+altro sistema, il CSV conserva i fix a 1 e 7 s e il marcatore a 3 s.
+Sul banco verificare prefissi e disponibilità della coppia RMC/GGA
+del ricevitore effettivo, senza dedurre la precisione dal prefisso.
+
 Nel profilo `gnss-imu-nav` ogni nuovo fix poteva far ripartire il disegno
 prima della seconda metà del fotogramma. Ora, come su N16R8, si completa
 la stessa manovra con la geometria iniziale del frame. Cambio vista,

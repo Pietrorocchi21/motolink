@@ -169,11 +169,13 @@ void Nmea::parse(std::uint32_t now_ms) {
     ++rejected_; return;
   }
   *star = '\0';
-  const bool rmc = (std::strncmp(line_, "GPRMC", 5) == 0 ||
-                    std::strncmp(line_, "GNRMC", 5) == 0) &&
+  // Preserve mixed GP/GN pairs. Galileo and GLONASS single-system
+  // sentences must each supply their own matching GGA.
+  if (line_[0] != 'G' || !line_[1] || !std::strchr("PNAL", line_[1])) return;
+  const char source = line_[1] == 'N' ? 'P' : line_[1];
+  const bool rmc = std::strncmp(line_ + 2, "RMC", 3) == 0 &&
                    (line_[5] == ',' || line_[5] == '\0');
-  const bool gga = (std::strncmp(line_, "GPGGA", 5) == 0 ||
-                    std::strncmp(line_, "GNGGA", 5) == 0) &&
+  const bool gga = std::strncmp(line_ + 2, "GGA", 3) == 0 &&
                    (line_[5] == ',' || line_[5] == '\0');
   if (rmc) rmc_seen_ = true;
   char* fields[20] = {line_};
@@ -190,6 +192,7 @@ void Nmea::parse(std::uint32_t now_ms) {
     }
   }
   if (gga) {
+    gga_source_ = source;
     parse_gga(fields, count);
     return;
   }
@@ -245,6 +248,7 @@ void Nmea::parse(std::uint32_t now_ms) {
   next.valid = true;
   next.updated_ms = now_ms;
   course_valid_ = number(fields[8], course_deg_) && course_deg_ < 360.0;
+  rmc_source_ = source;
   nav_ = next;
   // Stay conservative about the age of a split frame without changing the
   // local acceptance timestamp used by the V1 log and existing callers.
@@ -284,7 +288,7 @@ bool Nmea::current_rmc(std::uint32_t now_ms) const {
 }
 
 bool Nmea::matching_gga(std::uint32_t now_ms) const {
-  if (!gga_valid_ || gga_utc_ms_ != last_utc_ms_ ||
+  if (!gga_valid_ || gga_source_ != rmc_source_ || gga_utc_ms_ != last_utc_ms_ ||
       now_ms - gga_frame_started_ms_ > gnss_fix_max_age_ms) return false;
   double longitude_delta = std::fabs(gga_longitude_ - nav_.longitude);
   if (longitude_delta > 180.0) longitude_delta = 360.0 - longitude_delta;

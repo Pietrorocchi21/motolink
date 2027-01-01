@@ -448,6 +448,14 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick < overflow_first || tick > overflow_last) return 0;
 #endif
   auto sentence = [&](const char* body) {
+    char system[128];
+    if (const char* talker = std::getenv("GNSS_TALKER")) {
+      assert(!std::strcmp(talker, "GA") || !std::strcmp(talker, "GL"));
+      if (tick == 5 && std::getenv("OTHER_GGA") && !std::strncmp(body + 2, "GGA", 3)) talker = "GL";
+      const int length = std::snprintf(system, sizeof system, "%s%s", talker, body + 2);
+      assert(length > 0 && length < int(sizeof system));
+      body = system;
+    }
     unsigned checksum = 0;
     for (auto c = body; *c; ++c) checksum ^= static_cast<unsigned char>(*c);
     const int n = std::snprintf(dst, cap, "$%s*%02X\r\n", body, checksum);

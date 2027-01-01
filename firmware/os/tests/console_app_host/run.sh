@@ -662,6 +662,19 @@ TIMING
     grep -Fq 'NVS init failed:' "$tmp/nvs.events"
     grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/nvs.out"
     mv "$tmp/$profile/logs" "$tmp/nvs-logs"
+    # Same input and V1 bytes with single-system NMEA talkers.
+    for talker in GA GL; do
+      GNSS_TALKER="$talker" RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/system.out" 2> "$tmp/system.events"
+      grep -Fxq 'DEMO route right 56 m' "$tmp/system.events"
+      grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/system.out"
+      cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+      mv "$tmp/$profile/logs" "$tmp/$talker-logs"
+    done
+    # Only the 5 s GGA belongs to a different constellation.
+    GNSS_TALKER=GA OTHER_GGA=1 RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/mixed.out" 2> "$tmp/mixed.events"
+    python3 -B tools/export_gnss_log_v1.py "$tmp/$profile/logs/gnss_0.bin" > "$tmp/mixed.csv"
+    diff -u <(printf '1000,1\n3000,0\n7000,1\n') <(tail -n +2 "$tmp/mixed.csv" | cut -d, -f1,2)
+    mv "$tmp/$profile/logs" "$tmp/mixed-system-logs"
     for stage in 'controller enable' 'Bluedroid init' 'Bluedroid enable'; do
       BOOT_BLE_FAIL="$stage" "$tmp/console_app" trip-overflow > "$tmp/ble.out" 2> "$tmp/ble.events"
       grep -Fq '"ble":"init_failed"' "$tmp/ble.out"

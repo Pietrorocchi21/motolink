@@ -85,6 +85,7 @@ class Nmea {
   double gga_latitude_ = 0;
   double gga_longitude_ = 0;
   bool gga_valid_ = false;
+  char rmc_source_ = 0, gga_source_ = 0;
   std::uint32_t gga_utc_ms_ = 0;
   std::uint32_t gga_frame_started_ms_ = 0;
   std::uint32_t last_date_ = 0;
