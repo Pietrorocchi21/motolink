@@ -68,6 +68,15 @@ bool gps_installed = false;
 std::size_t next_gps_read = 0;
 Read joint_gps(std::size_t tick) {
 #ifdef TEST_NAV_LINK
+  if (std::getenv("NAV_STREAM") && tick >= 8 && tick < 17) {
+    static char sentence[80];
+    char body[64];
+    std::snprintf(body, sizeof(body), "GNRMC,120000.%02u,A,0000.030,N,00000.000,E,1,0,230324", unsigned(tick - 8));
+    unsigned checksum = 0;
+    for (const char* c = body; *c; ++c) checksum ^= *c;
+    std::snprintf(sentence, sizeof(sentence), "$%s*%02X\r\n", body, checksum);
+    return bytes(sentence);
+  }
   if (tick == 8) return bytes("$GNRMC,120000,A,0000.030,N,00000.000,E,1,0,230324*06\r\n");
   if (tick == 17) return bytes("$GNRMC,,V,,,,,,,,,,N*4D\r\n");
   return bytes("");
@@ -1393,7 +1402,7 @@ bool demo_sink_ready(uint32_t generation, unsigned row, const uint16_t* pixels, 
   if (delays >= 27) {  // Last fix on tick 23, then two band batches for no fix.
 #else
   if (delays >= 17) {
-    assert(generation == 4);
+    assert(generation == (std::getenv("NAV_STREAM") ? 7u : 4u));
 #endif
     for (std::size_t i = 0; i < count; ++i)
       assert(pixels[i] != 0xF79F && pixels[i] != 0xBAFE && pixels[i] != 0xCEBF);

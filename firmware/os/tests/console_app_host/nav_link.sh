@@ -18,6 +18,8 @@ c++ -std=c++17 -Wall -Wextra -Werror -DTEST_NAV_LINK -DOMNIRIQ_TEST_IMU -DOMNIRI
 "$tmp/app" >"$tmp/replies" 2>"$tmp/events" || { cat "$tmp/events"; exit 1; }
 TEST_BUSY=1 "$tmp/app" >"$tmp/stalled" 2>"$tmp/blocked" || { cat "$tmp/blocked"; exit 1; }
 cmp "$tmp/replies" "$tmp/stalled"
+NAV_STREAM=1 "$tmp/app" >"$tmp/stream-replies" 2>"$tmp/stream"
+cmp "$tmp/replies" "$tmp/stream-replies"
 python3 -B - "$tmp" <<'PY'
 import json
 from pathlib import Path
@@ -39,6 +41,11 @@ assert events[9:] == [f"GATT accepted {t}" for t in range(400, 701, 100)]
 blank, arrow, minimap, lost = [events[i].split()[-1] for i in (0, 2, 5, 8)]
 # Fix lost before the next fade frame. The first layout frame must be identical.
 assert blank == lost and arrow == minimap and arrow != blank
+# Nine fresh observations at the same position. Each frame needs two polls.
+stream = (root / "stream").read_text().splitlines()
+assert [s for s in stream if s.startswith("DEMO ")] == [
+    events[0], events[1], *([events[2]] * 3), events[5], events[7], events[8]], stream
+assert [s for s in stream if s.startswith("GATT ")] == [s for s in events if s.startswith("GATT ")]
 blocked = [s for s in (root / "blocked").read_text().splitlines()
            if s.startswith(("DEMO ", "GATT ", "BUSY "))]
 # The old minimap stops at row 64. The replacement retries row zero while

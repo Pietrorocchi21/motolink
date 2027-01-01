@@ -184,6 +184,21 @@ anche il fix di 10 s, per nove posizioni e un marcatore, senza scarti.
 Non viene ricostruito il percorso durante il vuoto. Verificare al banco
 il tempo di svuotamento della coda su microSD.
 
+Controllo puntuale su PC con il writer a due posti e STOP prima del
+primo svuotamento. Il CSV letto dal V1 finalizzato conserva, a 25501–25504
+ms, punto, interruzione, punto e interruzione finale, con zero scarti.
+
+Nel profilo `gnss-imu-nav` ogni nuovo fix poteva far ripartire il disegno
+prima della seconda metà del fotogramma. Ora, come su N16R8, si completa
+la stessa manovra con la geometria iniziale del frame. Cambio vista,
+cambio manovra e perdita del fix hanno ancora precedenza.
+Da `firmware/os`, `bash tests/console_app_host/nav_link.sh` alimenta
+`app_main` anche con nove RMC consecutivi a posizione costante e orari
+distinti. Prima nessun frame di guida completato, ora tre in Freccia e
+uno in Minimappa per la destra a 56 m, poi guida oscurata. Restano sette
+invii accettati dal GATT simulato. Al banco misurare i tempi di completamento
+sotto flusso GNSS continuo e verificare separatamente la ricezione radio.
+
 Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
 Prima la fascia tornava subito vuota. Ora si libera al successo senza
 scarti, oppure mostra `PARZIALE` o `NO FILE` secondo l’esito. Per la

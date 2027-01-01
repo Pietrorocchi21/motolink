@@ -1433,7 +1433,6 @@ extern "C" void app_main() {
       uint32_t digest = 0;
 #if CONFIG_MOTOLINK_IMU_ENABLED
       static bool started = false;
-#if CONFIG_MOTOLINK_N16R8_CANDIDATE
       // Finish a bounded transfer across position updates of the same maneuver.
       // A status change (especially loss of fix) supersedes it immediately.
       const bool restart =
@@ -1458,11 +1457,6 @@ extern "C" void app_main() {
         drawing = demo.geometry(); // The route arrays have static lifetime.
       }
       const auto result = pump_demo(last, drawing, restart, digest);
-#endif
-#else
-      const bool restart = !started || rendered || changed;
-      if (restart) last = frame;
-      const auto result = pump_demo(last, demo.geometry(), restart, digest);
 #endif
       // A reset discards the partial transfer, including its accumulated digest.
       started = result != motolink::DisplayCommitResult::interrupted;
