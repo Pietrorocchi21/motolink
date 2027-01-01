@@ -462,8 +462,8 @@ assert [e for e in events if e.startswith("GATT ")] == [
 assert [e for e in events if e.startswith("DEMO route")] == [
     "DEMO route left 54 m", "DEMO route left 38 m", "DEMO route none 0 m"]
 frames = [e for e in events if e.startswith("DEMO RGB565")]
-# Same guidance before/after recording, two marked frames in between.
-assert frames[1] == frames[4] != frames[2] == frames[3]
+# Same guidance with pending start, recording and then a cleared strip.
+assert [f.split()[-1] for f in frames[1:5]] == ["a0757921", "ab9d9f41", "ab9d9f41", "99bdf373"]
 assert " minimap " in frames[1] and " arrow " in frames[-1]
 assert events.index("DEMO route left 38 m") > events.index("GATT accepted 21000")
 if sys.argv[2]:

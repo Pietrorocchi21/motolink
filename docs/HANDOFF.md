@@ -143,6 +143,13 @@ senza garanzie sui tempi fisici di scrittura. Build ESP-IDF 5.4.1
 
 ## Avvio della registrazione asincrona
 
+Nei profili con indicatore di viaggio, uno START accettato mostra `AVVIO...`
+nella fascia di REC. Prima la fascia era vuota come a registratore inattivo.
+La scritta copre sia l’attesa del primo punto sia la prima scrittura pendente.
+STOP la sostituisce con `SALVO...` anche se REC non è ancora comparso.
+La prova host `mark.py` verifica entrambe le viste e il nuovo avvio ai giri
+24 e 25, senza variazioni fuori dalla fascia di 90 × 14 pixel.
+
 Dopo `GNSS_TRIP_START`, interrogare `GNSS_TRIP_DISPLAY`. Lo stato resta
 `waiting` anche se il worker ha già creato il file temporaneo ma sta ancora
 scrivendo il primo punto. Solo dopo il primo `write_gnss` riuscito, a viaggio

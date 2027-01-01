@@ -394,13 +394,14 @@ abilita l’indicatore sul renderer sincrono 240×240 senza IMU. Di norma
 indicatore nella banda RGB565 esistente, senza timer,
 lampeggio, gesto o LED. Rimane separato dalle indicazioni di navigazione.
 
+- AVVIO... indica START accettato, in attesa della prima scrittura riuscita.
 - REC compare dopo la prima scrittura riuscita e resta durante una pausa GPS.
   Indica acquisizione attiva, senza garanzia di scrittura o continuità.
 - SALVO... indica STOP accettato e chiusura in corso. Attendere l’esito.
 - NO FILE indica viaggio vuoto o salvataggio fallito. Può restare un .part.
 - PARZIALE indica file pubblicato con scarti del registratore.
 
-Nessun testo durante l'attesa del primo punto e dopo un salvataggio senza scarti. L'assenza di testo non
+Nessun testo dopo un salvataggio senza scarti. L'assenza di testo non
 conferma il salvataggio. L'avviso sparisce al successivo START accettato.
 Consultare GNSS_TRIP_DISPLAY per il dettaglio.
 

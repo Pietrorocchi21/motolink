@@ -7,9 +7,10 @@ namespace motolink {
 class TripBadge {
  public:
   enum class End { saved, incomplete, empty, failed };
-  enum class Mark { none, recording, unsaved, partial, saving };
+  enum class Mark { none, recording, unsaved, partial, saving, waiting };
   Mark mark() const {
     switch (state_) {
+      case State::waiting: return Mark::waiting;
       case State::recording: return Mark::recording;
       case State::saving: return Mark::saving;
       case State::empty:
