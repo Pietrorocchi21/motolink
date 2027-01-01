@@ -204,6 +204,21 @@ altro sistema, il CSV conserva i fix a 1 e 7 s e il marcatore a 3 s.
 Sul banco verificare prefissi e disponibilità della coppia RMC/GGA
 del ricevitore effettivo, senza dedurre la precisione dal prefisso.
 
+Recupero della registrazione dopo una posizione stimata. Un RMC
+con modalità M, E, S o N interrompe ancora il tratto valido. Se un GGA
+è già in memoria con ora del giorno strettamente maggiore, resta disponibile
+per un RMC valido corrispondente. Restano i controlli di freschezza, ora,
+sorgente e coordinate. Non si deduce la data dal GGA e non si conserva
+la coppia attraverso un reset UART. A cavallo di mezzanotte un GGA con
+ora minore richiede una nuova ricezione.
+
+Prova PC `EARLY_GGA` nello stesso script su `n16r8-nav`. Prima mancava
+il punto a 5 s anche con zero scarti della coda. Ora il V1 è identico
+al riferimento con punti a 1, 5 e 7 s e interruzione a 3 s. Guida e invii
+GATT simulati coincidono. Con `SAME_GGA_TIME` il GGA dello stesso istante
+della posizione stimata viene scartato e la registrazione riprende a 7 s.
+La sequenza è sintetica. L’ordine delle frasi reali resta da misurare.
+
 Nel profilo `gnss-imu-nav` ogni nuovo fix poteva far ripartire il disegno
 prima della seconda metà del fotogramma. Ora, come su N16R8, si completa
 la stessa manovra con la geometria iniziale del frame. Cambio vista,

@@ -723,6 +723,16 @@ TIMING
       mv "$tmp/$profile/logs" "$tmp/mode-$mode"
       grep -E "^(DEMO |GATT )" "$tmp/mode.events" > "$tmp/mode-$mode.events"
     done
+    # A GGA already queued before a delayed estimated RMC can complete
+    # the next satellite observation only if it belongs to a later epoch.
+    EARLY_GGA=1 RMC_MODE=E RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/early.out" 2> "$tmp/early.events"
+    cmp "$tmp/mode-E/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+    diff -u "$tmp/mode-E.events" <(grep -E "^(DEMO |GATT )" "$tmp/early.events")
+    mv "$tmp/$profile/logs" "$tmp/early-logs"
+    SAME_GGA_TIME=1 EARLY_GGA=1 RMC_MODE=E RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/same.out" 2> "$tmp/same.events"
+    python3 -B tools/export_gnss_log_v1.py "$tmp/$profile/logs/gnss_0.bin" > "$tmp/same.csv"
+    diff -u <(printf '1000,1\n3000,0\n7000,1\n') <(tail -n +2 "$tmp/same.csv" | cut -d, -f1,2)
+    mv "$tmp/$profile/logs" "$tmp/same-logs"
     # No GPX option: query this boot's own recording during and after the trip.
     NAV_TRIPS=1 "$tmp/console_app" trip-overflow > "$tmp/nav-trips.out" 2> "$tmp/nav-trips.events"
     cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"

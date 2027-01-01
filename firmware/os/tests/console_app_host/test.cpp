@@ -501,7 +501,12 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) {
     if (std::getenv("RMC_MODE")) {
       char body[80];
-      std::snprintf(body, sizeof body, "GNRMC,101503,A,0000.040,N,00000.000,E,1,0,131226,,,%s", std::getenv("RMC_MODE"));
+      const char* time = std::getenv("SAME_GGA_TIME") ? "101505" : "101503";
+      std::snprintf(body, sizeof body, "GNRMC,%s,A,0000.040,N,00000.000,E,1,0,131226,,,%s", time, std::getenv("RMC_MODE"));
+      if (std::getenv("EARLY_GGA")) {
+        const int next = sentence("GPGGA,101505,0000.040,N,00000.000,E,1,09,1.1,100,M");
+        return next + sentence(body);
+      }
       const int n = sentence(body);
       return n + sentence("GPGGA,101503,0000.040,N,00000.000,E,1,09,1.1,100,M");
     }
@@ -561,6 +566,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   std::snprintf(body, sizeof body, "GPRMC,10%04u,A,%s,1,0,131226",
                 static_cast<unsigned>(1500 + tick / 60 * 100 + tick % 60), position);
   const auto rmc = sentence(body);
+  if (tick == 5 && std::getenv("EARLY_GGA")) return rmc;
   if (tick == 7 && std::getenv("GNSS_PROBE"))
     return rmc + sentence("GPGGA,101507,0000.040,N,00000.000,E,2,12,0.85,100,M");
   std::snprintf(body, sizeof body, "GPGGA,10%04u,%s,1,09,1.1,100,M",

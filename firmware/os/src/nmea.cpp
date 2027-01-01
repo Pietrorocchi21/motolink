@@ -218,7 +218,12 @@ void Nmea::parse(std::uint32_t now_ms) {
       std::strlen(fields[12]) == 1 && std::strchr("MESN", fields[12][0])) {
     if (nav_.valid) recording_break_ = {recording_break_.sequence + 1u, now_ms};
     nav_.valid = false;
-    gga_valid_ = false;
+    // A delayed non-satellite RMC must not erase a later GGA already
+    // buffered for recovery. Keep the strict UART reset barrier and
+    // discard same-time, earlier or unorderable details.
+    uint32_t rejected_ms;
+    if (waiting_for_fresh_pair_ || !parse_clock(fields[1], rejected_ms) ||
+        gga_utc_ms_ <= rejected_ms) gga_valid_ = false;
     ++rejected_;
     return;
   }
