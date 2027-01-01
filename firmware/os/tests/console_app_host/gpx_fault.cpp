@@ -30,6 +30,16 @@ int close_source(void* source) {
 }
 
 extern "C" FILE* __wrap_fopen(const char* path, const char* mode) {
+  const auto list = std::getenv("TRIP_LIST");
+  if (list && (!std::strcmp(list, "denied") || !std::strcmp(list, "disk")) &&
+      std::strstr(path, "/logs/gnss_") && !std::strcmp(mode, "rb")) {
+    static bool failed = false;
+    if (!failed) {
+      failed = true;
+      errno = !std::strcmp(list, "denied") ? EACCES : EIO;
+      return nullptr;
+    }
+  }
   // Simulate three successive card contents at the same read-only path.
   if (std::getenv("BENCH_COPY") && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/DEMO.GPX")) {
     static unsigned opens = 0;

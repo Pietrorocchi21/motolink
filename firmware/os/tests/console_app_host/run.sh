@@ -397,6 +397,19 @@ for corrupt in (False, True):
     ], rows
     assert source.read_bytes() == raw
     assert (logs / "gnss_15000.bin").read_bytes() == saved
+# Two real writer outputs. The first open fails once, regardless of directory order.
+source.rename(logs.with_name("corrupt-copy"))
+source.write_bytes(data)
+files = {"gnss_0.bin": data, "gnss_15000.bin": saved}
+for fault in ("denied", "disk"):
+    rows = consult(fault)
+    error = rows.index({"error": "trip_list_io"})
+    assert rows[0] == rows[error + 1] == {"trip_list": "queued"}, rows
+    assert rows[-1] == {"trip_list": "done", "rejected": 0}, rows
+    retry = rows[error + 2:-1]
+    assert len(retry) == 2 and {r["trip_v1"] for r in retry} == set(files), rows
+    assert rows[1:error] == (retry[1:] if fault == "denied" else []), rows
+    assert {p.name: p.read_bytes() for p in logs.iterdir()} == files
 VERIFY_LIST
     python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_15000.bin"
     echo 'PASS: USB V1 trip list, no pending or corrupt rows, exclusive read and subsequent recording'

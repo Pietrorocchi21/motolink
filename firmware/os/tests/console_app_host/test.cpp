@@ -292,6 +292,8 @@ Read overflow_console(std::size_t tick) {
     }
   }
   if (std::getenv("TRIP_LIST")) {
+    if (!std::strcmp(std::getenv("TRIP_LIST"), "denied") || !std::strcmp(std::getenv("TRIP_LIST"), "disk"))
+      return tick == 0 || tick == 12 ? bytes("GNSS_TRIP_LIST\n") : bytes("");
     if (!std::strcmp(std::getenv("TRIP_LIST"), "distance"))
       return tick ? bytes("") : bytes("GNSS_TRIP_LIST DETAIL 1000 DISTANCE\n");
     if (!std::strcmp(std::getenv("TRIP_LIST"), "time")) {

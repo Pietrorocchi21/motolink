@@ -355,6 +355,18 @@ certifica la continuità GPS. Con `trip_list_io` o senza `done` l’elenco
 finalizzazione e import GPX escludono la consultazione. Se occupato,
 attendere il completamento e ripetere esplicitamente il comando.
 
+Se l’apertura di un singolo viaggio restituisce `EACCES`, il worker
+continua a verificare gli altri file. ESP-IDF 5.4.1 traduce così sia
+`FR_DENIED` sia `FR_LOCKED` in `components/fatfs/vfs/vfs_fat.c`.
+Il file inaccessibile non viene classificato come corrotto. Le righe
+verificate restano consultabili ma la scansione termina con `trip_list_io`.
+Gli altri errori di apertura, incluso `EIO`, interrompono subito la scansione.
+Ripetere `GNSS_TRIP_LIST` dopo aver risolto la causa.
+Su PC `tests/console_app_host/run.sh` prova entrambi gli errori in
+`app_main` e una seconda richiesta riuscita nella stessa sessione,
+confrontando i byte di due viaggi prima e dopo. Il blocco effettivo
+di un file su scheda resta da verificare al banco.
+
 Il worker confronta la dimensione del file aperto con quella dichiarata
 dall’intestazione V1 prima di leggere i blocchi. Se la dimensione manca,
 prosegue con la verifica sequenziale. La corrispondenza non sostituisce

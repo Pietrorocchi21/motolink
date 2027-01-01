@@ -68,6 +68,7 @@ class BenchTripList {
     }
   } coverage_;
   unsigned rejected_ = 0;
+  bool access_denied_ = false;  // Worker only, scoped to one scan.
   bool active_ = false;  // Console only.
   std::atomic<bool> pending_{false};
 
@@ -112,19 +113,26 @@ class BenchTripList {
     constexpr char root[] = MOTOLINK_STORAGE_MOUNT_PATH "/logs";
     if (!dir_) {
       rejected_ = 0;
+      access_denied_ = false;
       dir_ = opendir(root);
       if (!dir_) return finish(errno == ENOENT);
     }
     if (!file_) {
       errno = 0;
       const auto* item = readdir(dir_);
-      if (!item) return finish(errno == 0);
+      if (!item) return finish(errno == 0 && !access_denied_);
       if (item->d_type != DT_REG || !candidate(item->d_name)) return Step::more;
       std::strcpy(name_, item->d_name);  // Validated writer name, at most 22 bytes.
       char path[sizeof(root) + sizeof(name_)];
       std::snprintf(path, sizeof(path), "%s/%s", root, name_);
       file_ = std::fopen(path, "rb");
-      if (!file_) return finish(false);
+      if (!file_) {
+        // IDF FatFS maps FR_LOCKED and FR_DENIED to EACCES. Continue
+        // with other entries, but never report a complete inventory.
+        if (errno != EACCES) return finish(false);
+        access_denied_ = true;
+        return Step::more;
+      }
       if (!std::fread(&header_, sizeof(header_), 1, file_) ||
           header_.magic != 0x4D4F544Cu || header_.version != 1 ||
           header_.entry_size != sizeof(GnssEntry) || !header_.entry_count) return row(false);
