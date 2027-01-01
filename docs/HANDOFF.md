@@ -156,17 +156,21 @@ Verificare su scheda la visibilità durante una chiusura lenta.
 
 ## Consultare i viaggi da USB
 
-Durante la registrazione asincrona il worker rinvia la richiesta di spazio
-libero FAT finché il file è aperto, anche quando mancano punti in coda.
+Il worker aggiorna lo spazio libero FAT solo se al controllo il registratore
+asincrono è libero. Dopo START rinvia la richiesta anche in attesa del
+primo punto, durante le pause GPS e fino al consumo dell’esito. Una lettura
+FAT già iniziata prima della richiesta può ancora ritardare il worker.
 Il sync periodico resta attivo. Per controllare lo spazio usare
 `STORAGE_CAPACITY` prima del viaggio o dopo la chiusura e il successivo
 aggiornamento della cache. Da 3000 ms di età il campione risulta `stale`.
 `STORAGE_INFO` continua a restituire la cache senza indicarne l’età.
 
 Prova PC in `firmware/os` con `bash tests/run_bench_host.sh`, caso
-`TRIP_QUIET` di app_main. Nella pausa GNSS la chiamata a esp_vfs_fat_info
-al secondo simulato 14 passa da una a zero. STOP produce `saved` senza
-scarti e il worker aggiorna di nuovo lo spazio. Sul banco resta da misurare
+`TRIP_QUIET` di app_main. Prima il worker chiamava `esp_vfs_fat_info`
+anche a 11 s, subito dopo START. Ora aggiorna la cache a 10 e 16 s
+senza interrogarla fra START e STOP (15 s). Nel confronto PC le risposte
+USB e il file V1 sono identici, con due record, CRC valido e zero scarti.
+Sul banco resta da misurare
 il costo effettivo di FAT e sync sulla microSD scelta.
 
 ESP-IDF 5.4.1, margini della partizione app in byte dopo la modifica

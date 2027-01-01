@@ -403,9 +403,9 @@ void sd_task(void*) {
     if (!operated) operated = trip_list.service(async_trip);
     if (!operated) operated = local_route.service(local_path);
 #endif
-    // A gap between fixes leaves the queue empty but the writer open.
-    // Defer optional FAT queries until close, keeping periodic sync above.
-    if (!operated && now - last_cache >= 1000 && !async_trip.writer_file_open()) {
+    // START reserves the worker even before the first fix opens a file.
+    // Check ownership without holding the queue lock during the FAT query.
+    if (!operated && now - last_cache >= 1000 && !async_trip.busy()) {
       last_cache = now;
       CachedCapacity sample;
       sample.started_ms = now_ms();  // A slow FAT query must not look newly sampled.

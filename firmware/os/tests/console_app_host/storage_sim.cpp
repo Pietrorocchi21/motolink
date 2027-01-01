@@ -2,6 +2,7 @@
 // to the temporary local directory; no card, SDK or hardware is touched.
 #include "fake_idf.hpp"
 #include "sdkconfig.h"
+#include "esp_timer.h"
 #include <cassert>
 #include <cerrno>
 #include <cstdlib>
@@ -37,6 +38,7 @@ int esp_vfs_fat_sdcard_unmount(const char*, sdmmc_card_t* in) {
   return ESP_OK;
 }
 int esp_vfs_fat_info(const char*, uint64_t* total, uint64_t* free) {
+  if (std::getenv("TRIP_QUIET")) std::fprintf(stderr, "capacity at %ld\n", static_cast<long>(esp_timer_get_time() / 1000));
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
   *total = uint64_t{1} << 34;
 #else

@@ -1379,7 +1379,11 @@ PYJOINT
     mv "$tmp/$profile/logs" "$tmp/batched-logs"
     # The writer stays open during the GNSS gap. No optional FAT refresh
     # between points, then a fresh capacity sample after closing.
-    TRIP_QUIET=1 "$tmp/console_app" > "$tmp/quiet.jsonl"
+    TRIP_QUIET=1 "$tmp/console_app" > "$tmp/quiet.jsonl" 2> "$tmp/quiet.events"
+    # START at 11 s precedes the first append. Resume only after STOP at 15 s.
+    grep -Fxq 'capacity at 10000' "$tmp/quiet.events"
+    if grep -Eq '^capacity at 1[1-5]000$' "$tmp/quiet.events"; then exit 1; fi
+    grep -Fxq 'capacity at 16000' "$tmp/quiet.events"
     grep -Fxq '{"storage_capacity":"stale","cached":true}' "$tmp/quiet.jsonl"
     grep -Fxq '{"gnss_trip":"saved","file":"gnss_11000.bin","dropped":0}' "$tmp/quiet.jsonl"
     grep -Fxq '{"free_bytes":2048,"total_bytes":17179869184,"cached":true}' "$tmp/quiet.jsonl"
