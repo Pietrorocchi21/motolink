@@ -710,6 +710,11 @@ TIMING
     FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/fast.out" 2> "$tmp/fast.events" || { cat "$tmp/fast.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/fast-logs"
     python3 -B tools/validate_log_v1.py "$tmp/fast-logs/gnss_0.bin"
+    # Loop starts 90 ms after the last read, board polling takes another 10 ms.
+    IMU_DUE=1 FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/due.out" 2> "$tmp/due.events" || { cat "$tmp/due.events"; exit 1; }
+    grep -Fxq 'GATT accepted 6100' "$tmp/due.events"
+    mv "$tmp/$profile/logs" "$tmp/due-logs"
+    cmp "$tmp/fast-logs/gnss_0.bin" "$tmp/due-logs/gnss_0.bin"
     # The same 250 ms delay before acquisition must not age the next read.
     BEFORE_IMU=1 FAST_FIX=1 "$tmp/console_app" trip-overflow > "$tmp/pre.out" 2> "$tmp/pre.events"
     mv "$tmp/$profile/logs" "$tmp/pre-logs"

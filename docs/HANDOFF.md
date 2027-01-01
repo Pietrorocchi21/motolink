@@ -1,5 +1,16 @@
 # MotoLink — HANDOFF per nuovo account ChatGPT / Codex
 
+## Scenario di lavoro e prontezza al lancio
+
+Core €149 e Advanced €179, con add-on modulari fino a €20/mese, sono
+ipotesi di lavoro. Il listino resta da approvare. Il precedente prezzo
+Advanced di €199 è storico e superato.
+
+La [roadmap](roadmap.md) misura la prontezza al lancio dell’intero progetto
+separatamente dal completamento software. La baseline documentata è
+20/100 e il valore attuale resta 22/100. Questa prova su PC non soddisfa
+un nuovo criterio ponderato.
+
 ## Quale ramo consultare
 
 Confronto puntuale con [master a 6b4757c](https://github.com/Pietrorocchi21/motolink/commit/6b4757c2f4e4b77d9bf47368ef571d6f0333bfb9),
@@ -627,6 +638,13 @@ lenta, `IMU`, `IMU_HEALTH` e `BENCH_MODULES` valutano la freschezza IMU
 all’esecuzione di ciascun comando. Nel test app_main, a 250 ms simulati
 il campione è scaduto e una lettura successiva lo rende di nuovo disponibile.
 
+In `app_main` il controllo dei 100 ms usa lo stesso istante della lettura
+IMU. Con `IMU_DUE` nel test integrato, il ciclo inizia a 6090 ms dopo una
+lettura a 6000 ms. Al termine del lavoro di bordo sono trascorsi altri
+10 ms. Prima il successivo invio simulato avveniva a 8000 ms. Ora GATT
+accetta anche il campione a 6100 ms. La prova confronta il V1 con
+`FAST_FIX`. Verificare la cadenza effettiva sulla scheda sotto carico.
+
 Il timestamp IMU è l’uptime all’inizio della lettura del driver.
 In `firmware/os`, `bash tests/console_app_host/run.sh` confronta due pause
 di 250 ms nel ciclo di app_main. Con `BEFORE_IMU` la pausa precede la
@@ -733,7 +751,7 @@ MotoLink è un ecosistema per motociclisti formato da dispositivo circolare e ap
 - Non usare l'inclinazione del telefono come sensore di piega.
 - Telemetria: velocità protagonista; requisito visivo discusso: bianco fino a 60 km/h, rosso oltre 60 km/h.
 - UI pulita: niente testi decorativi, “SCORRI…” o layer duplicati.
-- Prezzi discussi (Core 149 €, Advanced 199 €, add-on/servizi fino a ~20 €/mese) sono ipotesi, non listino approvato.
+- Ipotesi storica superata (Advanced €199). Vedere lo scenario di lavoro in apertura.
 - Waveify è previsto nell'ecosistema; non promettere streaming finché API, sorgente e diritti non sono chiariti.
 
 ## 3. Stato effettivo del repository al 9/12/2026

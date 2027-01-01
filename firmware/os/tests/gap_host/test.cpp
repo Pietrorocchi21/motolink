@@ -118,6 +118,7 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
                         std::getenv("IMU_GAP") && notify_calls > 1 ? 8 : 0;
     const int tick = notify_calls + (resumed ? ((std::getenv("RESTART_REFUSED") || std::getenv("ADV_BUSY")) ? 3 : 2) : 0) + skipped;
     const auto elapsed = tick == 10 && std::getenv("FIX_EXPIRES_DURING_READ") ? 10011u :
+                         tick == 7 && std::getenv("IMU_DUE") ? 6100u :
                          tick == 7 && std::getenv("BEFORE_IMU") ? 7250u : 1000u * tick;
     assert(id == (resumed ? 8 : 7) && last_frame.timestamp_ms == elapsed);
     assert(last_frame.ax == 125 * tick);

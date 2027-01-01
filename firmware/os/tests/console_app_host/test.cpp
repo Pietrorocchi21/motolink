@@ -801,6 +801,7 @@ std::int64_t esp_timer_get_time() {
     if (delays == 9 && paused_after_read == 9) return 10001000;
     if (delays == 10) return 10011000;
   }
+  if (delays == 7 && std::getenv("IMU_DUE")) return paused_after_read == 7 ? 6100000 : 6090000;
   if (capture_expired) return delays * 1000000LL + 1000;
   return delays * 1000000LL + (paused_after_read && delays == paused_after_read ? 250000 : 0);  // Advance simulated clock without waiting.
 #else
@@ -1159,6 +1160,7 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
   ble->process(now);
 #elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
 #ifdef TEST_SD_BLE
+  if (delays == 7 && std::getenv("IMU_DUE")) paused_after_read = delays;
   if (delays == 7 && std::getenv("BEFORE_IMU")) paused_after_read = delays;
   if (std::getenv("ADV_DELAY")) {
     // Board work advances the clock 250 ms between loop entry and GAP submission.
