@@ -480,6 +480,19 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
     cap -= n;
     return n;
   };
+#ifdef TEST_LOCAL_GPX
+  if (std::getenv("CURVED_END")) {
+    if (tick == 4 && std::getenv("SPLIT_END")) { *dst = '$'; return 1; }
+    if (tick == 5) {
+      char* const start = dst;
+      const int length = sentence("GPRMC,101505,A,4500.075,N,01000.045,E,1,0,131226");
+      if (!std::getenv("SPLIT_END")) return length;
+      std::memmove(start, start + 1, length - 1);
+      return length - 1;
+    }
+    if (tick == 7) return sentence("GPRMC,101507,A,4500.090,N,01000.060,E,1,0,131226");
+  }
+#endif
   if (tick == 9 && std::getenv("QUEUE_BREAK")) return sentence("GNRMC,101509,V,,,,,,,131226,,,N");
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
 #ifdef TEST_SOAK
@@ -808,6 +821,10 @@ std::int64_t esp_timer_get_time() {
 #ifdef TEST_SOAK
   if (delayed_tick && delayed_tick == delays) return delays * 1000000LL + 250000;
   if (std::getenv("WRAP_MS")) return ((1LL << 32) - 85000 + delays * 1000LL) * 1000LL;
+#endif
+#ifdef TEST_LOCAL_GPX
+  // The endpoint at 7 s replaces an approach begun at 3.9 s or 5 s.
+  if (delays == 4 && std::getenv("CURVED_END")) return 3900000;
 #endif
   // Cross the fix deadline inside poll 9. Keep the next loop monotonic.
   if (std::getenv("FIX_EXPIRES_DURING_READ")) {
@@ -1236,7 +1253,7 @@ ImuSample Imu::read(uint32_t now) {
   assert(bench_imu_timing().read([&] { return us; }, [&] { us += 40; return 0; }) == 0);
 #endif
   if (delays >= 2 && delays <= 6) {
-    assert(now + (std::getenv("WRAP_MS") ? 85000u : 0u) == (stalled_samples + 2) * 1000u +
+    assert(now + (delays == 4 && std::getenv("CURVED_END") ? 100u : 0u) + (std::getenv("WRAP_MS") ? 85000u : 0u) == (stalled_samples + 2) * 1000u +
            (delays == 3 && std::getenv("ADV_DELAY") ? 250u : 0u));
     ++stalled_samples;
   }

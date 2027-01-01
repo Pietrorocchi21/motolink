@@ -75,6 +75,10 @@ class GnssDemoRoute {
         outside_ = false;
         finish_ = Finish::unknown;
       }
+      // A split RMC ages from its first byte. A new endpoint can replace
+      // an expired approach in the same UART poll, before the next draw.
+      if (fix.updated_ms - approach_started_ms_ > gnss_fix_max_age_ms) finish_ = Finish::unknown;
+      approach_started_ms_ = receiver.nav_frame_started_ms_;
       sample_date_ = receiver.last_date_;
       sample_utc_ms_ = receiver.last_utc_ms_;
       last_sample_ = fix.updated_ms;
@@ -178,6 +182,7 @@ class GnssDemoRoute {
 
   enum class Finish : uint8_t { unknown, remaining, approach, closing, arrived };
   uint32_t remaining_mm_ = 0;
+  uint32_t approach_started_ms_ = 0;
   Finish finish_ = Finish::unknown;
   MapObservation geometry_{};
   ManeuverTracker tracker_;

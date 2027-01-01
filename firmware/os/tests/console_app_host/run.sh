@@ -943,6 +943,26 @@ DEMO RGB565 arrow 790042e9
 STRETCH
       mv "$tmp/$profile/logs" "$tmp/stretch-$expected"
     done
+    # On a bend, both approaches show 35 m. Only the whole RMC is still
+    # current when the endpoint replaces it in the very next GNSS update.
+    sed 's/45.0010" lon="10.0010/45.0015" lon="10.0010/' tests/demo_track.gpx > "$tmp/bend.gpx"
+    cp -R include "$tmp/bend-route"
+    python3 -B tools/gpx_demo.py "$tmp/bend.gpx" --turn 3:left > "$tmp/bend-route/motolink/demo_primary.inc"
+    "${compile[0]}" -DTEST_LOCAL_GPX -I"$tmp/bend-route" "${compile[@]:1}" -o "$tmp/bend-app"
+    for mode in whole split; do
+      extra=()
+      if [[ $mode == split ]]; then extra=(SPLIT_END=1); fi
+      env "${extra[@]}" CURVED_END=1 "$tmp/bend-app" trip-overflow > "$tmp/bend-$mode.out" 2> "$tmp/bend-$mode.events" || { tail "$tmp/bend-$mode.events"; exit 1; }
+      endpoint=b0c9d659 # confirmed arrival
+      if [[ $mode == split ]]; then endpoint=751f3d6f; fi # check position
+      grep '^DEMO RGB565' "$tmp/bend-$mode.events" | tail -3 > "$tmp/bend.frames"
+      diff -u "$tmp/bend.frames" - <<BEND
+DEMO RGB565 arrow a6e310cf
+DEMO RGB565 arrow $endpoint
+DEMO RGB565 arrow 790042e9
+BEND
+      mv "$tmp/$profile/logs" "$tmp/bend-$mode-logs"
+    done
     FINAL_LEG=1 RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/final.out" 2> "$tmp/final.events"
     grep '^DEMO ' "$tmp/final.events" > "$tmp/final.frames"
     diff -u "$tmp/final.frames" - <<'FINAL'

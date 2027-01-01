@@ -22,6 +22,18 @@ a `fd85680f`, poi a `aee097f9` a 20 m. Saltando direttamente al termine
 senza un fix interno all’ultimo segmento resta `751f3d6f`.
 Da verificare su scheda con ricevitore e pannello reali.
 
+### Conferma di arrivo su curva e RMC diviso
+
+La guida conta la validità dell’avvicinamento dal primo byte RMC,
+anche se il poll che rileva la scadenza consegna subito il punto finale.
+In `tests/run_bench_host.sh` il caso `CURVED_END` di `app_main` mostra
+35 m a 5 s. Al termine a 7 s conferma l’arrivo se il messaggio precedente
+è iniziato a 5 s. Con `SPLIT_END` era iniziato a 3,9 s e il quadrante
+ora chiede di verificare la posizione. Prima confermava entrambi.
+Nel replay temporaneo su PC la distanza lungo la curva è passata da
+70 a 69 a 66 m, poi è scomparsa con una proiezione ambigua.
+Al banco resta da verificare la consegna UART reale e la resa sul pannello.
+
 ## Quale ramo consultare
 
 Confronto puntuale con [master a 6b4757c](https://github.com/Pietrorocchi21/motolink/commit/6b4757c2f4e4b77d9bf47368ef571d6f0333bfb9),
