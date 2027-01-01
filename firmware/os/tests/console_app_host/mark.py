@@ -52,14 +52,15 @@ for layout in ("arrow", "minimap"):
                 pixels.extend(after[span])
             assert restored == before
             # Reference RGB565 strips for each visible state.
+            # Eight positions plus one gap take nine writer steps before close.
             # First worker step is after STOP. The next file opens at the end of tick 25.
             if tick < 12 or 24 <= tick < 26:
                 expected = 0x4c5dd3b4  # AVVIO...
-            elif 12 <= tick < 21 or tick == 28:
+            elif 12 <= tick < 22 or tick == 28:
                 expected = 0x1ba64be6  # SALVO... until the worker publishes its result
             elif 26 <= tick < 28:
                 expected = 0x78369807  # REC
-            elif 21 <= tick < 24:
+            elif 22 <= tick < 24:
                 expected = 0x45edfde1 if failed else 0x80dec485
             else:
                 assert before == after, tick
@@ -67,7 +68,7 @@ for layout in ("arrow", "minimap"):
             if sys.byteorder == "big":
                 pixels = b"".join(pixels[i:i+2][::-1] for i in range(0, len(pixels), 2))
             assert zlib.crc32(pixels) == expected, (tick, hex(zlib.crc32(pixels)))
-        assert {1, 3, 5, *range(12, 21), 21, 22, 24, 25, 28, 29} <= seen
+        assert {1, 3, 5, *range(12, 22), 22, 23, 24, 25, 28, 29} <= seen
         (mount / "logs").rename(mount.parent / (key + "-logs"))
 print("PASS: trip mark, rename failure, incomplete trip, fresh START and clean save in both layouts")
 

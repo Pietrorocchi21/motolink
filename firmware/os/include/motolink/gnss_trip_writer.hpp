@@ -120,9 +120,8 @@ class GnssTripWriter {
     have_stamp_ = timed;
     stamp_ = stamp;
     last_seen_ms_ = entry.timestamp_ms;
-    // Keep an observed break behind older queued fixes and ahead of every
-    // later one. When full, retain one metadata marker outside the fix queue.
-    if (break_pending_ && count_ < Capacity) push(take_break());
+    // Reserve queue capacity for fixes. A break travels with the first
+    // accepted fix after it, or drains on its own if no fix fits yet.
     if (count_ == Capacity) {
       count_drop();
       return Offer::full;
@@ -166,9 +165,15 @@ class GnssTripWriter {
       if (phase_ != Phase::running && phase_ != Phase::draining) return false;
       start_ms = start_ms_;
       if (count_) {
-        entry = queue_[head_];
-        head_ = (head_ + 1) % Capacity;
-        --count_;
+        auto& next = queue_[head_];
+        if (next.break_before) {
+          entry.timestamp_ms = next.break_ms;  // V1 quality zero, no position.
+          next.break_before = false;
+        } else {
+          entry = next.fix;
+          head_ = (head_ + 1) % Capacity;
+          --count_;
+        }
       } else if (break_pending_) {
         entry = take_break();
       } else if (phase_ == Phase::draining) {
@@ -226,7 +231,8 @@ class GnssTripWriter {
     if (dropped_ != std::numeric_limits<uint32_t>::max()) ++dropped_;
   }
   void push(const GnssEntry& entry) {
-    queue_[(head_ + count_) % Capacity] = entry;
+    queue_[(head_ + count_) % Capacity] = {entry, break_ms_, break_pending_};
+    break_pending_ = false;
     ++count_;
   }
   GnssEntry take_break() {
@@ -247,7 +253,12 @@ class GnssTripWriter {
 
   Storage& storage_;
   std::mutex lock_;
-  std::array<GnssEntry, Capacity> queue_{};
+  struct QueuedFix {
+    GnssEntry fix;
+    uint32_t break_ms;
+    bool break_before;
+  };
+  std::array<QueuedFix, Capacity> queue_{};
   std::size_t head_ = 0, count_ = 0;
   uint32_t start_ms_ = 0, last_seen_ms_ = 0, dropped_ = 0;
   Reader reader_ = Reader::route;

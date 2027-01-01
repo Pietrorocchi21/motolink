@@ -436,13 +436,13 @@ static void test_async_gnss_trip(motolink::Storage& storage) {
   assert(nofix("101714", 25005) == Offer::ignored);
   assert(fix("101715", 25006, "12") == Offer::full);
   assert(writer.service_one());
-  assert(fix("101716", 25007, "13") == Offer::full); // Space goes to the break.
+  assert(fix("101716", 25007, "13") == Offer::queued); // The marker no longer consumes this fix slot.
   assert(writer.service_one());
   assert(fix("101717", 25008, "14") == Offer::queued);
   assert(writer.request_stop());
   ms = 25009;
-  assert(writer.service_one() && writer.service_one() && writer.service_one());
-  assert(writer.take_result(result) && result.outcome == Outcome::saved_with_drops && result.dropped == 2);
+  assert(writer.service_one() && writer.service_one() && writer.service_one() && writer.service_one());
+  assert(writer.take_result(result) && result.outcome == Outcome::saved_with_drops && result.dropped == 1);
 
   // V and complete recovery can carry the same local tick, even if GGA
   // was received in advance. V1 cannot store both in strict time order.

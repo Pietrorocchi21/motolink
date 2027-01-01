@@ -1302,6 +1302,17 @@ PYSPACE
     grep -Fq '"ble":"disabled"' "$tmp/n16.out"
     grep -Fxq '{"gnss_trip":"saved_with_drops","file":"gnss_0.bin","dropped":1}' "$tmp/n16.out"
     python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_0.bin"
+    mv "$tmp/$profile/logs" "$tmp/n16-overflow"
+    QUEUE_BREAK=1 "$tmp/console_app" trip-overflow > "$tmp/recovery.out"
+    grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/recovery.out"
+    python3 -B tools/export_gnss_log_v1.py "$tmp/$profile/logs/gnss_0.bin" > "$tmp/recovery.csv"
+    python3 -B - "$tmp/recovery.csv" <<'RECOVERY'
+import csv, sys
+with open(sys.argv[1], newline="") as f:
+    rows = list(csv.DictReader(f))
+assert [(int(r["uptime_ms"]), int(r["fix_quality"])) for r in rows] == [
+    (t * 1000, 0 if t == 9 else 1) for t in range(1, 11)], rows
+RECOVERY
     echo "PASS: N16R8 app_main sampled IMU while first GNSS append was blocked"
     continue
   fi

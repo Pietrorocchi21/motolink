@@ -429,7 +429,7 @@ Read overflow_console(std::size_t tick) {
 int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #ifdef TEST_TRIP_MARK
   // No new navigation frame to trigger the failure or restart redraw.
-  if (tick == 21 || tick == 24) return 0;
+  if (tick == 22 || tick == 24) return 0;
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH
   const unsigned last = (std::getenv("GPX_LIST_TEST") || std::getenv("GPX_SLOTS") || std::getenv("TRIP_LIST") || std::getenv("GPX_MOVING") || std::getenv("GPX_FAULT") || std::getenv("BENCH_COPY"))
@@ -447,6 +447,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
     cap -= n;
     return n;
   };
+  if (tick == 9 && std::getenv("QUEUE_BREAK")) return sentence("GNRMC,101509,V,,,,,,,131226,,,N");
 #if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
 #ifdef TEST_SOAK
   if (tick == 51) return sentence("GNRMC,101551,V,,,,,,,131226,,,N");
@@ -966,9 +967,13 @@ void vTaskDelay(int ticks) {
        !std::getenv("LOAD_BUSY") ||
 #endif
        delays >= resume_writer)) {
-    worker_running = true;
-    try { sd_entry(nullptr); std::abort(); }
-    catch (const WorkerYield&) { worker_running = false; }
+    // Allow one extra writer step after STOP for the separate V1 marker.
+    const int steps = delays == overflow_stop && std::getenv("QUEUE_BREAK") ? 2 : 1;
+    for (int step = 0; step < steps; ++step) {
+      worker_running = true;
+      try { sd_entry(nullptr); std::abort(); }
+      catch (const WorkerYield&) { worker_running = false; }
+    }
   }
 #endif
   if (++delays == read_count) throw Done{};
@@ -1297,7 +1302,8 @@ void StatusLed::set_pattern(LedPattern pattern) {
     const bool live = delays >= 1 && delays <= 8 && delays != 3;
 #endif
 #else
-    const bool live = delays >= overflow_first && delays <= overflow_last + 3;
+    const bool live = delays >= overflow_first && delays <= overflow_last + 3 &&
+                      !(delays == 9 && std::getenv("QUEUE_BREAK"));
 #endif
 #ifdef TEST_SOAK
     if (view_press()) { assert(pattern == LedPattern::triple_blink); return; }

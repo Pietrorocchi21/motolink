@@ -172,6 +172,18 @@ Dopo lo sblocco al giro 6, al giro 7 appare `recording`. La prova su PC
 conserva nove record V1 e lo scarto previsto. Verificare su microSD reale
 il tempo tra il primo fix accettato e la comparsa di REC.
 
+Nel registratore asincrono gli otto posti in coda sono riservati alle
+posizioni. Un’interruzione può accompagnare il primo punto successivo
+e viene scritta prima di quel punto, sempre un record V1 per volta.
+Se il viaggio termina senza ripresa, il marcatore rimane autonomo.
+Una coda piena di posizioni continua a segnalare gli scarti.
+
+Prova PC `QUEUE_BREAK` nello stesso script, con microSD simulata lenta.
+Prima il file terminava al marcatore di 9 s con uno scarto. Ora contiene
+anche il fix di 10 s, per nove posizioni e un marcatore, senza scarti.
+Non viene ricostruito il percorso durante il vuoto. Verificare al banco
+il tempo di svuotamento della coda su microSD.
+
 Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
 Prima la fascia tornava subito vuota. Ora si libera al successo senza
 scarti, oppure mostra `PARZIALE` o `NO FILE` secondo l’esito. Per la
@@ -179,7 +191,7 @@ conferma usare la risposta USB finale. Se il display è lento la fase
 transitoria può terminare prima che la banda sia visibile.
 
 Su PC `tests/console_app_host/mark.py` confronta i pixel di entrambe le
-viste nei giri 12–20 prima dell’errore o dell’esito parziale e al giro 28
+viste nei giri 12–21 prima dell’errore o dell’esito parziale e al giro 28
 prima del successo. Sul pannello simulato con minimappa fissa il passaggio
 richiede una banda in più (40 anziché 39 nella sequenza completa).
 Verificare su scheda la visibilità durante una chiusura lenta.

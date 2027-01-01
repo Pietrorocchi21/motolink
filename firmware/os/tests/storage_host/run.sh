@@ -274,7 +274,7 @@ import sys
 with open(sys.argv[1], newline="") as file:
     rows = list(csv.DictReader(file))
 assert [(r["uptime_ms"], r["fix_quality"]) for r in rows] == [
-    ("25002", "1"), ("25003", "1"), ("25004", "0"), ("25008", "1"),
+    ("25002", "1"), ("25003", "1"), ("25004", "0"), ("25007", "1"), ("25008", "1"),
 ], rows
 assert all(not rows[2][k] for k in ("latitude_deg", "longitude_deg", "speed_kmh")), rows
 PYBREAK
