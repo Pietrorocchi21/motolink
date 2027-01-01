@@ -1280,6 +1280,32 @@ EXPIRED
   fi
   "$tmp/console_app" > "$tmp/replies"
   if [[ "$profile" == imu ]]; then
+    python3 -B - "$tmp/console_app" "$tmp" <<'PAIR'
+import json, os, subprocess, sys
+from pathlib import Path
+app, root = sys.argv[1], Path(sys.argv[2])
+def capture(boot):
+    lines = subprocess.check_output([app], text=True, env=dict(os.environ, IMU_PAIR="1", USB_BOOT_CASE=boot)).splitlines()
+    marks = [i for i, line in enumerate(lines) if "boot_id" in line]
+    assert len(marks) == 4, marks
+    return ["\n".join(lines[a:b+1]) for a, b in zip(marks[::2], marks[1::2])]
+before, after = capture("first")
+a, b, manifest = (root / name for name in ("first", "last", "synthetic.json"))
+a.write_text(before)
+b.write_text(after)
+commit = "a" * 40
+manifest.write_text(json.dumps(dict(profile="imu", commit=commit, idf="ESP-IDF v5.4.1",
+    bytes=1, sha256="b"*64, **json.loads(before.splitlines()[1]))))
+args = [sys.executable, "-B", "tools/bench_manifest.py", "imu", commit, manifest,
+        "--imu-snapshots", a, b, "--require-notify"]
+report = json.loads(subprocess.check_output(args))["imu"]
+assert report["boot_verified"] and not report["ble_receipt_verified"], report
+assert report["notify_delta"]["notify_queued"] == report["notify_delta"]["not_connected"] == 1, report
+b.write_text(capture("second")[1])
+mixed = subprocess.run(args, text=True, capture_output=True)
+assert mixed.returncode == 2 and "mixed boot identifiers" in mixed.stderr, mixed
+print("PASS: minimal IMU app_main paired groups and reboot rejection")
+PAIR
     STATIC_TILT=1 "$tmp/console_app" | python3 -B tests/console_app_host/static_tilt.py
   fi
   if [[ "$profile" == gnss-imu ]]; then

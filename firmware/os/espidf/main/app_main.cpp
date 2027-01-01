@@ -6,7 +6,11 @@
 #include <atomic>
 #define OMNIRIQ_WORKER_MOUNT 1
 #endif
-#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE && CONFIG_MOTOLINK_BENCH_BUILD_ID
+#if CONFIG_MOTOLINK_BENCH_BUILD_ID && CONFIG_MOTOLINK_IMU_POLL_STATS && CONFIG_MOTOLINK_BLE_ENABLED \
+    && !CONFIG_MOTOLINK_GNSS_ENABLED && !CONFIG_MOTOLINK_STORAGE_ENABLED
+#define OMNIRIQ_IMU_ONLY_CAPTURE 1
+#endif
+#if (CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE && CONFIG_MOTOLINK_BENCH_BUILD_ID) || defined(OMNIRIQ_IMU_ONLY_CAPTURE)
 #include "esp_random.h"
 #define MOTOLINK_USB_BOOT_MARKER 1
 #endif
@@ -951,7 +955,7 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     print_notify_stats();
   } else if (std::strcmp(line, "IMU_POLL_STATS") == 0) {
     print_poll_stats();
-#if CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+#if (CONFIG_MOTOLINK_N16R8_BLE_BENCH && CONFIG_MOTOLINK_GNSS_DEMO_ROUTE) || defined(OMNIRIQ_IMU_ONLY_CAPTURE)
   } else if (std::strcmp(line, "BENCH_IMU_GROUP") == 0) {
     // Preserve the request boundary even if the due poll changes delivery state.
     const auto before = imu_poll_stats;

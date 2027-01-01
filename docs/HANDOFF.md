@@ -74,7 +74,25 @@ Per verificare i campioni con `IMU` e `IMU_STATS` seguire solo i punti 2 e 3
 della [procedura USB](OMNIRIQ_USB.md#primo-collaudo-usb--n16r8-nav) a banco fermo.
 Tenere alimentata la scheda via USB. `notify_queued` conta le accettazioni GATT.
 La ricezione richiede frame osservati su iPhone prima e dopo la riconnessione BLE
-con nuova sottoscrizione. Il profilo minimo non espone `BENCH_BOOT` e non supporta `--usb-cycle`.
+con nuova sottoscrizione. Il ciclo completo `--usb-cycle` resta riservato a `n16r8-nav`.
+
+Sul profilo minimo `imu`, acquisire due volte nello stesso avvio, prima e dopo
+l’attività IMU con notifiche abilitate, le risposte a questi comandi in ordine:
+`BENCH_BOOT`, `BENCH_INFO`, `BENCH_IMU_GROUP`, `BENCH_BOOT`. Salvare solo le sette
+righe JSON di ciascuna sequenza in `prima.jsonl` e `dopo.jsonl` (UTF-8 senza BOM).
+Dalla radice, con le variabili del pacchetto privato:
+
+```powershell
+python -B firmware/os/tools/bench_manifest.py imu "$rev" "$dest/manifest.json" --imu-artifacts "$dest" --imu-snapshots prima.jsonl dopo.jsonl --require-notify
+```
+
+Prima di interpretare `poll_delta` e `notify_delta` richiedere `imu.boot_verified=true`.
+Un identificativo assente o nullo lascia la continuità indeterminata. Sulle vecchie
+immagini il comando può restituire `unknown_command`. Su PC la prova da `app_main`
+distingue un invio accettato dallo stack simulato da uno senza connessione e
+rifiuta catture di avvii diversi. Resta da ripetere su scheda con riscontro sul telefono.
+
+
 Verificare la [mappa del profilo](OMNIRIQ_GPIO.md) prima di cambiare build.
 `n16r8-ble` include anche GNSS e SD. Le estensioni GPX e LCD sono opt-in.
 

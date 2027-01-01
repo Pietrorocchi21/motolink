@@ -116,7 +116,7 @@ def main():
     parser.add_argument("--bench-info", type=Path)
     parser.add_argument("--memory-cycle", type=Path, help="one before/during/after USB capture")
     parser.add_argument("--imu-snapshots", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
-                        help="two N16R8 USB snapshots, each prefixed by BENCH_INFO")
+                        help="two n16r8-nav or imu USB snapshots with BENCH_INFO")
     parser.add_argument("--require-notify", action="store_true",
                         help="require IMU_NOTIFY_STATS inside both polling brackets")
     parser.add_argument("--imu-cycle", nargs=4, type=Path,
@@ -213,8 +213,10 @@ def main():
                     "evidence": {"manifest_sha256": hashlib.sha256(report_bytes).hexdigest(),
                                  "capture_sha256": hashlib.sha256(raw).hexdigest()}}
         elif args.imu_snapshots:
-            if args.create is not None or args.profile != "n16r8-nav":
-                raise ValueError("IMU snapshots require an existing n16r8-nav manifest")
+            if args.create is not None or args.profile not in ("imu", "n16r8-nav"):
+                raise ValueError("IMU snapshots require an existing n16r8-nav or imu manifest")
+            if args.profile == "imu" and (args.imu_cycle or not args.require_notify):
+                raise ValueError("imu requires --imu-snapshots with --require-notify")
             data = imu_report(data, report_bytes, map(read_snapshot, args.imu_snapshots),
                               args.imu_cycle, args.require_notify, args.phone_values)
         print(json.dumps(data, sort_keys=True))

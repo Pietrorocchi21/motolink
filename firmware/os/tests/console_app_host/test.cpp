@@ -675,6 +675,15 @@ int uart_read_bytes(int port, void* dst, unsigned cap, int wait) {
     return batch.length;
   }
 #endif
+#ifdef OMNIRIQ_TEST_IMU
+  if (std::getenv("IMU_PAIR") && (next_read == 3 || next_read == 24)) {
+    const auto batch = bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_IMU_GROUP\nBENCH_BOOT\n");
+    ++next_read;
+    assert(static_cast<unsigned>(batch.length) <= cap);
+    std::memcpy(dst, batch.bytes, batch.length);
+    return batch.length;
+  }
+#endif
   const auto& read = input[next_read++];
 #endif
 #endif
