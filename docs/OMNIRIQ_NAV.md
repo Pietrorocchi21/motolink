@@ -357,18 +357,19 @@ e degli errori GNSS sull'ultima proiezione e la resa sul pannello.
 
 ### Indicatore di registrazione sul banco GNSS e SD
 
-Opzione locale `CONFIG_MOTOLINK_TRIP_MARK_BENCH=y` in aggiunta ai
-defaults di `gnss-sd-nav`, spenta di norma. Solo renderer sincrono 240×240
-senza IMU. L'indicatore usa la banda RGB565 esistente, senza timer,
+Su `gnss-sd-nav` l’opzione locale `CONFIG_MOTOLINK_TRIP_MARK_BENCH=y`
+abilita l’indicatore sul renderer sincrono 240×240 senza IMU. Di norma
+è disattivata. Anche `n16r8-gpx` e `n16r8-lcd` mostrano lo stesso
+indicatore nella banda RGB565 esistente, senza timer,
 lampeggio, gesto o LED. Rimane separato dalle indicazioni di navigazione.
 
-- REC compare al primo punto accettato e resta durante una pausa GPS.
+- REC compare dopo la prima scrittura riuscita e resta durante una pausa GPS.
   Indica acquisizione attiva, senza garanzia di scrittura o continuità.
+- SALVO... indica STOP accettato e chiusura in corso. Attendere l’esito.
 - NO FILE indica viaggio vuoto o salvataggio fallito. Può restare un .part.
 - PARZIALE indica file pubblicato con scarti del registratore.
 
-Nessun testo durante l'attesa del primo punto, dopo STOP mentre il worker
-finalizza e dopo un salvataggio senza scarti. L'assenza di testo non
+Nessun testo durante l'attesa del primo punto e dopo un salvataggio senza scarti. L'assenza di testo non
 conferma il salvataggio. L'avviso sparisce al successivo START accettato.
 Consultare GNSS_TRIP_DISPLAY per il dettaglio.
 

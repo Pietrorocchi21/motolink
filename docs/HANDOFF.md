@@ -142,6 +142,18 @@ Dopo lo sblocco al giro 6, al giro 7 appare `recording`. La prova su PC
 conserva nove record V1 e lo scarto previsto. Verificare su microSD reale
 il tempo tra il primo fix accettato e la comparsa di REC.
 
+Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
+Prima la fascia tornava subito vuota. Ora si libera al successo senza
+scarti, oppure mostra `PARZIALE` o `NO FILE` secondo l’esito. Per la
+conferma usare la risposta USB finale. Se il display è lento la fase
+transitoria può terminare prima che la banda sia visibile.
+
+Su PC `tests/console_app_host/mark.py` confronta i pixel di entrambe le
+viste nei giri 12–20 prima dell’errore o dell’esito parziale e al giro 28
+prima del successo. Sul pannello simulato con minimappa fissa il passaggio
+richiede una banda in più (40 anziché 39 nella sequenza completa).
+Verificare su scheda la visibilità durante una chiusura lenta.
+
 ## Consultare i viaggi da USB
 
 Durante la registrazione asincrona il worker rinvia la richiesta di spazio

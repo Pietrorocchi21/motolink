@@ -590,7 +590,9 @@ assert [s.split()[-1] for s in events if s.startswith("LCD callback ")] == ["99b
 assert [s for s in events if s.startswith("DEMO RGB565")] == [
     "DEMO RGB565 minimap 99bdf373", "DEMO RGB565 minimap 5e6da42f"]
 bands = [tuple(map(int, s.split()[1:])) for s in events if s.startswith("band ")]
-assert len(bands) == 39 and not any(75 < t < 120 for t, y in bands)
+# STOP invalidates REC at 16, then confirmed closure clears the pending mark.
+assert bands[8:10] == [(16, 0), (18, 0)]
+assert len(bands) == 40 and not any(77 < t < 120 for t, y in bands)
 assert (120, 0) in bands
 MAP
     for lag in queued held; do

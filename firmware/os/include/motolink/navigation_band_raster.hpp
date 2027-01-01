@@ -21,13 +21,14 @@ class NavigationBandRaster {
     using Mark = TripBadge::Mark;
     if (mark == Mark::none || first >= 48 || first + rows <= 29) return;
     const auto label = mark == Mark::recording ? literal("REC") :
+                       mark == Mark::saving ? literal("SALVO...") :
                        mark == Mark::partial ? literal("PARZIALE") : literal("NO FILE");
     for (unsigned y = first; y < first + rows; ++y) {
       const int py = coordinate(y, 240);
       if (py < 32 || py >= 47) continue;
       for (unsigned x = 0; x < 240; ++x)
         if (label_pixel(label, coordinate(x, 240), py, 32, 3))
-          pixels[(y - first) * 240 + x] = mark == Mark::recording ? status_text : 0xFDC0;
+          pixels[(y - first) * 240 + x] = (mark == Mark::recording || mark == Mark::saving) ? status_text : 0xFDC0;
     }
   }
 
