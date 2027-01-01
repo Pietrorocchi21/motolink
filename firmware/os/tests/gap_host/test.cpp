@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 #ifndef TEST_NAV_LINK
 static int64_t clock_us;
@@ -53,6 +54,7 @@ int esp_ble_gap_config_adv_data(esp_ble_adv_data_t* data) {
 }
 int esp_ble_gap_start_advertising(esp_ble_adv_params_t* p) {
   ++start_calls; assert(p->adv_type == ADV_TYPE_IND);
+  if (start_calls == 2 && std::getenv("RESTART_REFUSED")) return ESP_FAIL;
   assert(p->adv_int_min == 800 && p->adv_int_max == 800); return adv_start_result;
 }
 int esp_ble_gap_stop_advertising() { ++stop_calls; return ESP_OK; }
@@ -113,7 +115,7 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
                         std::getenv("FIX_EXPIRES_DURING_READ") && notify_calls >= 7 ? 1 :
                         std::getenv("MIXED_IMU") ? (notify_calls >= 2) + (notify_calls >= 4) :
                         std::getenv("IMU_GAP") && notify_calls > 1 ? 8 : 0;
-    const int tick = notify_calls + (resumed ? 2 : 0) + skipped;
+    const int tick = notify_calls + (resumed ? (std::getenv("RESTART_REFUSED") ? 3 : 2) : 0) + skipped;
     const auto elapsed = tick == 10 && std::getenv("FIX_EXPIRES_DURING_READ") ? 10011u :
                          tick == 7 && std::getenv("BEFORE_IMU") ? 7250u : 1000u * tick;
     assert(id == (resumed ? 8 : 7) && last_frame.timestamp_ms == elapsed);
@@ -150,6 +152,11 @@ static void service_started() {
 #ifdef TEST_SD_BLE
 void reconnect_during_append(uint32_t now) {
   if (!std::getenv("RECONNECT_GATT")) return;
+  if (std::getenv("RESTART_REFUSED") && now >= 4000) {
+    if (now == 4000) return;  // Board task has not retried yet.
+    if (now == 5000) assert(start_calls == 3);
+    now -= 1000;
+  }
   esp_ble_gatts_cb_param_t e{};
   uint16_t old_peer = 7, new_peer = 8;
   const char* busy = std::getenv("GATT_BUSY");
@@ -544,6 +551,23 @@ int main() {
   assert(stop_calls == stop_before_restart_timeout + 1);
   assert(begin_at(6000u) && ble.state() == BleState::starting);
   ble.end();
+  for (uint32_t delay : {1u, 5000u}) {
+    assert(begin_at(0)); service_started();
+    gap(ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT, &adv);
+    gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
+    e.connect.conn_id = 7; gatt(ESP_GATTS_CONNECT_EVT, profile, &e);
+    ble.process(2);
+    e.disconnect.conn_id = 7; gatt(ESP_GATTS_DISCONNECT_EVT, profile, &e);
+    const int before = start_calls;
+    adv_start_result = ESP_FAIL;
+    ble.process(3);
+    assert(ble.state() == BleState::starting && start_calls == before + 1);
+    ble.process(3 + delay);
+    ble.process(4 + delay);
+    assert(ble.state() == BleState::failed && start_calls == before + (delay == 1 ? 2 : 1));
+    adv_start_result = ESP_OK;
+    ble.end();
+  }
   // The retry request itself can fail instead of timing out.
   assert(begin_at(0)); service_started();
   gap(ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT, &adv);

@@ -15,7 +15,7 @@ namespace motolink {
 static constexpr char tag[] = "ble";
 // The GAP callbacks run on a Bluetooth task, not the board loop.
 enum class GapPhase : uint8_t { off, boot, configuring_advertisement, starting_advertisement,
-                                restart_pending, restarting, advertising, connected, failed };
+                                restart_pending, retry_pending, restarting, advertising, connected, failed };
 static std::atomic<GapPhase> gap_state{GapPhase::off};
 static constexpr uint32_t advertising_timeout_ms = 5000;
 
@@ -31,6 +31,7 @@ static BleState public_state(GapPhase phase) {
     case GapPhase::configuring_advertisement:
     case GapPhase::starting_advertisement:
     case GapPhase::restart_pending:
+    case GapPhase::retry_pending:
     case GapPhase::restarting: return BleState::starting;
     case GapPhase::advertising: return BleState::advertising;
     case GapPhase::connected: return BleState::connected;
@@ -93,8 +94,14 @@ static void gap_failed(const char* operation, int code) {
          !gap_state.compare_exchange_weak(phase, GapPhase::failed)) {}
 }
 
-static void start_advertising() {
+static void start_advertising(bool retry_if_unqueued = false) {
   const auto ret = esp_ble_gap_start_advertising(&adv_params);
+  // IDF 5.4.1 returns ESP_FAIL when BTC did not queue this request.
+  if (retry_if_unqueued && ret == ESP_FAIL) {
+    auto expected = GapPhase::restarting;
+    gap_state.compare_exchange_strong(expected, GapPhase::retry_pending);
+    return;
+  }
   if (ret != ESP_OK) gap_failed("start advertising request", ret);
 }
 
@@ -380,7 +387,11 @@ void Ble::process(uint32_t now_ms) {
   if (phase == GapPhase::restart_pending &&
       gap_state.compare_exchange_strong(phase, GapPhase::restarting)) {
     adv_start_ms_ = now_ms;
-    start_advertising();
+    start_advertising(true);
+    phase = gap_state.load();
+  } else if (phase == GapPhase::retry_pending &&
+             gap_state.compare_exchange_strong(phase, GapPhase::restarting)) {
+    if (now_ms - adv_start_ms_ < advertising_timeout_ms) start_advertising();
     phase = gap_state.load();
   }
   if (is_starting(phase) && now_ms - adv_start_ms_ >= advertising_timeout_ms) {

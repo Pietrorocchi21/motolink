@@ -92,6 +92,17 @@ immagini il comando può restituire `unknown_command`. Su PC la prova da `app_ma
 distingue un invio accettato dallo stack simulato da uno senza connessione e
 rifiuta catture di avvii diversi. Resta da ripetere su scheda con riscontro sul telefono.
 
+Dopo una disconnessione, se ESP-IDF 5.4.1 restituisce subito `ESP_FAIL` per
+il riavvio dell’advertising, il ciclo applicativo riprova una sola volta al giro
+successivo, entro i 5 s originali. Lo stato resta `starting` fino alla conferma GAP.
+Nessun nuovo tentativo per avvio iniziale, callback mancante o esito negativo
+asincrono. Un secondo rifiuto porta a `failed`.
+
+Su PC, `bash tests/run_bench_host.sh` da `firmware/os` verifica il limite e
+la scadenza. Nel caso integrato `app_main` riprende le notifiche solo dopo
+la nuova sottoscrizione e produce un viaggio V1 identico byte per byte al
+controllo. Al banco verificare la ricomparsa radio e i nuovi campioni su iPhone.
+
 
 Verificare la [mappa del profilo](OMNIRIQ_GPIO.md) prima di cambiare build.
 `n16r8-ble` include anche GNSS e SD. Le estensioni GPX e LCD sono opt-in.
