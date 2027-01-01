@@ -59,7 +59,7 @@ for profile in gnss gnss-active imu gnss-imu gnss-sd gnss-sd-async gnss-sd-nav g
     config+=(-DTEST_SD_BLE -DCONFIG_MOTOLINK_BLE_ENABLED=1 -DCONFIG_MOTOLINK_N16R8_BLE_BENCH=1)
   fi
   if [[ "$profile" == gnss-sd-n16-nav ]]; then
-    config=(-DCONFIG_MOTOLINK_IMU_POLL_STATS=1 -Itests/console_app_host -DTEST_NAV_LINK -DCONFIG_MOTOLINK_GNSS_DEMO_ROUTE=1 "${config[@]}")
+    config=(-Wl,--wrap=opendir -DCONFIG_MOTOLINK_IMU_POLL_STATS=1 -Itests/console_app_host -DTEST_NAV_LINK -DCONFIG_MOTOLINK_GNSS_DEMO_ROUTE=1 "${config[@]}")
   fi
   compile=(c++ "${sanitize[@]}" -pthread -std=c++11 -Wall -Wextra -Wformat=2 -Werror "${config[@]}" -Itests/console_app_host -Itests/gnss_uart_host -Iinclude \
     tests/console_app_host/test.cpp espidf/main/app_main.cpp src/core.cpp src/nmea.cpp src/imu_payload.cpp "${extras[@]}")
@@ -765,6 +765,14 @@ TIMING
     python3 -B tools/export_gnss_log_v1.py "$tmp/$profile/logs/gnss_0.bin" > "$tmp/same.csv"
     diff -u <(printf '1000,1\n3000,0\n7000,1\n') <(tail -n +2 "$tmp/same.csv" | cut -d, -f1,2)
     mv "$tmp/$profile/logs" "$tmp/same-logs"
+    # A regular file at the directory path prevents both recording and listing.
+    printf 'occupied' > "$tmp/$profile/logs"
+    MAX_GPX=1 NAV_TRIPS=1 "$tmp/console_app" trip-overflow > "$tmp/blocked.out" 2> "$tmp/blocked.events"
+    grep -Fxq '{"error":"gnss_trip_write_failed"}' "$tmp/blocked.out"
+    test "$(grep -Fxc '{"error":"trip_list_io"}' "$tmp/blocked.out")" = 2
+    if grep -Fq '"trip_list":"done"' "$tmp/blocked.out"; then exit 1; fi
+    printf 'occupied' | cmp - "$tmp/$profile/logs"
+    mv "$tmp/$profile/logs" "$tmp/occupied-file"
     # No GPX option: query this boot's own recording during and after the trip.
     NAV_TRIPS=1 "$tmp/console_app" trip-overflow > "$tmp/nav-trips.out" 2> "$tmp/nav-trips.events"
     cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"

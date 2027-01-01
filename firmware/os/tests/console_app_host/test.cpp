@@ -25,6 +25,15 @@ extern "C" size_t __sanitizer_get_current_allocated_bytes();
 
 #ifdef OMNIRIQ_TEST_GNSS_SD
 #include <dirent.h>
+#if defined(TEST_SD_BLE) && defined(TEST_NAV_LINK)
+// ESP-IDF 5.4.1 FatFS reports FR_NO_PATH for a regular file, mapped to ENOENT.
+extern "C" DIR* __real_opendir(const char*);
+extern "C" DIR* __wrap_opendir(const char* path) {
+  DIR* dir = __real_opendir(path);
+  if (!dir && errno == ENOTDIR && !std::strcmp(path, MOTOLINK_STORAGE_MOUNT_PATH "/logs")) errno = ENOENT;
+  return dir;
+}
+#endif
 extern bool fail_snapshot_rename;
 static inline bool ble_boot_failure() {
   return std::getenv("BOOT_NVS_FAIL") || std::getenv("BOOT_BLE_FAIL");

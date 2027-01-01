@@ -115,7 +115,12 @@ class BenchTripList {
       rejected_ = 0;
       access_denied_ = false;
       dir_ = opendir(root);
-      if (!dir_) return finish(errno == ENOENT);
+      if (!dir_) {
+        // FatFS f_opendir also returns FR_NO_PATH for an existing regular file.
+        if (errno != ENOENT) return finish(false);
+        struct stat entry {};
+        return finish(::stat(root, &entry) != 0 && errno == ENOENT);
+      }
     }
     if (!file_) {
       errno = 0;

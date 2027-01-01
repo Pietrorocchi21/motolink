@@ -366,6 +366,16 @@ certifica la continuità GPS. Con `trip_list_io` o senza `done` l’elenco
 finalizzazione e import GPX escludono la consultazione. Se occupato,
 attendere il completamento e ripetere esplicitamente il comando.
 
+Se un file occupa il percorso della directory `logs`, la registrazione
+fallisce e `GNSS_TRIP_LIST` restituisce `trip_list_io`. In ESP-IDF 5.4.1
+FatFS restituisce `FR_NO_PATH` anche in questo caso e il VFS lo traduce
+in `ENOENT`. Prima il comando segnalava un elenco vuoto completo. Ora
+il worker verifica con `stat` solo questo errore di apertura. Se anche
+`stat` conferma l’assenza del percorso, resta valido l’elenco vuoto.
+La prova PC `NAV_TRIPS` in `app_main` simula la traduzione FAT su
+`n16r8-nav`, ripete la richiesta e confronta il contenuto del file.
+Sul banco verificare la risposta del VFS con una scheda di prova.
+
 Se l’apertura di un singolo viaggio restituisce `EACCES`, il worker
 continua a verificare gli altri file. ESP-IDF 5.4.1 traduce così sia
 `FR_DENIED` sia `FR_LOCKED` in `components/fatfs/vfs/vfs_fat.c`.
