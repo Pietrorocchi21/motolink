@@ -929,6 +929,20 @@ assert [[p.get("lat") for p in s] for s in segments] == [["45.0002500"], ["45.00
 print("PASS: integrated local GPX, explicit left turn, saved V1 and separate track segments")
 PYLOCAL
     mv "$tmp/$profile/logs" "$tmp/local-logs"
+    # Same GPX after its only turn. 60 m across two segments, then 20 m
+    # or an unconfirmed endpoint if the last interior fix was skipped.
+    for expected in aee097f9 751f3d6f; do
+      extra=()
+      if [[ $expected == 751f3d6f ]]; then extra=(SKIP_FINAL_INTERIOR=1); fi
+      env "${extra[@]}" FINAL_STRETCH=1 RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/stretch.out" 2> "$tmp/stretch.events"
+      grep '^DEMO RGB565' "$tmp/stretch.events" | tail -3 > "$tmp/stretch.frames"
+      diff -u "$tmp/stretch.frames" - <<STRETCH
+DEMO RGB565 arrow fd85680f
+DEMO RGB565 arrow $expected
+DEMO RGB565 arrow 790042e9
+STRETCH
+      mv "$tmp/$profile/logs" "$tmp/stretch-$expected"
+    done
     FINAL_LEG=1 RECONNECT_GATT=1 "$tmp/local-app" trip-overflow > "$tmp/final.out" 2> "$tmp/final.events"
     grep '^DEMO ' "$tmp/final.events" > "$tmp/final.frames"
     diff -u "$tmp/final.frames" - <<'FINAL'

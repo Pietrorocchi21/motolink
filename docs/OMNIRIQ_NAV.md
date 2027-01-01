@@ -365,9 +365,10 @@ liberi su 1048576. Nessuna misura di esecuzione sul dispositivo.
 ### Fine della rotta locale
 
 TRATTO FINALE compare in entrambe le viste quando la posizione è fresca,
-la proiezione è univoca e interna all’ultimo segmento e non ci sono più
-manovre da mostrare. Sotto il testo compare la distanza residua dalla
-proiezione al termine lungo il segmento, arrotondata per eccesso al metro
+la proiezione è univoca e non ci sono più manovre da mostrare. Dopo
+l’ultima svolta esplicita può comparire anche prima dell’ultimo segmento.
+Questa indicazione anticipata non abilita la conferma di arrivo. La
+distanza residua segue tutti i segmenti fino al termine, arrotondata per eccesso al metro
 prima della normale formattazione in m o km. Non misura la precisione GPS.
 La distanza scompare con VERIFICA POSIZIONE o ATTESA GPS. Il valore
 arrotondato non determina l’arrivo.

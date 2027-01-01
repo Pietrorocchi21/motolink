@@ -11,6 +11,17 @@ separatamente dal completamento software. La baseline documentata è
 20/100 e il valore attuale resta 22/100. Questa prova su PC non soddisfa
 un nuovo criterio ponderato.
 
+## Guida dopo l’ultima svolta
+
+Il [tratto finale](OMNIRIQ_NAV.md#fine-della-rotta-locale) usa la distanza
+lungo la traccia anche se restano punti intermedi senza manovre.
+In `tests/run_bench_host.sh`, il caso `FINAL_STRETCH` passa da RMC
+sintetici ad `app_main` e ai pixel RGB565 su `demo_track.gpx`.
+A 60 m dal termine il frame passa da `751f3d6f` (verifica posizione)
+a `fd85680f`, poi a `aee097f9` a 20 m. Saltando direttamente al termine
+senza un fix interno all’ultimo segmento resta `751f3d6f`.
+Da verificare su scheda con ricevitore e pannello reali.
+
 ## Quale ramo consultare
 
 Confronto puntuale con [master a 6b4757c](https://github.com/Pietrorocchi21/motolink/commit/6b4757c2f4e4b77d9bf47368ef571d6f0333bfb9),

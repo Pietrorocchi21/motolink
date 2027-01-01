@@ -554,6 +554,9 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
                tick == 3 ? "4500.060,N,01001.536,E" :
                tick == 5 ? "4458.560,N,01001.566,E" : "4458.542,N,01001.566,E";
 #endif
+  } else if (std::getenv("FINAL_STRETCH") && tick >= 5) {
+    position = tick == 5 ? "4500.060,N,01000.015,E" : "4500.060,N,01000.045,E";
+    if (tick >= 7 && std::getenv("SKIP_FINAL_INTERIOR")) position = "4500.060,N,01000.060,E";
   } else if (std::getenv("FINAL_LEG") && tick >= 5) {
     position = tick == 5 ? "4500.060,N,01000.045,E" : "4500.060,N,01000.060,E";
   } else if (std::getenv("VERTEX_FIX")) {

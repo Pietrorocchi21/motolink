@@ -91,7 +91,7 @@ class GnssDemoRoute {
     if (now - last_sample_ >= freshness_ms) return frame;
     if (confirmed_outside_ && frame.status == NavigationFrameStatus::matching)
       frame.status = NavigationFrameStatus::off_route;
-    if ((finish_ == Finish::approach || finish_ == Finish::closing) &&
+    if ((finish_ == Finish::remaining || finish_ == Finish::approach || finish_ == Finish::closing) &&
         frame.status == NavigationFrameStatus::matching) {
       frame.status = NavigationFrameStatus::final_leg;
       // Keep a positive remainder distinct from arrival, even below one metre.
@@ -151,11 +151,22 @@ class GnssDemoRoute {
         next = progressing ? Finish::closing : Finish::approach;
         remaining_mm_ = remaining;
       }
-      if (match.offset_mm == length && finish_ != Finish::unknown) next = Finish::arrived;
+      if (match.offset_mm == length && finish_ != Finish::unknown && finish_ != Finish::remaining) next = Finish::arrived;
     }
     auto vertex = static_cast<uint32_t>(match.segment + 1);
     while (vertex < route.count && route.turns[vertex] == TurnCue::none) ++vertex;
     const auto turn = vertex < route.count ? route.turns[vertex] : TurnCue::none;
+    // After the last cue, show chainage across intermediate shape points.
+    // Only the last segment can arm arrival, including at a loop seam.
+    if (match.confirmed && turn == TurnCue::none &&
+        (match.segment + 2 < route.count || match.offset_mm == 0)) {
+      auto prior = match.segment;
+      while (prior > 0 && route.turns[prior] == TurnCue::none) --prior;
+      if (route.turns[prior] != TurnCue::none) {
+        remaining_mm_ = chain[route.count - 1] - chain[match.segment] - match.offset_mm;
+        next = Finish::remaining;
+      }
+    }
     if (turn == TurnCue::none) match.confirmed = false;
     const auto result = apply_local_route_observation(tracker_, generation_, ++sequence_, vertex, chain, route.count, match,
                                   vertex, turn);
@@ -165,7 +176,7 @@ class GnssDemoRoute {
         : MapObservation{};
   }
 
-  enum class Finish : uint8_t { unknown, approach, closing, arrived };
+  enum class Finish : uint8_t { unknown, remaining, approach, closing, arrived };
   uint32_t remaining_mm_ = 0;
   Finish finish_ = Finish::unknown;
   MapObservation geometry_{};
