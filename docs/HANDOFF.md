@@ -308,6 +308,23 @@ prima del successo. Sul pannello simulato con minimappa fissa il passaggio
 richiede una banda in più (40 anziché 39 nella sequenza completa).
 Verificare su scheda la visibilità durante una chiusura lenta.
 
+## Finalizzazione V1 e lunghezza del file
+
+Prima della chiusura e della rinomina, il writer confronta la dimensione
+del file aperto (`fstat`) con quella prevista da intestazione, conteggio
+e dimensione dei record. Se la dimensione manca o differisce, il viaggio
+resta `.part` e la console segnala `gnss_trip_write_failed`.
+Il controllo non rilegge i dati e non scopre alterazioni a parità di
+lunghezza. Verificare sempre il CRC sulla copia prima di usarla.
+
+In `tests/run_bench_host.sh` il caso `SD_SPACE=short` di `app_main` simula
+un byte mancante al momento della riscrittura dell’intestazione. Prima
+risultavano salvati 243 byte su 244. Ora il file precedente resta intatto
+e il viaggio successivo coincide con il controllo. Su PC la CLI di recupero
+ha rifiutato la copia troncata senza creare GPX. Il viaggio successivo
+ha prodotto 31 punti GPX da 32 record V1. Restano da verificare su scheda
+la dimensione riportata da FatFS e la persistenza dopo chiusura.
+
 ## Consultare i viaggi da USB
 
 Il worker aggiorna lo spazio libero FAT solo se al controllo il registratore

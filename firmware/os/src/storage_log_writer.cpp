@@ -1,5 +1,6 @@
 #include "motolink/storage_log_writer.hpp"
 #include <unistd.h>
+#include <sys/stat.h>
 
 namespace motolink {
 
@@ -75,10 +76,16 @@ bool StorageLogWriter::finish(uint32_t end_ms) {
   if (!flushed) return false;
   header_.end_time = end_ms;
   header_.crc32 = ~crc_;
-  return std::fseek(file, 0, SEEK_SET) == 0 &&
-         std::fwrite(&header_, sizeof(header_), 1, file) == 1 &&
-         std::fflush(file) == 0 &&
-         std::ftell(file) == static_cast<long>(sizeof(header_));
+  if (std::fseek(file, 0, SEEK_SET) != 0 ||
+      std::fwrite(&header_, sizeof(header_), 1, file) != 1 ||
+      std::fflush(file) != 0 || std::ferror(file) ||
+      std::ftell(file) != static_cast<long>(sizeof(header_))) return false;
+  // The cursor only confirms the header rewrite. Check the open file
+  // against the V1 record count before Storage can publish it.
+  struct stat info {};
+  const auto expected = sizeof(header_) + uint64_t(header_.entry_count) * header_.entry_size;
+  return ::fstat(::fileno(file), &info) == 0 && info.st_size >= 0 &&
+         static_cast<uint64_t>(info.st_size) == expected;
 }
 
 }  // namespace motolink

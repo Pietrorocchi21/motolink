@@ -1313,7 +1313,7 @@ PYFAULT
         grep -Fq 'mismatched recording start' "$tmp/reason"
       fi
     done
-    for phase in append header rename collision; do
+    for phase in append header short rename collision; do
       logdir="$tmp/$profile/logs"
       mkdir "$logdir"
       cp "$tmp/full-logs/gnss_0.bin" "$logdir/gnss_0.bin"
@@ -1329,8 +1329,9 @@ from validate_log_v1 import HEADER, validate
 root, phase, logs = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 events = (root / (phase + ".events")).read_text().splitlines()
 expected = {"append": "ENOSPC append 9", "header": "ENOSPC header 20", "rename": "ENOSPC rename"}
+expected["short"] = "short file at commit"
 expected["collision"] = "occupied destination 19"
-assert [e for e in events if e.startswith(("ENOSPC", "occupied destination"))] == [expected[phase]]
+assert [e for e in events if e.startswith(("ENOSPC", "occupied destination", "short file"))] == [expected[phase]]
 rows = [json.loads(s) for s in (root / (phase + ".usb")).read_text().splitlines()]
 start = {"gnss_trip": "waiting_for_new_fix"}
 stop = {"gnss_trip": "draining"}
@@ -1347,7 +1348,9 @@ if phase == "collision":
     assert (logs / "gnss_0_1.bin").read_bytes() == (root / "full-logs/gnss_0.bin").read_bytes()
 assert {p.name for p in logs.iterdir()} == names
 pending = logs / "gnss_0_1.part"
-if phase in ("rename", "collision"):
+if phase == "short":
+    assert pending.stat().st_size == HEADER.size + 10 * 22 - 1
+elif phase in ("rename", "collision"):
     # Complete bytes alone do not constitute publication.
     with pending.open("rb") as source:
         assert validate(source)["records"] == 10

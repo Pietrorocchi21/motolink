@@ -881,6 +881,14 @@ extern "C" size_t __wrap_fwrite(const void* ptr, size_t size, size_t n, FILE* fi
   if (worker_running && size == 24 && delays >= 109 && cut && !std::strcmp(cut, "header"))
     std::_Exit(81);
   const char* phase = std::getenv("SD_SPACE");
+  if (worker_running && phase && !std::strcmp(phase, "short") && size == 24 && delays == 20) {
+    // Simulate a backing file missing the last byte at header rewrite.
+    const auto end = ::lseek(::fileno(file), 0, SEEK_END);
+    assert(end == 24 + 10 * 22);
+    assert(::ftruncate(::fileno(file), end - 1) == 0);
+    assert(::lseek(::fileno(file), 0, SEEK_SET) == 0);
+    std::fprintf(stderr, "short file at commit\n");
+  }
   if (worker_running && phase && delays < 38 &&
       ((size == 22 && delays >= 9 && !std::strcmp(phase, "append")) ||
        (size == 24 && delays >= 20 && !std::strcmp(phase, "header")))) {
