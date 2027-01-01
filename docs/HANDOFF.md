@@ -298,9 +298,17 @@ a un pannello possono restare visibili fino alla riscrittura delle righe.
 
 Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
 Prima la fascia tornava subito vuota. Ora si libera al successo senza
-scarti, oppure mostra `PARZIALE` o `NO FILE` secondo l’esito. Per la
+scarti. Se STOP precede il primo punto e il worker conferma `empty`,
+compare `0 PUNTI` senza creare un file. `NO FILE` resta per il fallimento
+e `PARZIALE` per un viaggio salvato con scarti. Per la
 conferma usare la risposta USB finale. Se il display è lento la fase
 transitoria può terminare prima che la banda sia visibile.
+
+Da `firmware/os`, `bash tests/console_app_host/run.sh` prova START,
+STOP prima del primo punto e un nuovo viaggio salvato senza scarti.
+Prima la fascia RGB565 del viaggio vuoto era identica a quella del
+rename fallito (CRC32 `45edfde1`). Ora vale `3a49c608` nelle due viste.
+Resta da verificare la leggibilità sul display fisico.
 
 Su PC `tests/console_app_host/mark.py` confronta i pixel di entrambe le
 viste nei giri 12–21 prima dell’errore o dell’esito parziale e al giro 28

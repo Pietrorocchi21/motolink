@@ -273,6 +273,10 @@ Read overflow_console(std::size_t tick) {
   }
 #endif
 #ifdef TEST_TRIP_MARK
+  if (std::getenv("MARK_EMPTY")) {
+    if (tick == 1) return bytes("GNSS_TRIP_STOP\n");
+    if (tick == overflow_stop) return bytes("");
+  }
   if (tick == 24) return bytes("GNSS_TRIP_DISPLAY\nGNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
   if (tick == 28) return bytes("GNSS_TRIP_STOP\n");
   if (tick == 33) return bytes("GNSS_TRIP_DISPLAY\n");

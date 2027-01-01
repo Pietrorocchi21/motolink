@@ -23,6 +23,7 @@ class NavigationBandRaster {
     const auto label = mark == Mark::recording ? literal("REC") :
                        mark == Mark::waiting ? literal("AVVIO...") :
                        mark == Mark::saving ? literal("SALVO...") :
+                       mark == Mark::empty ? literal("0 PUNTI") :
                        mark == Mark::partial ? literal("PARZIALE") : literal("NO FILE");
     for (unsigned y = first; y < first + rows; ++y) {
       const int py = coordinate(y, 240);

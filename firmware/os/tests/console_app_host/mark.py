@@ -8,19 +8,26 @@ import sys
 
 binary, mount = sys.argv[1], Path(sys.argv[2])
 for layout in ("arrow", "minimap"):
-    for case in ("trip-rename-error", "trip-overflow"):
+    for case in ("trip-rename-error", "trip-overflow", "empty"):
         key = layout + case
         capture = mount.parent / key
         env = dict(os.environ, MARK_FILE=str(capture))
         if layout == "minimap":
             env["MARK_MAP"] = "1"
-        result = subprocess.run([binary, case], env=env, stdout=subprocess.PIPE,
+        empty = case == "empty"
+        if empty:
+            env["MARK_EMPTY"] = "1"
+        result = subprocess.run([binary, "trip-overflow" if empty else case], env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True)
         assert result.returncode == 0, result.stdout
         lines = result.stdout.splitlines()
         responses = [json.loads(line) for line in lines if line.startswith("{")]
         failed = case == "trip-rename-error"
-        assert {"trip_badge": "failed" if failed else "incomplete"} in responses
+        if empty:
+            assert {"gnss_trip": "empty"} in responses and {"trip_badge": "empty"} in responses
+            assert sorted(p.name for p in (mount / "logs").iterdir()) == ["gnss_24000.bin"]
+        else:
+            assert {"trip_badge": "failed" if failed else "incomplete"} in responses
         assert responses[-2:] == [
             {"gnss_trip": "saved", "file": "gnss_24000.bin", "dropped": 0},
             {"trip_badge": "saved"}]
@@ -54,7 +61,11 @@ for layout in ("arrow", "minimap"):
             # Reference RGB565 strips for each visible state.
             # Eight positions plus one gap take nine writer steps before close.
             # First worker step is after STOP. The next file opens at the end of tick 25.
-            if tick < 12 or 24 <= tick < 26:
+            if empty and 1 <= tick < 13:
+                expected = 0x1ba64be6  # STOP before first point, worker pending
+            elif empty and 13 <= tick < 24:
+                expected = 0x3a49c608  # 0 PUNTI
+            elif tick < 12 or 24 <= tick < 26:
                 expected = 0x4c5dd3b4  # AVVIO...
             elif 12 <= tick < 22 or tick == 28:
                 expected = 0x1ba64be6  # SALVO... until the worker publishes its result
@@ -68,9 +79,10 @@ for layout in ("arrow", "minimap"):
             if sys.byteorder == "big":
                 pixels = b"".join(pixels[i:i+2][::-1] for i in range(0, len(pixels), 2))
             assert zlib.crc32(pixels) == expected, (tick, hex(zlib.crc32(pixels)))
-        assert {1, 3, 5, *range(12, 22), 22, 23, 24, 25, 28, 29} <= seen
+        assert {1, 3, 5, *range(12, 22), 23, 24, 25, 28, 29} <= seen
+        assert empty or 22 in seen
         (mount / "logs").rename(mount.parent / (key + "-logs"))
-print("PASS: trip mark, rename failure, incomplete trip, fresh START and clean save in both layouts")
+print("PASS: trip mark, empty trip, rename failure, incomplete trip, fresh START and clean save in both layouts")
 
 if len(sys.argv) > 3:
     # The existing fixture sends one short press at startup only with MARK_MAP.
