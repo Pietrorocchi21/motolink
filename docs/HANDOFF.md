@@ -517,6 +517,15 @@ La regressione `FIX_EXPIRES_DURING_READ` in `bash tests/console_app_host/run.sh`
 
 Per verificare la direzione nel log di banco, da `firmware/os` eseguire `bash tests/console_app_host/run.sh`. Con la rotta compilata da `tests/demo_track.gpx --turn 3:straight`, `app_main` ora indica `DEMO route straight 84 m` e poi `straight 67 m` sui fix validi. Prima scriveva `none` anche con la freccia diritta. Il test confronta il digest RGB565 a 84 m con il replay della stessa manovra e verifica `none 0 m` alla perdita del fix. Prova PC, senza modifiche al quadrante o al comando USB di importazione.
 
+Nel banco integrato, un RMC con stato A e modalità manuale (M) faceva avanzare
+la svolta da 56 a 38 m anche senza una misura GNSS. Ora M ed E (stima)
+vengono respinti come S e N. Queste modalità interrompono la continuità V1
+senza incrementare il contatore dei messaggi V. Gli RMC senza modalità
+restano supportati. In `firmware/os`, `bash tests/run_bench_host.sh` confronta
+i quattro casi sintetici `RMC_MODE` con un RMC V tramite `app_main` anche
+con GGA concorde. Il file V1, le indicazioni e gli invii GATT simulati coincidono
+con il controllo. Verificare al banco le modalità emesse dal ricevitore reale.
+
 Nel replay PC `VOID_PAIR` di `app_main`, un RMC V invalida il GGA già ricevuto per lo stesso orario UTC. Al ritorno di RMC A il LED simulato segnala il fix, ma `GNSS_QUALITY` indica `no_matching_gga` e `GNSS_TIME` resta indisponibile fino al nuovo GGA. Dopo il record di interruzione V1 il punto ripreso usa qualità 2 e 12 satelliti, anziché 1 e 4. Resta valido un GGA anticipato per un orario diverso nel flusso ordinario. Da verificare al banco l’ordine effettivo dei messaggi del ricevitore.
 
 La prova PC integrata satura la coda (8 record, 2 scarti), inietta un errore al secondo append e verifica che il viaggio successivo, avviato esplicitamente, coincida byte per byte con il controllo senza guasto. Il primo file fallito resta .part. BLE simulato e navigazione mantengono la sequenza di riferimento. Prima del banco confermare revisione e moduli, poi seguire [la procedura USB](OMNIRIQ_USB.md). Tenere tracce, log e immagini contenenti coordinate fuori da Git.

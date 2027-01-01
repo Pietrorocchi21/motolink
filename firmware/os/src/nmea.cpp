@@ -209,6 +209,16 @@ void Nmea::parse(std::uint32_t now_ms) {
     recording_break_ = {recording_break_.sequence + 1u, now_ms};
     ++accepted_; return;
   }
+  // An active status alone does not establish a satellite observation.
+  // Manual, estimated, simulated and invalid modes cannot feed a V1 leg.
+  if (count > 12 && std::strcmp(fields[2], "A") == 0 &&
+      std::strlen(fields[12]) == 1 && std::strchr("MESN", fields[12][0])) {
+    if (nav_.valid) recording_break_ = {recording_break_.sequence + 1u, now_ms};
+    nav_.valid = false;
+    gga_valid_ = false;
+    ++rejected_;
+    return;
+  }
   Navigation next;
   double knots;
   uint32_t date_key, utc_ms;
@@ -216,9 +226,7 @@ void Nmea::parse(std::uint32_t now_ms) {
       !parse_utc(fields[1], fields[9], date_key, utc_ms) ||
       !coordinate(fields[3], fields[4], true, next.latitude) ||
       !coordinate(fields[5], fields[6], false, next.longitude) ||
-      !number(fields[7], knots) || knots > 1000 ||
-      (count > 12 && (std::strcmp(fields[12], "N") == 0 ||
-                      std::strcmp(fields[12], "S") == 0))) {
+      !number(fields[7], knots) || knots > 1000) {
     nav_.valid = false;
     ++rejected_; return;
   }

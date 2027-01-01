@@ -695,7 +695,18 @@ TIMING
       > "$tmp/pair.rx" 2> "$tmp/pair.events" || { tail "$tmp/pair.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/pair-logs"
     python3 -B tests/console_app_host/gnss_rx.py "$tmp"
+    # Even with matching GGA, manual and estimated positions must not advance
+    # guidance or join the recorded legs. Compare to the existing void at tick 3.
+    for mode in M E S N; do
+      RMC_MODE="$mode" RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/mode.out" 2> "$tmp/mode.events"
+      cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+      mv "$tmp/$profile/logs" "$tmp/mode-$mode"
+      grep -E "^(DEMO |GATT )" "$tmp/mode.events" > "$tmp/mode-$mode.events"
+    done
     RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/nav16.out" 2> "$tmp/nav16.events" || { cat "$tmp/nav16.events"; exit 1; }
+    for mode in M E S N; do
+      diff -u "$tmp/mode-$mode.events" <(grep -E "^(DEMO |GATT )" "$tmp/nav16.events")
+    done
     cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
     cmp "$tmp/imu-init-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
     for scenario in nvs nav16 imu-init; do

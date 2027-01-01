@@ -474,7 +474,15 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
   if ((std::getenv("LCD_LAG") || (std::getenv("LCD_IDLE") && tick < 65)) && tick >= 25)
     return sentence("GNRMC,101525,V,,,,,,,131226,,,N");
 #endif
-  if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) return sentence("GNRMC,101503,V,,,,,,,131226,,,N");
+  if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) {
+    if (std::getenv("RMC_MODE")) {
+      char body[80];
+      std::snprintf(body, sizeof body, "GNRMC,101503,A,0000.040,N,00000.000,E,1,0,131226,,,%s", std::getenv("RMC_MODE"));
+      const int n = sentence(body);
+      return n + sentence("GPGGA,101503,0000.040,N,00000.000,E,1,09,1.1,100,M");
+    }
+    return sentence("GNRMC,101503,V,,,,,,,131226,,,N");
+  }
 #ifdef TEST_LOCAL_GPX
   const char* position = tick < 3 ? "4500.015,N,01000.000,E" : "4500.024,N,01000.000,E";
   if (std::getenv("GPX_MOVING") && tick < 18) {
