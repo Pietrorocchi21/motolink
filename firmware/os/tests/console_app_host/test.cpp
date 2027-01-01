@@ -398,6 +398,9 @@ Read overflow_console(std::size_t tick) {
   if (tick == 0) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\nGNSS_TRIP_START\n");
   if (tick == read_count - 1) return bytes("BENCH_INFO\nBENCH_STACK\nGNSS_TRIP_READY\n");
 #endif
+#if CONFIG_MOTOLINK_N16R8_CANDIDATE && !defined(TEST_SD_BLE)
+  if (tick == 4 || tick == 7) return bytes("GNSS_TRIP_DISPLAY\n");
+#endif
   switch (tick) {
     case 0: return bytes("GNSS_TRIP_START\nGNSS_TRIP_DISPLAY\n");
     case overflow_last: return bytes("GNSS_TRIP_DISPLAY\n");

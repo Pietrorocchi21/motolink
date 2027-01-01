@@ -1222,6 +1222,9 @@ PYSPACE
   fi
   if [[ "$profile" == gnss-sd-n16 ]]; then
     "$tmp/console_app" trip-overflow > "$tmp/n16.out"
+    # First append held at tick 4, released at 6. STOP is still later.
+    test "$(grep trip_badge "$tmp/n16.out" | sed -n '2p')" = '{"trip_badge":"waiting"}'
+    test "$(grep trip_badge "$tmp/n16.out" | sed -n '3p')" = '{"trip_badge":"recording"}'
     grep -Fq '"ble":"disabled"' "$tmp/n16.out"
     grep -Fxq '{"gnss_trip":"saved_with_drops","file":"gnss_0.bin","dropped":1}' "$tmp/n16.out"
     python3 -B tools/validate_log_v1.py "$tmp/$profile/logs/gnss_0.bin"

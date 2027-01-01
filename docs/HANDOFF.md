@@ -128,6 +128,20 @@ Prova PC con clock simulato. La verifica riguarda l’istante della richiesta,
 senza garanzie sui tempi fisici di scrittura. Build ESP-IDF 5.4.1
 `gnss-sd` da 718240 byte, margine app 330336 byte.
 
+## Avvio della registrazione asincrona
+
+Dopo `GNSS_TRIP_START`, interrogare `GNSS_TRIP_DISPLAY`. Lo stato resta
+`waiting` anche se il worker ha già creato il file temporaneo ma sta ancora
+scrivendo il primo punto. Solo dopo il primo `write_gnss` riuscito, a viaggio
+ancora attivo, può comparire `recording` o `gps_gap`. Per confermare il
+salvataggio attendere sempre l’esito finale dopo `GNSS_TRIP_STOP`.
+
+La prova N16R8 in `bash firmware/os/tests/console_app_host/run.sh` sospende
+il primo inserimento. Al giro 4 prima appariva `recording`, ora `waiting`.
+Dopo lo sblocco al giro 6, al giro 7 appare `recording`. La prova su PC
+conserva nove record V1 e lo scarto previsto. Verificare su microSD reale
+il tempo tra il primo fix accettato e la comparsa di REC.
+
 ## Consultare i viaggi da USB
 
 Durante la registrazione asincrona il worker rinvia la richiesta di spazio

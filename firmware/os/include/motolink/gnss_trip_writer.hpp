@@ -66,7 +66,7 @@ class GnssTripWriter {
     if (phase_ != Phase::idle) return false;
     start_ms_ = last_seen_ms_ = now_ms;
     head_ = count_ = dropped_ = 0;
-    opened_ = false;
+    first_written_ = false;
     have_position_ = break_pending_ = check_break_tick_ = false;
     phase_ = Phase::running;
     return true;
@@ -74,7 +74,7 @@ class GnssTripWriter {
 
   bool recording() {
     std::lock_guard<std::mutex> guard(lock_);
-    return phase_ == Phase::running && opened_;
+    return phase_ == Phase::running && first_written_;
   }
 
   Offer offer(const Nmea& receiver, uint32_t now_ms) {
@@ -187,15 +187,15 @@ class GnssTripWriter {
       finish(outcome, published);
       return true;
     }
-    if (!file_open_) {
-      file_open_ = storage_.create_numbered_log(LogType::gnss, start_ms);
-      if (file_open_) {
-        std::lock_guard<std::mutex> guard(lock_);
-        opened_ = true;  // Publish only after Storage has created the pending log.
-      }
+    const bool first = !file_open_;
+    if (first) file_open_ = storage_.create_numbered_log(LogType::gnss, start_ms);
+    // A pending header alone is not a recorded point. Keep I/O outside the lock.
+    if (!file_open_ || !storage_.write_gnss(entry)) {
+      finish(Outcome::failed);
+    } else if (first) {
+      std::lock_guard<std::mutex> guard(lock_);
+      first_written_ = true;
     }
-    // Storage quarantines a failed write; do not retry or publish it.
-    if (!file_open_ || !storage_.write_gnss(entry)) finish(Outcome::failed);
     return true;
   }
 
@@ -252,7 +252,7 @@ class GnssTripWriter {
   uint32_t start_ms_ = 0, last_seen_ms_ = 0, dropped_ = 0;
   Reader reader_ = Reader::route;
   Phase phase_ = Phase::idle;
-  bool opened_ = false;
+  bool first_written_ = false;
   Result result_{Outcome::empty, 0, 0, {}};
   GnssReportedTime stamp_{};
   bool have_stamp_ = false;
