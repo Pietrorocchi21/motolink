@@ -703,7 +703,14 @@ TIMING
       mv "$tmp/$profile/logs" "$tmp/mode-$mode"
       grep -E "^(DEMO |GATT )" "$tmp/mode.events" > "$tmp/mode-$mode.events"
     done
+    USB_DEMO_VIEW=1 RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/view.out" 2> "$tmp/view.events"
+    grep -Fxq '{"nav_view":"minimap"}' "$tmp/view.out"
+    grep -Fxq 'DEMO RGB565 minimap ef4baf67' "$tmp/view.events"
+    cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
+    mv "$tmp/$profile/logs" "$tmp/view-logs"
     RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/nav16.out" 2> "$tmp/nav16.events" || { cat "$tmp/nav16.events"; exit 1; }
+    diff -u <(grep -E '^(DEMO route |GATT )' "$tmp/nav16.events") \
+            <(grep -E '^(DEMO route |GATT )' "$tmp/view.events")
     for mode in M E S N; do
       diff -u "$tmp/mode-$mode.events" <(grep -E "^(DEMO |GATT )" "$tmp/nav16.events")
     done

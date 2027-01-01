@@ -301,6 +301,13 @@ del worker su scheda con una microSD popolata.
 
 Per cambiare vista senza pulsante durante la guida locale usare
 [`NAV_VIEW MINIMAP` o `NAV_VIEW ARROW`](OMNIRIQ_NAV.md#comando-locale-della-vista).
+Anche con itinerario compilato (`n16r8-nav`) la scelta USB agisce sulla
+sessione di guida in RAM. Per provarla senza pulsante, inviare
+`NAV_VIEW MINIMAP` prima del primo fix. La prova host `USB_DEMO_VIEW`
+confronta la manovra a 56 e 38 m, gli eventi GATT simulati e i byte V1
+con la vista Freccia e controlla il fotogramma RGB565 a 38 m.
+Resta da verificare la console sulla scheda.
+
 Da `firmware/os`, `bash tests/console_app_host/run.sh` confronta i digest
 RGB565 di USB e pulsante sulla stessa svolta a sinistra a 67 m, con
 selezione ripetuta, argomento errato e cambio dopo scadenza del fix.

@@ -30,9 +30,11 @@ Sul pannello restano da misurare frequenza dei quadri e ritardo visibile.
 
 ## Comando locale della vista
 
-Con la console USB dei profili `n16r8-gpx`, `n16r8-lcd` o della variante
-`CONFIG_MOTOLINK_LOCAL_GPX_BENCH=y`, inviare una riga esatta anche a
-itinerario già attivo:
+La console USB controlla la vista dell’itinerario compilato in
+`gnss-demo`, `gnss-imu-nav`, `gnss-sd-nav` e `n16r8-nav`. In
+`n16r8-gpx`, `n16r8-lcd` e nella variante `CONFIG_MOTOLINK_LOCAL_GPX_BENCH=y`
+controlla quella dell’itinerario locale. Inviare una riga esatta anche
+a itinerario già attivo.
 
 - `NAV_VIEW MINIMAP` seleziona Con minimappa e risponde `{"nav_view":"minimap"}`.
 - `NAV_VIEW ARROW` seleziona Solo freccia e risponde `{"nav_view":"arrow"}`.

@@ -200,6 +200,10 @@ std::uint32_t now_ms() {
   return static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
 }
 
+#if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE && !(CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH)
+static motolink::GnssDemoRoute demo;
+#endif
+
 #if CONFIG_MOTOLINK_NAV_RASTER_BENCH || CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
 constexpr unsigned raster_size = 240;
 constexpr unsigned raster_band_rows = motolink::NavigationBandRaster::max_rows;
@@ -766,6 +770,18 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     std::printf("{\"fix_state\":\"%s\",\"rmc_accepted\":%lu,\"frames_rejected\":%lu}\n", fix,
                 static_cast<unsigned long>(gnss.accepted()), static_cast<unsigned long>(gnss.rejected()));
 #endif
+#if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+  } else if (std::strcmp(line, "NAV_VIEW ARROW") == 0 ||
+             std::strcmp(line, "NAV_VIEW MINIMAP") == 0) {
+    const bool map = std::strcmp(line, "NAV_VIEW MINIMAP") == 0;
+    const auto layout = map ? motolink::NavigationLayout::minimap : motolink::NavigationLayout::arrow;
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+    local_route.select_layout(layout);
+#else
+    demo.select_layout(layout);
+#endif
+    std::puts(map ? "{\"nav_view\":\"minimap\"}" : "{\"nav_view\":\"arrow\"}");
+#endif
 #if CONFIG_MOTOLINK_GNSS_TRIP_ASYNC_BENCH
   } else if (std::strcmp(line, "DTC_REPLAY") == 0) {
     print_dtc_replay();
@@ -775,12 +791,6 @@ void command(const char* line, uint32_t now, uint32_t modules, const Poll& poll_
     else print_navigation_replay(now, motolink::NavigationLayout::minimap, true, true);
 #endif
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
-  } else if (std::strcmp(line, "NAV_VIEW ARROW") == 0) {
-    local_route.select_layout(motolink::NavigationLayout::arrow);
-    std::puts("{\"nav_view\":\"arrow\"}");
-  } else if (std::strcmp(line, "NAV_VIEW MINIMAP") == 0) {
-    local_route.select_layout(motolink::NavigationLayout::minimap);
-    std::puts("{\"nav_view\":\"minimap\"}");
   } else if (std::strcmp(line, "GNSS_TRIP_LIST") == 0 ||
              std::strcmp(line, "GNSS_TRIP_LIST DETAIL") == 0 ||
              std::strncmp(line, "GNSS_TRIP_LIST DETAIL ", sizeof("GNSS_TRIP_LIST DETAIL ") - 1) == 0) {
@@ -1192,9 +1202,6 @@ extern "C" void app_main() {
   uint32_t button_feedback_started = 0;
 
 #if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
-#if !(CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH)
-  static motolink::GnssDemoRoute demo;
-#endif
 #if CONFIG_MOTOLINK_BOOT_MINIMAP
   // Both owners start in arrow view. Select once, without a button event.
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
