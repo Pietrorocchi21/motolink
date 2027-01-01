@@ -111,6 +111,10 @@ const char* init_lcd() {
   if (!lcd.attach(panel, io)) return "bridge_attach_failed";
   if (xTaskCreate(lcd_worker, "bench_lcd", 4096, nullptr, 3, &lcd_handle) != pdPASS) {
     lcd_handle = nullptr;
+    // Exclusive IO, just attached. No worker or producer has submitted a band.
+    const esp_lcd_panel_io_callbacks_t empty{};
+    const auto err = esp_lcd_panel_io_register_event_callbacks(io, &empty, nullptr);
+    if (err != ESP_OK) ESP_LOGE("motolink", "LCD callback cleanup failed (0x%x)", static_cast<unsigned>(err));
     return "task_create_failed";
   }
   lcd_active = true;

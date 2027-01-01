@@ -413,6 +413,13 @@ e il file V1, le indicazioni e gli eventi GATT simulati coincidono con
 il riferimento. Sul banco misurare la memoria disponibile all’avvio
 con entrambi i task e il pannello reale. La prova PC simula il limite.
 
+La stessa prova controlla che, se il task LCD non parte dopo l’aggancio,
+l’IO SPI esclusivo non trattenga callback e contesto del bridge. Prima
+restavano registrati. In questo solo punto non è stata inviata alcuna
+banda. Il firmware azzera la registrazione tramite ESP-IDF 5.4.1 e
+segnala un eventuale errore di rilascio. Pannello, IO e bus restano
+al proprietario. Non usare questa procedura per timeout o DMA pendente.
+
 La verifica del [pattern LCD](../firmware/os/ESP_LCD_BRIDGE.md#first-panel-check-before-enabling-the-bridge)
 controlla i byte generati sul PC. Restano da verificare sul pannello colori e orientamento.
 
