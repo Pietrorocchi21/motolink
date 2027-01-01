@@ -1504,10 +1504,12 @@ EXPIRED
 import json, os, subprocess, sys
 from pathlib import Path
 app, root = sys.argv[1], Path(sys.argv[2])
-def capture(boot):
-    lines = subprocess.check_output([app], text=True, env=dict(os.environ, IMU_PAIR="1", USB_BOOT_CASE=boot)).splitlines()
+def capture(boot, cycle=False):
+    env = dict(os.environ, USB_BOOT_CASE=boot)
+    env["IMU_CYCLE" if cycle else "IMU_PAIR"] = "1"
+    lines = subprocess.check_output([app], text=True, env=env).splitlines()
     marks = [i for i, line in enumerate(lines) if "boot_id" in line]
-    assert len(marks) == 4, marks
+    assert len(marks) == (8 if cycle else 4), marks
     return ["\n".join(lines[a:b+1]) for a, b in zip(marks[::2], marks[1::2])]
 before, after = capture("first")
 a, b, manifest = (root / name for name in ("first", "last", "synthetic.json"))
@@ -1524,7 +1526,21 @@ assert report["notify_delta"]["notify_queued"] == report["notify_delta"]["not_co
 b.write_text(capture("second")[1])
 mixed = subprocess.run(args, text=True, capture_output=True)
 assert mixed.returncode == 2 and "mixed boot identifiers" in mixed.stderr, mixed
-print("PASS: minimal IMU app_main paired groups and reboot rejection")
+groups = [root / f"group{i}" for i in range(4)]
+for path, group in zip(groups, capture("first", True)):
+    path.write_text(group)
+cycle_args = args[:6] + ["--imu-cycle", *groups]
+cycle = json.loads(subprocess.check_output(cycle_args))["imu"]
+assert cycle["boot_verified"] and cycle["reconnect_pattern"] and cycle["iphone_receipt"] == "unverified"
+assert cycle["gatt_accepts"] == {"before": 1, "offline": 0, "after": 1}
+groups[-1].write_bytes(b.read_bytes())
+mixed = subprocess.run(cycle_args, text=True, capture_output=True)
+assert mixed.returncode == 2 and "mixed boot identifiers" in mixed.stderr, mixed
+for path, group in zip(groups, capture("first", True)):
+    path.write_text("\n".join(group.splitlines()[1:-1]))
+unmarked = subprocess.run(cycle_args, text=True, capture_output=True)
+assert unmarked.returncode == 2 and "BENCH_BOOT" in unmarked.stderr, unmarked
+print("PASS: minimal IMU app_main paired groups, reconnect cycle and reboot rejection")
 PAIR
     STATIC_TILT=1 "$tmp/console_app" | python3 -B tests/console_app_host/static_tilt.py
   fi

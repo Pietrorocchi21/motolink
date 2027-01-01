@@ -772,7 +772,9 @@ int uart_read_bytes(int port, void* dst, unsigned cap, int wait) {
   }
 #endif
 #ifdef OMNIRIQ_TEST_IMU
-  if (std::getenv("IMU_PAIR") && (next_read == 3 || next_read == 24)) {
+  const bool cycle = std::getenv("IMU_CYCLE");
+  if (((cycle || std::getenv("IMU_PAIR")) && (next_read == 3 || next_read == 24)) ||
+      (cycle && (next_read == 11 || next_read == 26))) {
     const auto batch = bytes("BENCH_BOOT\nBENCH_INFO\nBENCH_IMU_GROUP\nBENCH_BOOT\n");
     ++next_read;
     assert(static_cast<unsigned>(batch.length) <= cap);
@@ -1091,6 +1093,7 @@ void Ble::process(uint32_t now) {
     case 100: state_ = BleState::connected; break;
     case 120: state_ = BleState::starting; break;
     case 130: state_ = BleState::failed; break;
+    case 700: if (std::getenv("IMU_CYCLE")) state_ = BleState::connected; break;
     case 140: state_ = BleState::advertising; break; // Force a state to check the fault latch.
     default: break;
   }
@@ -1122,7 +1125,7 @@ ImuSample Imu::read(uint32_t now) {
     sample.ay = now == 100 ? 4096 : -4096;
     sample.az = 7094;
   }
-  if (now == 700) sample.gx = 600; // Above the legacy wire field's range.
+  if (now == 700 && !std::getenv("IMU_CYCLE")) sample.gx = 600; // Above the legacy wire field's range.
   return sample;
 #endif
 }
@@ -1133,6 +1136,10 @@ ImuNotifyResult Ble::try_notify_imu(const ImuPayload& frame) {
   if (frame.timestamp_ms == 100) {
     assert(notify_attempts == 1 && state() == BleState::connected);
     return ImuNotifyResult::queued; // Accepted locally, not received over radio.
+  }
+  if (frame.timestamp_ms == 700 && std::getenv("IMU_CYCLE")) {
+    assert(notify_attempts == 3 && state() == BleState::connected);
+    return ImuNotifyResult::queued;
   }
   assert(frame.timestamp_ms == 600 && notify_attempts == 2 && state() == BleState::advertising);
   return ImuNotifyResult::not_connected;
@@ -1581,7 +1588,7 @@ int main(int argc, char** argv) {
     assert(heap_queries == 2);
     assert(sampled == 7);
 #else
-    assert(sampled == 7 && notify_attempts == 2);
+    assert(sampled == 7 && notify_attempts == (std::getenv("IMU_CYCLE") ? 3u : 2u));
 #endif
 #endif
 #ifdef OMNIRIQ_TEST_GNSS_ACTIVE

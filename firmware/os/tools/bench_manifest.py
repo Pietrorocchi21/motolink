@@ -62,6 +62,8 @@ def imu_report(data, report_bytes, snapshots, cycle, require_notify, phone_value
                 sum(counters.values()) + stats["gyro_range_drops"] != stats["valid_samples"]):
             raise ValueError("inconsistent notification evidence")
     if cycle:
+        if data["profile"] == "imu" and not boot.report()["boot_verified"]:
+            raise ValueError("imu cycle requires matching BENCH_BOOT markers")
         # app_main records now after each attempt, without catch-up polling.
         # Use outer bounds and allow one attempt at the first marker.
         from bench_usb_cycle import PollIntervalError
@@ -215,8 +217,8 @@ def main():
         elif args.imu_snapshots:
             if args.create is not None or args.profile not in ("imu", "n16r8-nav"):
                 raise ValueError("IMU snapshots require an existing n16r8-nav or imu manifest")
-            if args.profile == "imu" and (args.imu_cycle or not args.require_notify):
-                raise ValueError("imu requires --imu-snapshots with --require-notify")
+            if args.profile == "imu" and not args.require_notify:
+                raise ValueError("imu requires --imu-snapshots with --require-notify or --imu-cycle")
             data = imu_report(data, report_bytes, map(read_snapshot, args.imu_snapshots),
                               args.imu_cycle, args.require_notify, args.phone_values)
         print(json.dumps(data, sort_keys=True))

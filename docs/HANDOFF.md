@@ -136,6 +136,23 @@ immagini il comando può restituire `unknown_command`. Su PC la prova da `app_ma
 distingue un invio accettato dallo stack simulato da uno senza connessione e
 rifiuta catture di avvii diversi. Resta da ripetere su scheda con riscontro sul telefono.
 
+Per controllare anche la riconnessione sul profilo minimo, ripetere lo
+stesso gruppo di sette righe quattro volte nello stesso avvio. Acquisire
+`base.jsonl` con notifiche abilitate, `prima.jsonl` dopo nuovi campioni,
+`offline.jsonl` dopo altri campioni a telefono disconnesso e `dopo.jsonl`
+dopo riconnessione, nuova sottoscrizione e altri campioni. Dalla radice:
+
+```powershell
+python -B firmware/os/tools/bench_manifest.py imu "$rev" "$dest/manifest.json" --imu-artifacts "$dest" --imu-cycle base.jsonl prima.jsonl offline.jsonl dopo.jsonl
+```
+
+Controllare `imu.reconnect_pattern=true` e `imu.valid_samples_progress=true`.
+Il solo codice di uscita zero indica che il rapporto è stato prodotto.
+La prova PC di `app_main` in `tests/console_app_host/run.sh` osserva 1, 0, 1
+accettazioni GATT simulate nei tre intervalli e rifiuta avvii mescolati o
+marcatori assenti. `imu.iphone_receipt` resta `unverified`. Al banco verificare
+separatamente i valori ricevuti sul telefono prima e dopo il distacco.
+
 Dopo una disconnessione, il ciclo applicativo può riprovare il riavvio
 dell’advertising una sola volta entro i 5 s originali. In ESP-IDF 5.4.1 il
 tentativo è condiviso tra rifiuto immediato (`ESP_FAIL`) e controller occupato
