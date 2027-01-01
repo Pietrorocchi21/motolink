@@ -483,6 +483,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
     if (std::getenv("VOID_PAIR")) {
       if (tick == 6) {
         const int n = sentence("GPGGA,101507,0000.040,N,00000.000,E,1,04,2.5,900,M");
+        if (std::getenv("NO_VOID_TIME")) return n + sentence("GNRMC,,V,,,,,,,131226,,,N");
         return n + sentence("GNRMC,101507,V,,,,,,,131226,,,N");
       }
       if (tick == 7) return sentence("GPRMC,101507,A,0000.040,N,00000.000,E,1,0,131226");

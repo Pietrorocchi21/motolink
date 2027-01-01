@@ -201,10 +201,11 @@ void Nmea::parse(std::uint32_t now_ms) {
   if (count < 10) { nav_.valid = false; ++rejected_; return; }
   if (std::strcmp(fields[2], "V") == 0) {
     // A void invalidates GGA details for that epoch. A different epoch
-    // may already be queued for the next RMC, except during UART recovery.
+    // may already be queued for the next RMC. Without a usable void time
+    // we cannot establish that distinction, so require a new GGA.
     uint32_t void_ms;
     if (waiting_for_fresh_pair_ ||
-        (gga_valid_ && parse_clock(fields[1], void_ms) && void_ms == gga_utc_ms_))
+        (gga_valid_ && (!parse_clock(fields[1], void_ms) || void_ms == gga_utc_ms_)))
       gga_valid_ = false;
     nav_.valid = false;
     ++explicit_void_.sequence;

@@ -703,6 +703,15 @@ i quattro casi sintetici `RMC_MODE` con un RMC V tramite `app_main` anche
 con GGA concorde. Il file V1, le indicazioni e gli invii GATT simulati coincidono
 con il controllo. Verificare al banco le modalità emesse dal ricevitore reale.
 
+Se un RMC V non contiene un orario UTC utilizzabile, il firmware scarta
+il GGA in memoria perché non può distinguerlo da quello del fix perso.
+La prova `NO_VOID_TIME` di `app_main` su PC riproduceva il riuso di
+qualità 1 e 4 satelliti alla ripresa. Ora il registratore attende il nuovo
+GGA e salva qualità 2 e 12 satelliti. Lo script
+`firmware/os/tests/console_app_host/run.sh` confronta byte per byte il V1
+e le risposte USB con il caso seguente. Sul ricevitore reale verificare
+se l’orario viene omesso durante la perdita del fix.
+
 Nel replay PC `VOID_PAIR` di `app_main`, un RMC V invalida il GGA già ricevuto per lo stesso orario UTC. Al ritorno di RMC A il LED simulato segnala il fix, ma `GNSS_QUALITY` indica `no_matching_gga` e `GNSS_TIME` resta indisponibile fino al nuovo GGA. Dopo il record di interruzione V1 il punto ripreso usa qualità 2 e 12 satelliti, anziché 1 e 4. Resta valido un GGA anticipato per un orario diverso nel flusso ordinario. Da verificare al banco l’ordine effettivo dei messaggi del ricevitore.
 
 La prova PC integrata satura la coda (8 record, 2 scarti), inietta un errore al secondo append e verifica che il viaggio successivo, avviato esplicitamente, coincida byte per byte con il controllo senza guasto. Il primo file fallito resta .part. BLE simulato e navigazione mantengono la sequenza di riferimento. Prima del banco confermare revisione e moduli, poi seguire [la procedura USB](OMNIRIQ_USB.md). Tenere tracce, log e immagini contenenti coordinate fuori da Git.

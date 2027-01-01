@@ -740,6 +740,12 @@ TIMING
     VOID_PAIR=1 GNSS_PROBE=1 MAX_GPX=1 "$tmp/console_app" trip-overflow \
       > "$tmp/pair.rx" 2> "$tmp/pair.events" || { tail "$tmp/pair.events"; exit 1; }
     mv "$tmp/$profile/logs" "$tmp/pair-logs"
+    # A void without UTC cannot distinguish the buffered GGA from the lost fix.
+    NO_VOID_TIME=1 VOID_PAIR=1 GNSS_PROBE=1 MAX_GPX=1 "$tmp/console_app" trip-overflow \
+      > "$tmp/untimed.rx" 2> "$tmp/untimed.events"
+    mv "$tmp/$profile/logs" "$tmp/untimed-logs"
+    cmp "$tmp/pair-logs/gnss_0.bin" "$tmp/untimed-logs/gnss_0.bin"
+    cmp "$tmp/pair.rx" "$tmp/untimed.rx"
     python3 -B tests/console_app_host/gnss_rx.py "$tmp"
     # Even with matching GGA, manual and estimated positions must not advance
     # guidance or join the recorded legs. Compare to the existing void at tick 3.
