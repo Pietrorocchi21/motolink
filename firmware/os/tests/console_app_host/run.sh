@@ -770,6 +770,9 @@ TRIPS
     grep -Fxq 'DEMO RGB565 minimap ef4baf67' "$tmp/view.events"
     cmp "$tmp/nvs-logs/gnss_0.bin" "$tmp/$profile/logs/gnss_0.bin"
     mv "$tmp/$profile/logs" "$tmp/view-logs"
+    ADV_DELAY=1 RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/delay.out" 2> "$tmp/delay.events" || { cat "$tmp/delay.events"; exit 1; }
+    grep -qx "GATT accepted 9000" "$tmp/delay.events"
+    mv "$tmp/$profile/logs" "$tmp/delay-logs"
     RECONNECT_GATT=1 "$tmp/console_app" trip-overflow > "$tmp/nav16.out" 2> "$tmp/nav16.events" || { cat "$tmp/nav16.events"; exit 1; }
     diff -u <(grep -E '^(DEMO route |GATT )' "$tmp/nav16.events") \
             <(grep -E '^(DEMO route |GATT )' "$tmp/view.events")

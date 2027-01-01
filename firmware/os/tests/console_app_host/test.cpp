@@ -1159,8 +1159,25 @@ void board_update(uint32_t now, Nmea* nmea, Imu*, Ble* ble, Storage* sd, Can*,
 #elif defined(OMNIRIQ_TEST_GNSS_ACTIVE)
 #ifdef TEST_SD_BLE
   if (delays == 7 && std::getenv("BEFORE_IMU")) paused_after_read = delays;
-  if (!ble_boot_failure()) reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
-  ble->process(now);
+  if (std::getenv("ADV_DELAY")) {
+    // Board work advances the clock 250 ms between loop entry and GAP submission.
+    if (now == 3000) {
+      paused_after_read = delays;
+      reconnect_during_append(now);
+    }
+    ble->process(now);
+    if (now == 8000) {
+      // Only 4750 ms elapsed since submission. Deliver completion now.
+      assert(ble->state() == BleState::starting);
+      reconnect_during_append(4000);
+    } else if (now == 9000) {
+      assert(ble->state() == BleState::connected);
+      reconnect_during_append(5000);
+    }
+  } else {
+    if (!ble_boot_failure()) reconnect_during_append(now + (std::getenv("WRAP_MS") ? 85000u : 0u));
+    ble->process(now);
+  }
 #else
   (void)ble;
 #endif
@@ -1203,7 +1220,8 @@ ImuSample Imu::read(uint32_t now) {
   assert(bench_imu_timing().read([&] { return us; }, [&] { us += 40; return 0; }) == 0);
 #endif
   if (delays >= 2 && delays <= 6) {
-    assert(now + (std::getenv("WRAP_MS") ? 85000u : 0u) == (stalled_samples + 2) * 1000u);
+    assert(now + (std::getenv("WRAP_MS") ? 85000u : 0u) == (stalled_samples + 2) * 1000u +
+           (delays == 3 && std::getenv("ADV_DELAY") ? 250u : 0u));
     ++stalled_samples;
   }
   ImuSample sample{};

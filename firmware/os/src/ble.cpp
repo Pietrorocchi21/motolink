@@ -396,6 +396,8 @@ void Ble::process(uint32_t now_ms) {
   // fresh deadline on the same clock as that task.
   if (phase == GapPhase::restart_pending &&
       gap_state.compare_exchange_strong(phase, GapPhase::restarting)) {
+    // Board polling may have consumed part of this loop before GAP submission.
+    now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);
     adv_start_ms_ = now_ms;
     start_advertising(true);
     phase = gap_state.load();

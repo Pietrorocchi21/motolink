@@ -543,6 +543,16 @@ e se il testo è leggibile sul pannello.
 
 ## Primo banco n16r8-nav con una cattura USB
 
+**Riavvio advertising dopo disconnessione.** Il termine di 5 s decorre
+dalla richiesta GAP nel task di bordo. L’eventuale unico secondo tentativo
+condivide la stessa scadenza. In `bash tests/run_bench_host.sh` da `firmware/os`,
+il caso `ADV_DELAY` attraversa `app_main` con ingresso nel ciclo a 3000 ms,
+richiesta a 3250 ms e conferma a 8000 ms. Prima lo stack era già stato
+spento dopo soli 4750 ms. Ora la nuova sottoscrizione permette di accodare
+il campione a 9000 ms nell’API simulata. Restano da verificare al banco
+la visibilità radio dopo il distacco e la ricezione su iPhone con la
+procedura seguente.
+
 Da `firmware/os` usare il manifest privato della build attesa e il suo
 commit completo. Salvare in un solo JSONL le sole risposte dei comandi
 seguenti, una per riga, senza eco o log. Usare lo stesso avvio della scheda.

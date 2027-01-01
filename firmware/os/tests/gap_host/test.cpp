@@ -111,7 +111,8 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
     assert(last_frame.ax == 125 * int(tick % 32));
   } else {
     const bool resumed = std::getenv("RECONNECT_GATT") && notify_calls > 2;
-    const int skipped = std::getenv("IMU_PAUSE") && notify_calls >= 7 ? 1 :
+    const int skipped = resumed && std::getenv("ADV_DELAY") ? 4 :
+                        std::getenv("IMU_PAUSE") && notify_calls >= 7 ? 1 :
                         std::getenv("FIX_EXPIRES_DURING_READ") && notify_calls >= 7 ? 1 :
                         std::getenv("MIXED_IMU") ? (notify_calls >= 2) + (notify_calls >= 4) :
                         std::getenv("IMU_GAP") && notify_calls > 1 ? 8 : 0;
@@ -544,6 +545,7 @@ int main() {
   ble.process(disconnected - 10u);
   const auto requests_before = start_calls;
   e.disconnect.conn_id = 7; gatt(ESP_GATTS_DISCONNECT_EVT, profile, &e);
+  clock_us = static_cast<int64_t>(disconnected) * 1000;
   ble.process(disconnected);
   assert(ble.state() == BleState::starting && start_calls == requests_before + 1);
   ble.process(disconnected + 4999u);
@@ -572,6 +574,7 @@ int main() {
     const int before = start_calls;
     const bool busy = scenario.controller_busy;
     adv_start_result = busy ? ESP_OK : ESP_FAIL;
+    clock_us = 3000;
     ble.process(3);
     if (busy) {
       adv.adv_start_cmpl.status = ESP_BT_STATUS_HCI_CONTROLLER_BUSY;
