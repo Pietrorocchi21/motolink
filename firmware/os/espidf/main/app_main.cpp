@@ -1155,10 +1155,6 @@ extern "C" void app_main() {
   uint32_t modules = motolink::board_init(board_cfg, boot_time,
                                           &gnss, &imu, &ble, boot_storage, &can,
                                           &motocan, &power, &status_led, &service_btn);
-#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
-  const char* lcd_startup = init_lcd();
-  ESP_LOGI(tag, "LCD startup %s", lcd_startup);
-#endif
 #ifdef MOTOLINK_USB_BOOT_MARKER
   if (modules & motolink::MOD_BLE) init_boot_marker();
 #endif
@@ -1180,6 +1176,12 @@ extern "C" void app_main() {
   auto* loop_storage = static_cast<motolink::Storage*>(nullptr);
 #else
   auto* loop_storage = &storage;
+#endif
+
+#if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  // Give the recorder first claim on task memory before optional panel setup.
+  const char* lcd_startup = init_lcd();
+  ESP_LOGI(tag, "LCD startup %s", lcd_startup);
 #endif
 
   // Track which modules are online

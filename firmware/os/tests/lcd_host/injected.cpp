@@ -20,7 +20,7 @@ extern "C" bool motolink_bench_panel(Panel** panel, Io** io) {
     *panel = &device;
     return true;  // Factory returned without a usable IO handle.
   }
-  if (!std::getenv("LCD_REJECT") && !std::getenv("LCD_TASK_FAIL")) return false;
+  if (!std::getenv("LCD_REJECT") && !std::getenv("ONE_WORKER")) return false;
 #endif
   *panel = &device;
   *io = &device.io;

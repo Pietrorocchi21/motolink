@@ -404,6 +404,15 @@ Senza numero si torna esplicitamente a `DEMO.GPX`. La prova host
 mantiene la seconda rotta con file invalido o assente e torna a 67 m.
 Resta da provare su microSD fisica il passaggio tra file.
 
+In `n16r8-lcd`, `app_main` richiede il worker microSD prima di preparare
+il pannello opzionale, senza attendere il montaggio. In
+`firmware/os/tests/console_app_host/run.sh` la prova `ONE_WORKER` consente
+una sola creazione fra i due task. Prima partiva solo il display. Ora
+il display segnala `task_create_failed`, il viaggio si salva senza scarti
+e il file V1, le indicazioni e gli eventi GATT simulati coincidono con
+il riferimento. Sul banco misurare la memoria disponibile all’avvio
+con entrambi i task e il pannello reale. La prova PC simula il limite.
+
 La verifica del [pattern LCD](../firmware/os/ESP_LCD_BRIDGE.md#first-panel-check-before-enabling-the-bridge)
 controlla i byte generati sul PC. Restano da verificare sul pannello colori e orientamento.
 

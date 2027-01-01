@@ -512,7 +512,7 @@ VIEW
       flags=()
       if [[ $mode == reject ]]; then flags=(LCD_REJECT=1); fi
       if [[ $mode == bridge ]]; then flags=(LCD_BAD_IO=1); fi
-      if [[ $mode == task ]]; then flags=(LCD_TASK_FAIL=1); fi
+      if [[ $mode == task ]]; then flags=(ONE_WORKER=1); fi
       if [[ $mode == conflict ]]; then flags=(LCD_CONFLICT=1); fi
       if [[ $mode == unknown ]]; then flags=(LCD_UNKNOWN=1); fi
       env "${flags[@]}" RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/panel" trip-overflow \

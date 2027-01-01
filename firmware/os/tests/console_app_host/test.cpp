@@ -840,9 +840,10 @@ void hold_mount() {
 int xTaskCreate(void (*entry)(void*), const char* name, unsigned stack, void* arg,
                 unsigned priority, void* handle) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
+  // Model a shared allocation limit, independent of which task starts first.
+  if (std::getenv("ONE_WORKER") && (lcd_entry || sd_entry)) return 0;
   if (!std::strcmp(name, "bench_lcd")) {
     assert(!lcd_entry && !arg && handle && stack == 4096);
-    if (std::getenv("LCD_TASK_FAIL")) return 0;
     *static_cast<void**>(handle) = &lcd_entry;
     lcd_entry = entry;
     return pdPASS;
