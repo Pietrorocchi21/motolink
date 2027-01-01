@@ -7,6 +7,13 @@ config MOTOLINK_GNSS_DEMO_ROUTE
     help
         Demo only. Uses a fictional route near the equator, no display.
 
+config MOTOLINK_BOOT_MINIMAP
+    bool "Start navigation bench in minimap view"
+    depends on MOTOLINK_GNSS_DEMO_ROUTE
+    default n
+    help
+        Select the initial view only. Short presses still switch views in RAM.
+
 config MOTOLINK_TRIP_MARK_BENCH
     bool "Show recorder status on synchronous GNSS SD navigation bench"
     depends on MOTOLINK_GNSS_DEMO_ROUTE && MOTOLINK_GNSS_TRIP_ASYNC_BENCH && !MOTOLINK_IMU_ENABLED

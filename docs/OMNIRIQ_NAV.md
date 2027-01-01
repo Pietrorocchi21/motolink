@@ -40,7 +40,22 @@ incluso il blocco del riavvio durante una registrazione asincrona attiva.
 
 La scelta vive in RAM. Senza fix rimane ATTESA GPS e la vista scelta
 si applica alla successiva posizione confermata. Al riavvio si riparte
-da Solo freccia. Il profilo ordinario ha questa demo disattivata.
+da Solo freccia per impostazione predefinita. Il profilo ordinario ha
+questa demo disattivata.
+
+Per partire in Minimappa anche senza pulsante, in una build di banco
+con `CONFIG_MOTOLINK_GNSS_DEMO_ROUTE=y` selezionare in `idf.py menuconfig`
+la voce MotoLink → Start navigation bench in minimap view
+(`CONFIG_MOTOLINK_BOOT_MINIMAP=y`). Usare lo stesso percorso di build e
+lo stesso sdkconfig del profilo scelto. La matrice ricrea i profili dai
+defaults e ignora le modifiche di menuconfig. Per provare l’opzione con
+la matrice, in una copia temporanea del progetto aggiungere la riga
+`CONFIG_MOTOLINK_BOOT_MINIMAP=y` a
+`firmware/os/espidf/sdkconfig.bench.n16r8-nav.defaults` e dalla radice
+eseguire `bash firmware/os/tools/build_bench_matrix.sh n16r8-lcd`.
+È una variante locale. Il nome del profilo da solo non identifica la vista.
+La prima pressione breve passa a Solo freccia, senza modificare la
+preferenza di avvio compilata.
 Il replay esercita le viste via software e non configura il dispositivo.
 Nessun salvataggio della preferenza in NVS o comando BLE.
 

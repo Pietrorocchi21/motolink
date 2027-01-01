@@ -68,3 +68,18 @@ for layout in ("arrow", "minimap"):
         assert {1, 3, 5, *range(12, 21), 21, 22, 24, 25, 28, 29} <= seen
         (mount / "logs").rename(mount.parent / (key + "-logs"))
 print("PASS: trip mark, rename failure, incomplete trip, fresh START and clean save in both layouts")
+
+if len(sys.argv) > 3:
+    # The existing fixture sends one short press at startup only with MARK_MAP.
+    for layout in ("minimap", "arrow"):
+        capture = mount.parent / ("boot-" + layout)
+        env = dict(os.environ, MARK_FILE=str(capture))
+        env.pop("MARK_MAP", None)
+        if layout == "arrow":
+            env["MARK_MAP"] = "1"
+        result = subprocess.run([sys.argv[3], "trip-overflow"], env=env, check=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        assert "DEMO RGB565 " + layout in result.stdout, layout
+        assert capture.read_bytes() == (mount.parent / (layout + "trip-overflow")).read_bytes(), layout
+        (mount / "logs").rename(mount.parent / ("boot-" + layout + "-logs"))
+    print("PASS: boot minimap and short press match both reference RGB565 sequences")

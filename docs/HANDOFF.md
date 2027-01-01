@@ -265,6 +265,14 @@ del worker su scheda con una microSD popolata.
 
 ## Controllo GPX e LCD su PC
 
+La [vista iniziale del banco](OMNIRIQ_NAV.md#comando-locale-della-vista)
+è configurabile con `CONFIG_MOTOLINK_BOOT_MINIMAP` (default disattivato).
+Da `firmware/os`, `bash tests/console_app_host/run.sh` confronta le sequenze
+RGB565 di `app_main` con e senza pressione breve rispetto alle viste di
+riferimento. Nel confronto PC integrato con i medesimi ingressi le chiamate
+GATT simulate e i byte V1 restano identici. Sul banco verificare la prima
+vista con posizione associata e il ritorno alla scelta compilata al riavvio.
+
 Dalla radice su Linux con Python 3 e C++11, senza ESP-IDF o scheda,
 eseguire in Bash con la traccia sintetica inclusa.
 

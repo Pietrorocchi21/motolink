@@ -1185,6 +1185,20 @@ extern "C" void app_main() {
   bool button_feedback = false;
   uint32_t button_feedback_started = 0;
 
+#if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+#if !(CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH)
+  static motolink::GnssDemoRoute demo;
+#endif
+#if CONFIG_MOTOLINK_BOOT_MINIMAP
+  // Both owners start in arrow view. Select once, without a button event.
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  local_route.toggle_layout();
+#else
+  demo.toggle_layout();
+#endif
+#endif
+#endif
+
   while (true) {
     const uint32_t now = now_ms();
 #ifdef OMNIRIQ_WORKER_MOUNT
@@ -1344,7 +1358,6 @@ extern "C" void app_main() {
     }
     const auto frame = local_route.snapshot(gnss, display_now);
 #else
-    static motolink::GnssDemoRoute demo;
     demo.handle_button(evt, now);
     const auto frame = demo.update(gnss, display_now);
 #endif
