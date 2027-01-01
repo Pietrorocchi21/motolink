@@ -228,6 +228,7 @@ Read overflow_console(std::size_t tick) {
   if (tick == 2) return bytes("BENCH_MODULES\n");
 #endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (tick == 9 && std::getenv("SAME_VIEW")) return bytes("NAV_VIEW MINIMAP\n");
   switch (tick) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
 #ifdef TEST_PANEL_FRAME

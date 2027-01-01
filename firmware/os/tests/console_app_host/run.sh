@@ -493,6 +493,14 @@ CHECK
     if [[ -n "$preview" ]]; then exit 0; fi
     cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
+    # A short press and the same explicit USB selection arrive on tick 9.
+    SAME_VIEW=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/same.out" 2> "$tmp/same.events"
+    grep -Fxq '{"nav_view":"minimap"}' "$tmp/same.out"
+    diff -u <(grep '^DEMO ' "$tmp/import.events") <(grep '^DEMO ' "$tmp/same.events")
+    cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"
+    mv "$tmp/$profile/logs" "$tmp/same-view-logs"
+    cp tests/demo_track.gpx "$tmp/$profile/DEMO.GPX"
+    echo '<gpx>' > "$tmp/$profile/bad.gpx"
     VIEW_DURING_STOP=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/view.out" 2> "$tmp/view.events"
     cmp "$tmp/import.out" "$tmp/view.out"
     cmp "$tmp/import-logs/gnss_10000.bin" "$tmp/$profile/logs/gnss_10000.bin"

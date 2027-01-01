@@ -1253,6 +1253,14 @@ extern "C" void app_main() {
     // Handle button events
     auto evt = service_btn.poll(now);
     if (evt == motolink::ButtonEvent::short_press) {
+#if CONFIG_MOTOLINK_GNSS_DEMO_ROUTE
+      // Apply the earlier toggle before acknowledging an explicit USB selection.
+#if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
+      local_route.handle_button(evt, now);
+#else
+      demo.handle_button(evt, now);
+#endif
+#endif
       if (core.status().state == motolink::State::ready) {
         button_feedback = true;
         button_feedback_started = now;
@@ -1370,7 +1378,7 @@ extern "C" void app_main() {
     const auto display_now = now_ms();
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
     bool published = false;
-    local_route.handle_button(evt, now);
+    if (evt == motolink::ButtonEvent::double_click) local_route.handle_button(evt, now);
     if (checking_slot < slot_count) poll_slot_list();
     else if (local_request) {
       const auto result = local_route.publish(local_request, now);
@@ -1396,7 +1404,7 @@ extern "C" void app_main() {
     }
     const auto frame = local_route.snapshot(gnss, display_now);
 #else
-    demo.handle_button(evt, now);
+    if (evt == motolink::ButtonEvent::double_click) demo.handle_button(evt, now);
     const auto frame = demo.update(gnss, display_now);
 #endif
     static motolink::NavigationFrame last{};

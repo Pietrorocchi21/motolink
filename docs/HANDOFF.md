@@ -395,6 +395,15 @@ del worker su scheda con una microSD popolata.
 
 ## Controllo GPX e LCD su PC
 
+Se nello stesso ciclo arrivano una pressione breve e una scelta USB,
+`app_main` applica prima il gesto già rilevato e poi la vista esplicita.
+Prima la conferma `minimap` poteva essere seguita da un fotogramma Freccia.
+Il caso `SAME_VIEW` in `bash tests/run_bench_host.sh` (da `firmware/os`)
+combina i due ingressi al ciclo 9 e confronta con il solo pulsante
+le indicazioni, i digest RGB565 e il file V1. Il doppio clic conserva
+la sequenza di selezione itinerario. Resta da provare sulla scheda
+la corrispondenza fra comando, tasto e pannello.
+
 Per cambiare vista senza pulsante durante la guida locale usare
 [`NAV_VIEW MINIMAP` o `NAV_VIEW ARROW`](OMNIRIQ_NAV.md#comando-locale-della-vista).
 Anche con itinerario compilato (`n16r8-nav`) la scelta USB agisce sulla
