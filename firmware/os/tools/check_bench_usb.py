@@ -41,6 +41,10 @@ def init_events(lines):
             yield dict(line=number, stage=match[1], code=code, cause=causes.get(code, "unknown"))
         elif text == "BMI270 motion configuration did not latch":
             yield dict(line=number, stage="motion readback", cause="configuration_not_retained")
+        elif re.fullmatch(r"BMI270 motion status: (?:0|[2-9]|1[0-5])", text):
+            code = int(text.split()[-1])
+            yield dict(line=number, stage="motion status", code=code,
+                       cause="sensor_stopped" if code == 4 else "unknown")
 
 
 if __name__ == "__main__":

@@ -94,8 +94,17 @@ bool verify_motion() {
   auto result = bmi2_get_sensor_config(config, 2, &device);
   uint8_t power = 0;
   if (result == BMI2_OK) result = bmi2_get_regs(BMI2_PWR_CTRL_ADDR, &power, 1, &device);
+  // A successful upload precedes motion enable. Check the internal
+  // status again even if the power and range registers look correct.
+  uint8_t status = 0;
+  if (result == BMI2_OK) result = bmi2_get_internal_status(&status, &device);
   if (result != BMI2_OK) {
     ESP_LOGE(tag, "BMI270 motion readback failed: %d", static_cast<int>(result));
+    return false;
+  }
+  const auto message = status & BMI2_CONFIG_LOAD_STATUS_MASK;
+  if (message != BMI2_INIT_OK) {
+    ESP_LOGE(tag, "BMI270 motion status: %u", static_cast<unsigned>(message));
     return false;
   }
   constexpr uint8_t powered = BMI2_ACC_EN_MASK | BMI2_GYR_EN_MASK | BMI2_TEMP_EN_MASK;

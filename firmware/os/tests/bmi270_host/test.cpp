@@ -23,6 +23,7 @@ unsigned fail_once, removals, releases;
 int ignore_write_reg = -1;
 int fail_readback_reg = -1;
 bool motion_enable_attempted;
+bool stop_on_enable;
 
 void reset_chip(uint8_t chip_id = BMI270_CHIP_ID) {
   registers.fill(0);
@@ -86,6 +87,7 @@ int spi_device_polling_transmit(spi_device_handle_t handle, spi_transaction_t* t
         const auto address = reg + static_cast<int>(i) - 1;
         if (address == BMI2_PWR_CTRL_ADDR && (tx[i] & BMI2_GYR_EN_MASK)) {
           motion_enable_attempted = true;
+          if (stop_on_enable) registers[BMI2_INTERNAL_STATUS_ADDR] = BMI2_SNS_STOP;
         }
         if (address != ignore_write_reg) registers[address] = tx[i];
       }
@@ -141,8 +143,19 @@ void prepare_link_fixture(motolink::Imu& imu) {
   failed(incompatible, 1);
 
   reset_chip();
+  // Upload succeeds and the configured power and ranges latch, but the
+  // sensor reports a stop when motion is enabled.
+  stop_on_enable = true;
+  motolink::ImuSpi::BeginReport report;
+  assert(owner.begin(imu, 20, SPI3_HOST, 5, &report) == ESP_FAIL);
+  assert(uploaded == config.size() && motion_enable_attempted);
+  assert(!std::strcmp(report.stage, "sensor_initialize") && report.cleanup == ESP_OK);
+  assert(!bus_open && !attached && removals == 2 && releases == 2);
+  assert(registers[BMI2_PWR_CTRL_ADDR] == 0 && !imu.read(21).valid);
+  stop_on_enable = false;
+  reset_chip();
   fail_once = transactions + 2;  // Chip ID read after the SPI dummy read.
-  failed(imu, 2);
+  failed(imu, 3);
   assert(transactions == fail_once);
   // Explicit owner call on the host only, without resetting the model.
   assert(owner.begin(imu, 100, SPI3_HOST, 5) == ESP_OK);
@@ -150,7 +163,7 @@ void prepare_link_fixture(motolink::Imu& imu) {
 }
 void close_link_fixture() {
   assert(owner.end() == ESP_OK && !bus_open && !attached);
-  assert(removals == 3 && releases == 3);
+  assert(removals == 4 && releases == 4);
 }
 void set_link_miso_high(bool high) { miso_high = high; }
 void set_link_sample(bool ready, bool fail, int16_t acceleration, int16_t gyro) {
@@ -188,6 +201,11 @@ int main() {
 
   reset_chip();
   ignore_write_reg = -1;
+  fail_readback_reg = BMI2_INTERNAL_STATUS_ADDR;
+  assert(!imu.begin(0) && !imu.read(1).valid);
+  assert(registers[BMI2_PWR_CTRL_ADDR] == 0);
+
+  reset_chip();
   fail_readback_reg = BMI2_PWR_CTRL_ADDR;
   assert(!imu.begin(0) && !imu.read(1).valid);
   assert(registers[BMI2_PWR_CTRL_ADDR] == 0);

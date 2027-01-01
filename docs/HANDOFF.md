@@ -76,6 +76,16 @@ Tenere alimentata la scheda via USB. `notify_queued` conta le accettazioni GATT.
 La ricezione richiede frame osservati su iPhone prima e dopo la riconnessione BLE
 con nuova sottoscrizione. Il ciclo completo `--usb-cycle` resta riservato a `n16r8-nav`.
 
+All’avvio, dopo aver abilitato il BMI270, il driver rilegge il messaggio
+interno Bosch e richiede `BMI2_INIT_OK`. In caso di arresto del sensore
+(`BMI2_SNS_STOP`) il profilo esclude l’IMU e rilascia le risorse SPI.
+Da `firmware/os`, `python3 -B tools/check_bench_usb.py --imu-init avvio.log`
+distingue `sensor_stopped` da chip incompatibile ed errore di comunicazione.
+La prova `bash tests/gap_host/run.sh` usa il driver Bosch con SPI e GATT
+simulati. Nessun riavvio automatico. Al banco verificare lo stato dopo
+l’abilitazione e la durata dell’avvio. La chiamata Bosch richiede una pausa
+nominale di 20 ms una sola volta in più, fuori dal ciclo di acquisizione.
+
 Sul profilo minimo `imu`, acquisire due volte nello stesso avvio, prima e dopo
 l’attività IMU con notifiche abilitate, le risposte a questi comandi in ordine:
 `BENCH_BOOT`, `BENCH_INFO`, `BENCH_IMU_GROUP`, `BENCH_BOOT`. Salvare solo le sette
