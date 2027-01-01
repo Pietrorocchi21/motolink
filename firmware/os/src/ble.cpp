@@ -15,13 +15,14 @@ namespace motolink {
 static constexpr char tag[] = "ble";
 // The GAP callbacks run on a Bluetooth task, not the board loop.
 enum class GapPhase : uint8_t { off, boot, configuring_advertisement, starting_advertisement,
-                                restart_pending, retry_pending, restarting, advertising, connected, failed };
+                                restart_pending, retry_pending, restarting, retrying, advertising, connected, failed };
 static std::atomic<GapPhase> gap_state{GapPhase::off};
 static constexpr uint32_t advertising_timeout_ms = 5000;
 
 static bool is_starting(GapPhase phase) {
   return phase == GapPhase::boot || phase == GapPhase::configuring_advertisement ||
-         phase == GapPhase::starting_advertisement || phase == GapPhase::restarting;
+         phase == GapPhase::starting_advertisement || phase == GapPhase::restarting ||
+         phase == GapPhase::retrying;
 }
 
 static BleState public_state(GapPhase phase) {
@@ -32,6 +33,7 @@ static BleState public_state(GapPhase phase) {
     case GapPhase::starting_advertisement:
     case GapPhase::restart_pending:
     case GapPhase::retry_pending:
+    case GapPhase::retrying:
     case GapPhase::restarting: return BleState::starting;
     case GapPhase::advertising: return BleState::advertising;
     case GapPhase::connected: return BleState::connected;
@@ -116,7 +118,15 @@ static void gap_event(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* para
     if (gap_state.compare_exchange_strong(phase, GapPhase::starting_advertisement))
       start_advertising();
   } else if (event == ESP_GAP_BLE_ADV_START_COMPLETE_EVT &&
-             (phase == GapPhase::starting_advertisement || phase == GapPhase::restarting)) {
+             (phase == GapPhase::starting_advertisement || phase == GapPhase::restarting ||
+              phase == GapPhase::retrying)) {
+    // The controller rejected the first restart. Share the single retry
+    // with synchronous queue failures and leave submission to process().
+    if (phase == GapPhase::restarting &&
+        param->adv_start_cmpl.status == ESP_BT_STATUS_HCI_CONTROLLER_BUSY) {
+      gap_state.compare_exchange_strong(phase, GapPhase::retry_pending);
+      return;
+    }
     if (param->adv_start_cmpl.status != ESP_BT_STATUS_SUCCESS) {
       gap_failed("start advertising", param->adv_start_cmpl.status);
       return;
@@ -176,7 +186,7 @@ static void gatt_event(esp_gatts_cb_event_t event, esp_gatt_if_t iface, esp_ble_
       auto phase = state;
       if (peer.load() == no_peer &&
           (phase == GapPhase::starting_advertisement || phase == GapPhase::restarting ||
-           phase == GapPhase::advertising) &&
+           phase == GapPhase::retrying || phase == GapPhase::advertising) &&
           gap_state.compare_exchange_strong(phase, GapPhase::connected)) {
         peer.store(p->connect.conn_id);
       }
@@ -390,12 +400,12 @@ void Ble::process(uint32_t now_ms) {
     start_advertising(true);
     phase = gap_state.load();
   } else if (phase == GapPhase::retry_pending &&
-             gap_state.compare_exchange_strong(phase, GapPhase::restarting)) {
+             gap_state.compare_exchange_strong(phase, GapPhase::retrying)) {
     if (now_ms - adv_start_ms_ < advertising_timeout_ms) start_advertising();
     phase = gap_state.load();
   }
   if (is_starting(phase) && now_ms - adv_start_ms_ >= advertising_timeout_ms) {
-    const bool first_start = phase != GapPhase::restarting;
+    const bool first_start = phase != GapPhase::restarting && phase != GapPhase::retrying;
     if (gap_state.compare_exchange_strong(phase, GapPhase::failed)) {
       ESP_LOGE(tag, "BLE advertising timed out during %s", first_start ? "startup" : "restart");
       // The controller may have started advertising without delivering its callback.

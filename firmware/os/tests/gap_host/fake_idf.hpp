@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 using esp_err_t = int;
+constexpr int ESP_BT_STATUS_HCI_CONTROLLER_BUSY = 0x13a;
 constexpr int ESP_FAIL = -1, ESP_OK = 0, ESP_BT_MODE_BLE = 1, ESP_BT_STATUS_SUCCESS = 0;
 constexpr int ADV_TYPE_IND = 0, BLE_ADDR_TYPE_PUBLIC = 0, ADV_CHNL_ALL = 7;
 constexpr int ADV_FILTER_ALLOW_SCAN_ANY_CON_ANY = 0;

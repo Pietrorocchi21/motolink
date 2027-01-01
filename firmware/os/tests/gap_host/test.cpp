@@ -115,7 +115,7 @@ int esp_ble_gatts_send_indicate(esp_gatt_if_t iface, uint16_t id, uint16_t handl
                         std::getenv("FIX_EXPIRES_DURING_READ") && notify_calls >= 7 ? 1 :
                         std::getenv("MIXED_IMU") ? (notify_calls >= 2) + (notify_calls >= 4) :
                         std::getenv("IMU_GAP") && notify_calls > 1 ? 8 : 0;
-    const int tick = notify_calls + (resumed ? (std::getenv("RESTART_REFUSED") ? 3 : 2) : 0) + skipped;
+    const int tick = notify_calls + (resumed ? ((std::getenv("RESTART_REFUSED") || std::getenv("ADV_BUSY")) ? 3 : 2) : 0) + skipped;
     const auto elapsed = tick == 10 && std::getenv("FIX_EXPIRES_DURING_READ") ? 10011u :
                          tick == 7 && std::getenv("BEFORE_IMU") ? 7250u : 1000u * tick;
     assert(id == (resumed ? 8 : 7) && last_frame.timestamp_ms == elapsed);
@@ -152,8 +152,16 @@ static void service_started() {
 #ifdef TEST_SD_BLE
 void reconnect_during_append(uint32_t now) {
   if (!std::getenv("RECONNECT_GATT")) return;
-  if (std::getenv("RESTART_REFUSED") && now >= 4000) {
-    if (now == 4000) return;  // Board task has not retried yet.
+  if ((std::getenv("RESTART_REFUSED") || std::getenv("ADV_BUSY")) && now >= 4000) {
+    if (now == 4000) {
+      if (std::getenv("ADV_BUSY")) {
+        esp_ble_gap_cb_param_t adv{};
+        adv.adv_start_cmpl.status = ESP_BT_STATUS_HCI_CONTROLLER_BUSY;
+        gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
+        assert(start_calls == 2);  // No restart inside the callback.
+      }
+      return;
+    }
     if (now == 5000) assert(start_calls == 3);
     now -= 1000;
   }
@@ -551,7 +559,9 @@ int main() {
   assert(stop_calls == stop_before_restart_timeout + 1);
   assert(begin_at(6000u) && ble.state() == BleState::starting);
   ble.end();
-  for (uint32_t delay : {1u, 5000u}) {
+  struct RestartCase { uint32_t delay; bool controller_busy; };
+  for (auto scenario : {RestartCase{1, false}, RestartCase{5000, false}, RestartCase{1, true}}) {
+    const auto delay = scenario.delay;
     assert(begin_at(0)); service_started();
     gap(ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT, &adv);
     gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
@@ -559,12 +569,21 @@ int main() {
     ble.process(2);
     e.disconnect.conn_id = 7; gatt(ESP_GATTS_DISCONNECT_EVT, profile, &e);
     const int before = start_calls;
-    adv_start_result = ESP_FAIL;
+    const bool busy = scenario.controller_busy;
+    adv_start_result = busy ? ESP_OK : ESP_FAIL;
     ble.process(3);
+    if (busy) {
+      adv.adv_start_cmpl.status = ESP_BT_STATUS_HCI_CONTROLLER_BUSY;
+      gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
+    }
     assert(ble.state() == BleState::starting && start_calls == before + 1);
     ble.process(3 + delay);
+    if (busy) {
+      gap(ESP_GAP_BLE_ADV_START_COMPLETE_EVT, &adv);
+      adv.adv_start_cmpl.status = ESP_BT_STATUS_SUCCESS;
+    }
     ble.process(4 + delay);
-    assert(ble.state() == BleState::failed && start_calls == before + (delay == 1 ? 2 : 1));
+    assert(ble.state() == BleState::failed && start_calls == before + (delay < 5000 ? 2 : 1));
     adv_start_result = ESP_OK;
     ble.end();
   }

@@ -92,11 +92,13 @@ immagini il comando può restituire `unknown_command`. Su PC la prova da `app_ma
 distingue un invio accettato dallo stack simulato da uno senza connessione e
 rifiuta catture di avvii diversi. Resta da ripetere su scheda con riscontro sul telefono.
 
-Dopo una disconnessione, se ESP-IDF 5.4.1 restituisce subito `ESP_FAIL` per
-il riavvio dell’advertising, il ciclo applicativo riprova una sola volta al giro
-successivo, entro i 5 s originali. Lo stato resta `starting` fino alla conferma GAP.
-Nessun nuovo tentativo per avvio iniziale, callback mancante o esito negativo
-asincrono. Un secondo rifiuto porta a `failed`.
+Dopo una disconnessione, il ciclo applicativo può riprovare il riavvio
+dell’advertising una sola volta entro i 5 s originali. In ESP-IDF 5.4.1 il
+tentativo è condiviso tra rifiuto immediato (`ESP_FAIL`) e controller occupato
+(`ESP_BT_STATUS_HCI_CONTROLLER_BUSY` in `ESP_GAP_BLE_ADV_START_COMPLETE_EVT`).
+La callback segnala soltanto la richiesta. Il ciclo la esegue e resta in
+`starting` fino alla conferma GAP. Un secondo rifiuto porta a `failed`.
+Nessuna riprova per avvio iniziale, callback mancante o altri errori asincroni.
 
 Su PC, `bash tests/run_bench_host.sh` da `firmware/os` verifica il limite e
 la scadenza. Nel caso integrato `app_main` riprende le notifiche solo dopo
