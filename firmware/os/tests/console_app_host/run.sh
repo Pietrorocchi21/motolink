@@ -1395,6 +1395,19 @@ PYSPACE
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/rejected/gnss_0.bin"
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/reconnect/gnss_0.bin"
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/retry/gnss_0.bin"
+    # A split invalid line must not turn into STOP after an idle UART poll.
+    CUT_STOP=1 "$tmp/console_app" trip-overflow > "$tmp/cut.out" 2> "$tmp/cut.events"
+    sed -n '3,7p' "$tmp/cut.out" > "$tmp/cut.sequence"
+    diff -u "$tmp/cut.sequence" - <<'CUT'
+{"error":"console_rx_lost"}
+{"error":"invalid_line"}
+{"reply":"PONG","protocol":1}
+{"trip_badge":"recording"}
+{"gnss_trip":"draining"}
+CUT
+    grep -Fxq '{"gnss_trip":"saved","file":"gnss_0.bin","dropped":0}' "$tmp/cut.out"
+    mv "$tmp/$profile/logs" "$tmp/cut-logs"
+    cmp "$tmp/accepted/gnss_0.bin" "$tmp/cut-logs/gnss_0.bin"
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/boot_retry/gnss_0.bin"
     cmp "$tmp/accepted/gnss_0.bin" "$tmp/adv_busy/gnss_0.bin"
     echo "PASS: subscribed GATT accept/reject/reconnect during blocked SD append, identical V1 files"

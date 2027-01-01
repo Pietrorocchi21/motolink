@@ -199,6 +199,19 @@ senza garanzie sui tempi fisici di scrittura. Build ESP-IDF 5.4.1
 
 ## Avvio della registrazione asincrona
 
+Se la console segnala `console_rx_lost`, attendere lo svuotamento,
+inviare un terminatore di riga e verificare lo stato con
+`GNSS_TRIP_DISPLAY` prima di ripetere un comando. Una lettura a zero
+byte non conclude la riga troncata. Se i byte scartati finiscono senza
+CR o LF, il primo terminatore successivo produce `invalid_line`.
+
+Su PC `CUT_STOP` in `tests/run_bench_host.sh` simula un overflow UART
+durante un viaggio. Prima, dopo un giro senza byte, il suffisso della
+riga errata veniva eseguito come STOP. Ora `app_main` scarta il suffisso,
+risponde al PING nella stessa lettura e registra fino allo STOP esplicito.
+Il file V1 coincide byte per byte con il controllo. Resta da verificare
+sulla scheda la sequenza degli eventi del driver UART0.
+
 Nei profili con indicatore di viaggio, uno START accettato mostra `AVVIO...`
 nella fascia di REC. Prima la fascia era vuota come a registratore inattivo.
 La scritta copre sia l’attesa del primo punto sia la prima scrittura pendente.

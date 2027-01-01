@@ -1218,6 +1218,7 @@ extern "C" void app_main() {
   }
   motolink::ConsoleLine console;
   bool draining_console = false;
+  bool truncated_line = false;
   std::uint8_t bytes[128];
   uint32_t last_module_update = 0;
   constexpr uint32_t button_feedback_ms = 450; // One triple pulse, not its 2 s repeat interval.
@@ -1341,9 +1342,17 @@ extern "C" void app_main() {
         std::fflush(stdout);
       }
       if (draining_console) {
-        // A delimiter in the queued bytes cannot establish a clean boundary.
-        // Wait for a later successful zero-byte read without any lost event.
-        if (received == 0 && !lost) draining_console = false;
+        // An empty poll drains the backlog but cannot terminate a line.
+        // Never execute a delayed suffix of a discarded command.
+        if (received > 0 && received <= static_cast<int>(sizeof(bytes))) {
+          const auto tail = bytes[received - 1];
+          truncated_line = tail != '\r' && tail != '\n';
+        } else if (received == 0 && !lost) {
+          if (truncated_line) console.read_failed();
+          draining_console = false;
+        } else {
+          truncated_line = true;
+        }
       } else if (received < 0) {
         console.read_failed();
       } else {

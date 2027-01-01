@@ -233,6 +233,15 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 Read overflow_console(std::size_t tick) {
+  if (std::getenv("CUT_STOP")) {
+    if (tick == 3) {
+      console_events = 1;
+      console_event_type = UART_FIFO_OVF;
+      return bytes("BAD_");
+    }
+    if (tick == 4) return bytes("");
+    if (tick == 5) return bytes("GNSS_TRIP_STOP\r\nPING\n");
+  }
 #if CONFIG_MOTOLINK_N16R8_CANDIDATE && !CONFIG_MOTOLINK_BLE_ENABLED
   if (tick == 2) return bytes("BENCH_MODULES\n");
 #endif
