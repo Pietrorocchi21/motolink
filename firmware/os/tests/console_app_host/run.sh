@@ -442,7 +442,11 @@ assert saved == {"gnss_trip":"saved", "file":"gnss_10000.bin", "dropped":0}
 source = root / "demo-logs" / saved["file"]
 with source.open("rb") as stream:
     info = validate(stream)
-assert (info["start_ms"], info["end_ms"], info["records"]) == (10000, 20000, 5)
+assert (info["start_ms"], info["end_ms"], info["records"]) == (10000, 26000, 7)
+report = json.loads(subprocess.check_output([
+    sys.executable, "-B", "tools/report_gnss_coverage_v1.py", source, "--gap-ms", "3000", "--distance"]))
+assert report["segments"] == 1 and report["valid_points"] == info["records"]
+assert report["same_segment_point_intervals_ms"] == 12000 and report["observed_distance_m"] == 130.52
 events = (root / "demo.events").read_text().splitlines()
 frames = [line for line in events if line.startswith("DEMO RGB565")]
 # Completed REC frames before the press and after the map fade.
@@ -450,23 +454,26 @@ assert frames[2] == "DEMO RGB565 arrow 4c4d4549"
 assert frames[4] == "DEMO RGB565 minimap d48b24f5"
 assert events.index(frames[2]) < events.index("Service button: short press") < events.index(frames[4])
 assert [line for line in events if line.startswith("DEMO route left")] == [
-    f"DEMO route left {m} m" for m in (54, 52, 49, 45, 41, 38)]
+    f"DEMO route left {m} m" for m in (54, 52, 49, 45, 23)]
+# The real raster at 20 m remaining and at arrival, both with REC.
+assert frames[5:] == ["DEMO RGB565 arrow 3e913faf", "DEMO RGB565 arrow 9f1dee4f"]
 track = root / "trip.gpx"
 export = [sys.executable, "-B", "tools/export_gnss_gpx_v1.py", source, "--gap-ms", "3000", "--output"]
 subprocess.run([*export, track], check=True)
 segment, = ET.parse(track).findall(".//{*}trkseg")
 assert [(p.get("lat"), p.get("lon")) for p in segment.findall("{*}trkpt")] == [
-    ("45.000" + suffix, "10.0000000") for suffix in ("5333", "5667", "6000", "6333", "6667")]
+    ("45.000" + suffix, "10.0000000") for suffix in ("5333", "5667", "6000", "8000")
+] + [("45.0010000", lon) for lon in ("10.0000000", "9.9992500", "9.9990000")]
 if sys.argv[3]:
     target = Path(sys.argv[3])
     if target.suffix.lower() != ".gpx" or target.exists() or target.is_symlink() or Path.cwd().parents[1] in target.resolve().parents:
         sys.exit("choose a new GPX outside the repository")
 if sys.argv[2]:
     from preview_gnss import trip_sheet
-    trip_sheet(root / "trip.raw", frames, info, Path(sys.argv[2]))
+    trip_sheet(root / "trip.raw", frames, report, Path(sys.argv[2]))
 if sys.argv[3]:
     subprocess.run([*export, sys.argv[3]], check=True)
-print("PASS: one moving trip, REC in both views, STOP, five V1 points in one GPX segment")
+print("PASS: one moving trip, REC in both views, arrival before STOP, seven V1 points in one GPX segment")
 DEMO
     if [[ -n "$preview" ]]; then exit 0; fi
     # Query before and after the failed mount. Never inspect a retiring task.

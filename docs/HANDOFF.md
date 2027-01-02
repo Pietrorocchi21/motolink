@@ -322,14 +322,18 @@ fuori dal checkout. L'opzione finale è facoltativa.
 bash firmware/os/tests/console_app_host/run.sh --trip-preview ../viaggio.png --trip-gpx ../viaggio.gpx
 ```
 
-Prima i cambi vista a 9 e 20 s cadevano fuori dalla registrazione (10–16 s)
-e i tre punti coincidevano. Ora il banco carica `demo_left.gpx` con
-`GPX_LOAD 3 LEFT`, avvia a 10 s, simula una pressione breve a 14 s
-e ferma a 20 s. Il PNG mostra REC a 52 m e 45 m da due fotogrammi RGB565.
-Dopo la conferma di salvataggio, il validatore controlla il V1 e la CLI
-esporta cinque posizioni distinte in un segmento (intervalli di 2 s,
-soglia di separazione di 3 s). Il GPX contiene solo il tratto registrato
-prima della svolta. Restano fisici pulsante, pannello, ricevitore e microSD.
+Il banco carica `demo_left.gpx` con `GPX_LOAD 3 LEFT` e avvia a 10 s.
+Il PNG mostra REC a 52 m e 45 m dalla svolta, prima e dopo la pressione
+breve a 14 s. La demo precedente terminava prima della svolta. Ora passa
+per il vertice, prosegue verso ovest e torna alla vista Freccia a 20 s.
+I fotogrammi RGB565 completati a 22 e 24 s mostrano TRATTO FINALE a 20 m
+e FINE ROTTA con REC. Solo lo STOP esplicito a 26 s chiude il viaggio.
+
+Sul V1 finalizzato senza scarti, `report_gnss_coverage_v1.py --gap-ms 3000
+--distance` misura 130,52 m campionati e 12 s tra i sette punti (11–23 s)
+in una finestra di 16 s. Il GPX esportato contiene un segmento e le stesse
+sette posizioni fino al termine. Restano da provare pulsante, ricevitore,
+pannello e microSD reali.
 
 Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
 Prima la fascia tornava subito vuota. Ora si libera al successo senza

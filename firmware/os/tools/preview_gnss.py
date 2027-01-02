@@ -89,19 +89,23 @@ def trip_sheet(trace, frames, info, output):
                 images.append((f"{digest:08x}", decode(pixels)))
     if [item[0] for item in images] != [line.split()[-1] for line in frames]:
         raise ValueError("renderer digest mismatch")
-    sheet = Image.new("RGB", (600, 396), "#101018")
+    sheet = Image.new("RGB", (600, 674), "#101018")
     ink = ImageDraw.Draw(sheet)
     def label(x, y, text, color="white"):
         ink.text((x, y), text, font=font(16, True), fill=color, anchor="mm")
 
     label(300, 25, "GNSS simulato   /   Banco virtuale", "#c2a9ff")
-    # Select complete recording frames on either side of the short press.
-    for x, index, mode, title in ((150, 2, "arrow", "Solo freccia"), (450, 4, "minimap", "Con minimappa")):
-        if frames[index].split()[2] != mode or images[2][0] == images[4][0]:
-            raise ValueError("expected distinct guidance frames")
-        sheet.paste(images[index][1], (x - 120, 52))
-        label(x, 316, title)
-    label(300, 363, f"V1 verificato   /   {info['records']} record   /   GPX verificato", "#c2a9ff")
+    for x, y, index, mode, title in (
+            (150, 52, 2, "arrow", "1   Solo freccia"),
+            (450, 52, 4, "minimap", "2   Con minimappa"),
+            (150, 340, 5, "arrow", "3   Dopo la svolta"),
+            (450, 340, 6, "arrow", "4   Arrivo prima di STOP")):
+        if frames[index].split()[2] != mode:
+            raise ValueError("unexpected trip layout")
+        sheet.paste(images[index][1], (x - 120, y))
+        label(x, y + 260, title)
+    label(300, 644, f"GPX   /   {info['valid_points']} punti   /   {info['observed_distance_m']:.2f} m osservati",
+          "#c2a9ff")
     with output.open("xb") as stream:
         sheet.save(stream, format="PNG")
 
