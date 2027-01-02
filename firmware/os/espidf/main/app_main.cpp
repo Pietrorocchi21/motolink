@@ -1414,11 +1414,14 @@ extern "C" void app_main() {
         local_request = 0;
       }
     }
-    const auto frame = local_route.snapshot(gnss, display_now);
+    auto frame = local_route.snapshot(gnss, display_now);
 #else
     if (evt == motolink::ButtonEvent::double_click) demo.handle_button(evt, now);
-    const auto frame = demo.update(gnss, display_now);
+    auto frame = demo.update(gnss, display_now);
 #endif
+    // A failed UART cannot acquire a fix. Only a started receiver can be waiting.
+    const bool receiver_started = (modules & motolink::MOD_GNSS) != 0;
+    if (!receiver_started) frame.status = motolink::NavigationFrameStatus::unavailable;
     static motolink::NavigationFrame last{};
     static bool rendered = false;
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
@@ -1489,7 +1492,8 @@ extern "C" void app_main() {
       const bool pending = result == motolink::DisplayCommitResult::busy;
 #else
 #if CONFIG_MOTOLINK_LOCAL_GPX_BENCH || CONFIG_MOTOLINK_N16R8_GPX_BENCH
-      rendered = local_digest(digest);
+      // The synchronous session caches its own frame before the board check.
+      rendered = receiver_started ? local_digest(digest) : raster_digest(frame, {}, digest, true);
 #else
       rendered = raster_digest(frame, demo.geometry(), digest, true);
 #endif

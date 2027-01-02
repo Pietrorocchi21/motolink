@@ -866,6 +866,19 @@ Nel test PC `GPX_DISTANT` di `tests/console_app_host/run.sh`, il worker prepara 
 
 Nel replay PC con `tests/demo_track.gpx --turn 2:left --turn 3:left` il primo arco arriva al 64% a 12 m. La seconda manovra parte da 45 m e 0%. Dopo un RMC invalido il quadrante nasconde la guida e riprende sulla seconda a 34 m e 24%. Nessuna modifica al calcolo della progressione.
 
+Al primo avvio, confrontare il quadrante con il campo GNSS di `BENCH_MODULES`
+nel profilo integrato. Prima sia il fallimento di UART1 sia l'attesa del fix
+mostravano ATTESA GPS. Ora `init_failed` mostra GUIDA NON DISP. e START
+risponde `gnss_unavailable` senza creare file. Con `uart_no_current_fix`
+resta ATTESA GPS. Il silenzio della UART avviata non identifica la causa
+fisica e non prova che manchi il ricevitore.
+
+Da `firmware/os`, `bash tests/console_app_host/run.sh` confronta i fotogrammi
+RGB565 dei due avvii simulati in `app_main`. Con UART funzionante verifica
+la svolta a destra a 38 m e il V1 salvato senza scarti. In entrambi i casi
+verifica le prime 11 accettazioni GATT simulate. Restano da verificare
+ricevitore, pannello, microSD e ricezione sul telefono al banco.
+
 La regressione `FIX_EXPIRES_DURING_READ` in `bash tests/console_app_host/run.sh` (da `firmware/os`) simula un ultimo fix a 7 s e una lettura IMU che termina a 10.001 ms dall’avvio. Prima la guida e il LED usavano ancora l’ora di inizio ciclo. Ora valutano insieme la freschezza dopo l’acquisizione. Il test controlla il LED, il fotogramma RGB565 senza fix e il file V1 identico al controllo. Sul banco resta da misurare il tempo fino alla visualizzazione sul pannello.
 Nel profilo di guida, ogni comando USB valuta il fix al momento della richiesta. Nello stesso test, prima di `BENCH_IMU_GROUP` la console riporta 1,85 km/h, ora e qualità GGA. Dopo la lettura simulata nello stesso lotto, prima della correzione questi dati risultavano ancora correnti. Ora `DISPLAY_STATUS` restituisce velocità nulla (`null`), `GNSS_TIME` restituisce `unavailable` e `GNSS_QUALITY` restituisce `no_current_fix`. I tempi di START e STOP restano invariati. Da verificare sul banco con console e sensore reali.
 

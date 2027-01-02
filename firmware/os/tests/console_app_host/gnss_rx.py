@@ -31,6 +31,13 @@ for case in ("unavailable", "recovery"):
                and not r["discarded_bytes"] and not r["read_errors"] for r in rx)
     assert dict(valid_samples=11, gyro_range_drops=0, notify_queued=11) in rows
     events = (root / (case + ".events")).read_text().splitlines()
+    frames = [e for e in events if e.startswith("DEMO RGB565")]
+    if case == "unavailable":
+        assert frames == ["DEMO RGB565 arrow bef2235f"], frames  # GUIDA NON DISP.
+        assert not any(e.startswith("DEMO route ") for e in events)
+    else:
+        assert frames[0] == "DEMO RGB565 arrow 790042e9"  # ATTESA GPS
+        assert "DEMO route right 38 m" in events
     assert [e for e in events if e.startswith("GATT ")][:11] == [
         f"GATT accepted {t*1000}" for t in range(1, 12)]
     logs = root / (case + "-rx-logs")
