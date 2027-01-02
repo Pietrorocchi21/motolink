@@ -120,6 +120,23 @@ simulati. Nessun riavvio automatico. Al banco verificare lo stato dopo
 l’abilitazione e la durata dell’avvio. La chiamata Bosch richiede una pausa
 nominale di 20 ms una sola volta in più, fuori dal ciclo di acquisizione.
 
+Durante il viaggio, `Imu::read` verifica anche il messaggio basso di
+`INTERNAL_STATUS` prima di accettare i dati. Il driver usa una lettura SPI
+diretta senza la pausa di inizializzazione. In `bash tests/gap_host/run.sh`
+con entrambi i bit DRDY presenti e configurazione invariata, iniettando
+`BMI2_SNS_STOP` prima passava una notifica aggiuntiva. Ora si conta
+`read_failed`. Ripristinando `BMI2_INIT_OK` nel fake, la notifica successiva
+contiene il campione nuovo a 520 ms simulati. Nessun reset automatico.
+
+La suite console verifica separatamente la continuità di REC e del quadrante
+con letture fallite. In una prova locale aggiuntiva con lo stesso SPI finto
+collegato al driver Bosch in `app_main` N16R8 nav, stop ai tick 2–9,
+GATT simulato ha accettato i campioni a 1 e 10 s senza invii intermedi.
+File V1 identico al riferimento, zero scarti e stessa sequenza RGB565.
+Al banco misurare il costo della lettura aggiuntiva e verificare gli stati
+effettivi del sensore e la ricezione sul telefono. Il ripristino nel fake
+non dimostra un recupero autonomo del chip.
+
 Sul profilo minimo `imu`, acquisire due volte nello stesso avvio, prima e dopo
 l’attività IMU con notifiche abilitate, le risposte a questi comandi in ordine:
 `BENCH_BOOT`, `BENCH_INFO`, `BENCH_IMU_GROUP`, `BENCH_BOOT`. Salvare solo le sette

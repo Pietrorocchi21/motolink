@@ -193,7 +193,12 @@ ImuSample Imu::read(uint32_t now_ms) {
   // Verify both output rates and ranges in a single read-only burst.
   static_assert(BMI2_GYR_CONF_ADDR == BMI2_ACC_CONF_ADDR + 2, "BMI270 register layout");
   uint8_t motion[4]{};
+  // Ready bits can coexist with a stopped sensor. Read the runtime
+  // message directly: bmi2_get_internal_status waits 20 ms for ASIC init.
+  uint8_t status = 0;
   if (!self_test() ||
+      bmi2_get_regs(BMI2_INTERNAL_STATUS_ADDR, &status, 1, &device) != BMI2_OK ||
+      (status & BMI2_CONFIG_LOAD_STATUS_MASK) != BMI2_INIT_OK ||
       bmi2_get_regs(BMI2_ACC_CONF_ADDR, motion, sizeof(motion), &device) != BMI2_OK ||
       (motion[0] & BMI2_ACC_ODR_MASK) != BMI2_ACC_ODR_100HZ ||
       (motion[1] & BMI2_ACC_RANGE_MASK) != BMI2_ACC_RANGE_4G ||

@@ -247,6 +247,7 @@ static void complete_subscription() {
 void prepare_link_fixture(motolink::Imu&);
 void close_link_fixture();
 void set_link_miso_high(bool high);
+void set_link_stopped(bool stopped);
 void set_link_sample(bool ready, bool fail, int16_t acceleration, int16_t gyro);
 
 static void sensor_to_gatt() {
@@ -304,6 +305,11 @@ static void sensor_to_gatt() {
   poll(515, true, false, 8192);
   assert(notify_calls == sent + 1);
   set_link_miso_high(false);
+  // Both DRDY bits and motion settings still look good during sensor stop.
+  set_link_stopped(true);
+  poll(517, true, false, 777);
+  assert(notify_calls == sent + 1 && stats.read_failed == 3);
+  set_link_stopped(false);
   poll(520, true, false, 8192, 536);
   assert(notify_calls == sent + 2 && last_peer == 7 &&
          last_frame.timestamp_ms == 520 && last_frame.gx == 32715);
@@ -320,7 +326,7 @@ static void sensor_to_gatt() {
   };
   assert(notify_calls == sent + 3 && last_peer == 8 &&
          std::memcmp(&last_frame, second, sizeof(second)) == 0);
-  assert(stats.attempts == 9 && stats.valid == 6 && stats.read_failed == 2 && stats.not_ready == 1);
+  assert(stats.attempts == 10 && stats.valid == 6 && stats.read_failed == 3 && stats.not_ready == 1);
   assert(telemetry.valid_samples == 6 && telemetry.gyro_range_drops == 1 &&
          telemetry.notify_queued == 3);
   poll(800, true, false, 4096, -16);

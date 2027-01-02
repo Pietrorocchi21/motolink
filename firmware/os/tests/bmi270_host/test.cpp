@@ -165,6 +165,9 @@ void close_link_fixture() {
   assert(owner.end() == ESP_OK && !bus_open && !attached);
   assert(removals == 4 && releases == 4);
 }
+void set_link_stopped(bool stopped) {
+  registers[BMI2_INTERNAL_STATUS_ADDR] = stopped ? BMI2_SNS_STOP : BMI2_INIT_OK;
+}
 void set_link_miso_high(bool high) { miso_high = high; }
 void set_link_sample(bool ready, bool fail, int16_t acceleration, int16_t gyro) {
   fail_read = fail;
