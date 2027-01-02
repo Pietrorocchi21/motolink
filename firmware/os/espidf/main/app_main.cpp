@@ -1455,6 +1455,11 @@ extern "C" void app_main() {
       static bool started = false;
       // Finish a bounded transfer across position updates of the same maneuver.
       // A status change (especially loss of fix) supersedes it immediately.
+      // Both layouts have identical GPS-wait pixels. Finish clearing the
+      // previous cue even if the rider switches views halfway through.
+      if (started && !rendered && frame.status == last.status &&
+          frame.status == motolink::NavigationFrameStatus::gps_missing)
+        last.layout = frame.layout;
       const bool restart =
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
                            panel_reset ||

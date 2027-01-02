@@ -232,6 +232,12 @@ constexpr unsigned overflow_first = 1, overflow_last = 8, overflow_stop = 9;
 constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+static bool trip_gap() {
+  const auto* mode = std::getenv("TRIP_CASE");
+  return mode && !std::strcmp(mode, "gap");
+}
+#endif
 Read overflow_console(std::size_t tick) {
   if (tick == 9 && std::getenv("FIX_EXPIRES_DURING_READ"))
     return bytes("DISPLAY_STATUS\nGNSS_TIME\nGNSS_QUALITY\n"
@@ -543,6 +549,9 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
 #ifdef TEST_PANEL_FRAME
   if ((std::getenv("LCD_LAG") || (std::getenv("LCD_IDLE") && tick < 65)) && tick >= 25)
     return sentence("GNRMC,101525,V,,,,,,,131226,,,N");
+#endif
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (tick == 19 && trip_gap()) return sentence("GNRMC,101519,V,,,,,,,131226,,,N");
 #endif
   if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) {
     if (std::getenv("RMC_MODE")) {
@@ -1408,6 +1417,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (delays == (std::getenv("TRIP_DEMO") ? 14u : 9u) || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) { assert(pattern == LedPattern::triple_blink); return; }
     const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2) &&
+                      !(trip_gap() && delays == 19) &&
                       !(std::getenv("LCD_IDLE") && delays >= 25 && delays < 65);
 #else
     const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :

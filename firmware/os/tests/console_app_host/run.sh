@@ -425,9 +425,11 @@ VERIFY_LIST
     "${compile[@]}" ${preview:+-DTRIP_PREVIEW} -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 -o "$tmp/integrated"
     # One moving trip, including a short press between START and STOP.
     cp tests/demo_left.gpx "$tmp/$profile/DEMO.GPX"
-    TRIP_DEMO=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/demo.out" 2> "$tmp/demo.events"
-    mv "$tmp/$profile/logs" "$tmp/demo-logs"
-    python3 -B - "$tmp" "$preview" "$trip_gpx" <<'DEMO'
+    for mode in continuous gap; do
+      if [[ "$mode" == gap && -n "$preview" ]]; then continue; fi
+      TRIP_CASE="$mode" TRIP_DEMO=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/demo.out" 2> "$tmp/demo.events"
+      mv "$tmp/$profile/logs" "$tmp/demo-$mode"
+      python3 -B - "$tmp" "$preview" "$trip_gpx" "$mode" <<'DEMO'
 import json, subprocess, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -439,14 +441,19 @@ assert [r.get("gpx") or r.get("gnss_trip") for r in rows if "gpx" in r or "gnss_
     "queued", "loaded", "waiting_for_new_fix", "draining", "saved"]
 saved, = [r for r in rows if r.get("gnss_trip") == "saved"]
 assert saved == {"gnss_trip":"saved", "file":"gnss_10000.bin", "dropped":0}
-source = root / "demo-logs" / saved["file"]
+gap = sys.argv[4] == "gap"
+source = root / ("demo-" + sys.argv[4]) / saved["file"]
 with source.open("rb") as stream:
     info = validate(stream)
 assert (info["start_ms"], info["end_ms"], info["records"]) == (10000, 26000, 7)
 report = json.loads(subprocess.check_output([
-    sys.executable, "-B", "tools/report_gnss_coverage_v1.py", source, "--gap-ms", "3000", "--distance"]))
-assert report["segments"] == 1 and report["valid_points"] == info["records"]
-assert report["same_segment_point_intervals_ms"] == 12000 and report["observed_distance_m"] == 130.52
+    sys.executable, "-B", "tools/report_gnss_coverage_v1.py", source, "--gap-ms", "5000", "--distance"]))
+# The four-second separation alone cannot split the track at this threshold.
+assert report["explicit_no_fix_records"] == int(gap)
+assert report["segments"] == (2 if gap else 1)
+assert report["valid_points"] == (6 if gap else 7)
+assert report["same_segment_point_intervals_ms"] == (8000 if gap else 12000)
+assert report["observed_distance_m"] == (49.312 if gap else 130.52)
 events = (root / "demo.events").read_text().splitlines()
 frames = [line for line in events if line.startswith("DEMO RGB565")]
 # Completed REC frames before the press and after the map fade.
@@ -456,14 +463,17 @@ assert events.index(frames[2]) < events.index("Service button: short press") < e
 assert [line for line in events if line.startswith("DEMO route left")] == [
     f"DEMO route left {m} m" for m in (54, 52, 49, 45, 23)]
 # The real raster at 20 m remaining and at arrival, both with REC.
-assert frames[5:] == ["DEMO RGB565 arrow 3e913faf", "DEMO RGB565 arrow 9f1dee4f"]
-track = root / "trip.gpx"
-export = [sys.executable, "-B", "tools/export_gnss_gpx_v1.py", source, "--gap-ms", "3000", "--output"]
+waiting = ["DEMO RGB565 arrow ae7ea23f"] if gap else []  # ATTESA GPS + REC
+assert frames[5:] == waiting + ["DEMO RGB565 arrow 3e913faf", "DEMO RGB565 arrow 9f1dee4f"]
+track = root / (sys.argv[4] + ".gpx")
+export = [sys.executable, "-B", "tools/export_gnss_gpx_v1.py", source, "--gap-ms", "5000", "--output"]
 subprocess.run([*export, track], check=True)
-segment, = ET.parse(track).findall(".//{*}trkseg")
-assert [(p.get("lat"), p.get("lon")) for p in segment.findall("{*}trkpt")] == [
+segments = [[(p.get("lat"), p.get("lon")) for p in segment.findall("{*}trkpt")]
+            for segment in ET.parse(track).findall(".//{*}trkseg")]
+points = [
     ("45.000" + suffix, "10.0000000") for suffix in ("5333", "5667", "6000", "8000")
 ] + [("45.0010000", lon) for lon in ("10.0000000", "9.9992500", "9.9990000")]
+assert segments == ([points[:4], points[5:]] if gap else [points])
 if sys.argv[3]:
     target = Path(sys.argv[3])
     if target.suffix.lower() != ".gpx" or target.exists() or target.is_symlink() or Path.cwd().parents[1] in target.resolve().parents:
@@ -473,8 +483,9 @@ if sys.argv[2]:
     trip_sheet(root / "trip.raw", frames, report, Path(sys.argv[2]))
 if sys.argv[3]:
     subprocess.run([*export, sys.argv[3]], check=True)
-print("PASS: one moving trip, REC in both views, arrival before STOP, seven V1 points in one GPX segment")
+print("PASS: REC through arrival before STOP, V1 and GPX agree:", sys.argv[4])
 DEMO
+    done
     if [[ -n "$preview" ]]; then exit 0; fi
     # Query before and after the failed mount. Never inspect a retiring task.
     echo '<gpx>' > "$tmp/$profile/bad.gpx"

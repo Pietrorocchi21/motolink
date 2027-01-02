@@ -335,6 +335,17 @@ in una finestra di 16 s. Il GPX esportato contiene un segmento e le stesse
 sette posizioni fino al termine. Restano da provare pulsante, ricevitore,
 pannello e microSD reali.
 
+La suite host esegue anche la variante con RMC V a 19 s durante la svolta.
+Prima il cambio vista a 20 s riavviava il disegno dalla prima riga,
+lasciando 45 m e parte della mappa sotto ATTESA. Le due viste in attesa
+hanno gli stessi pixel, quindi ora il renderer finisce la banda inferiore
+e completa ATTESA GPS con REC. Al nuovo fix segue il tratto finale a 20 m,
+poi FINE ROTTA con REC fino allo STOP. Il V1 contiene sei punti e un
+marcatore senza fix, zero scarti. Con `--gap-ms 5000` i 4 s fra i punti
+non bastano da soli a separare il GPX. Il marcatore produce due segmenti
+(4 + 2 punti), 49,312 m e 8 s osservati entro i segmenti. Questi valori
+riguardano la simulazione, senza stimare il tratto mancante o i tempi LCD.
+
 Dopo STOP la fascia REC mostra `SALVO...` finché il worker finalizza.
 Prima la fascia tornava subito vuota. Ora si libera al successo senza
 scarti. Se STOP precede il primo punto e il worker conferma `empty`,
