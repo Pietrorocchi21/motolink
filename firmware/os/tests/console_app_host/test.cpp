@@ -233,9 +233,9 @@ constexpr unsigned overflow_first = 1, overflow_last = 10, overflow_stop = 11;
 #endif
 static_assert(read_count >= 20, "overflow fixture needs time to observe the result");
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-static bool trip_gap() {
+static bool trip_case(const char* name) {
   const auto* mode = std::getenv("TRIP_CASE");
-  return mode && !std::strcmp(mode, "gap");
+  return mode && !std::strcmp(mode, name);
 }
 #endif
 Read overflow_console(std::size_t tick) {
@@ -551,7 +551,7 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
     return sentence("GNRMC,101525,V,,,,,,,131226,,,N");
 #endif
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
-  if (tick == 19 && trip_gap()) return sentence("GNRMC,101519,V,,,,,,,131226,,,N");
+  if (tick == 19 && trip_case("gap")) return sentence("GNRMC,101519,V,,,,,,,131226,,,N");
 #endif
   if (tick == 3 && !std::getenv("FAST_FIX") && !std::getenv("VERTEX_FIX")) {
     if (std::getenv("RMC_MODE")) {
@@ -624,6 +624,11 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
                tick < 21 ? "4500.060,N,01000.000,E" :
                tick < 23 ? "4500.060,N,00959.955,E" : "4500.060,N,00959.940,E";
   else if (tick >= 21) position = "4500.040,N,01000.000,E";
+  // Pass the turn westbound, then retrace the incoming leg southbound.
+  if (trip_case("reverse") && tick >= 17)
+    position = tick < 19 ? "4500.060,N,00959.990,E" :
+               tick < 21 ? "4500.060,N,00959.980,E" :
+               tick < 23 ? "4500.050,N,01000.000,E" : "4500.040,N,01000.000,E";
   if (std::getenv("VIEW_DURING_STOP") && tick >= 17)
     position = "0000.030,N,00000.000,E";
 #endif
@@ -1417,7 +1422,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (delays == (std::getenv("TRIP_DEMO") ? 14u : 9u) || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) { assert(pattern == LedPattern::triple_blink); return; }
     const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2) &&
-                      !(trip_gap() && delays == 19) &&
+                      !(trip_case("gap") && delays == 19) &&
                       !(std::getenv("LCD_IDLE") && delays >= 25 && delays < 65);
 #else
     const bool live = std::getenv("VERTEX_FIX") ? delays >= 1 && delays <= 10 :

@@ -31,7 +31,7 @@ class GnssDemoRoute {
   const MapObservation& geometry() const { return geometry_; }
 
   NavigationFrame update(const Nmea& receiver, uint32_t now) {
-    return update_for(receiver, now, demo_itinerary(west_));
+    return update_for(receiver, now, demo_itinerary(west_), nullptr);
   }
 
  private:
@@ -48,7 +48,18 @@ class GnssDemoRoute {
     tracker_.update(generation_, ++sequence_, 0, {TurnCue::none, 0, now}, true);
   }
 
-  NavigationFrame update_for(const Nmea& receiver, uint32_t now, const DemoItinerary& route) {
+  // Loaded routes retain completed turns. Built-in replay remains repeatable.
+  struct RouteProgress {
+    uint32_t previous_mm = 0, passed_mm = 0;
+    void observe(uint32_t position) {
+      // Two consecutive unique projections strictly beyond a turn retire it.
+      const auto confirmed = position < previous_mm ? position : previous_mm;
+      if (confirmed > passed_mm) passed_mm = confirmed;
+      previous_mm = position;
+    }
+  };
+
+  NavigationFrame update_for(const Nmea& receiver, uint32_t now, const DemoItinerary& route, RouteProgress* progress) {
     const auto fix = receiver.navigation(now);
     // A void and a valid RMC can arrive in the same UART batch.
     const auto loss = receiver.latest_explicit_void().sequence;
@@ -72,17 +83,21 @@ class GnssDemoRoute {
     if (fix.valid && eligible && (resume || (fix.updated_ms != last_sample_ && newer))) {
       awaiting_route_fix_ = false;
       if (resume) {
+        if (progress) progress->previous_mm = 0;
         outside_ = false;
         finish_ = Finish::unknown;
       }
       // A split RMC ages from its first byte. A new endpoint can replace
       // an expired approach in the same UART poll, before the next draw.
-      if (fix.updated_ms - approach_started_ms_ > gnss_fix_max_age_ms) finish_ = Finish::unknown;
+      if (fix.updated_ms - approach_started_ms_ > gnss_fix_max_age_ms) {
+        if (progress) progress->previous_mm = 0;
+        finish_ = Finish::unknown;
+      }
       approach_started_ms_ = receiver.nav_frame_started_ms_;
       sample_date_ = receiver.last_date_;
       sample_utc_ms_ = receiver.last_utc_ms_;
       last_sample_ = fix.updated_ms;
-      observe(fix, route);
+      observe(fix, route, progress);
     }
     if (!fix.valid) {
       geometry_ = {};
@@ -106,7 +121,7 @@ class GnssDemoRoute {
     return frame;
   }
 
-  void observe(const Navigation& fix, const DemoItinerary& route) {
+  void observe(const Navigation& fix, const DemoItinerary& route, RouteProgress* progress) {
     // Local equirectangular projection. Bound before conversion.
     const auto& points = route.points;
     const auto& chain = route.chain;
@@ -159,6 +174,10 @@ class GnssDemoRoute {
     }
     auto vertex = static_cast<uint32_t>(match.segment + 1);
     while (vertex < route.count && route.turns[vertex] == TurnCue::none) ++vertex;
+    if (progress) {
+      progress->observe(match.confirmed ? chain[match.segment] + match.offset_mm : 0);
+      if (vertex < route.count && chain[vertex] < progress->passed_mm) match.confirmed = false;
+    }
     const auto turn = vertex < route.count ? route.turns[vertex] : TurnCue::none;
     // After the last cue, show chainage across intermediate shape points.
     // Only the last segment can arm arrival, including at a loop seam.

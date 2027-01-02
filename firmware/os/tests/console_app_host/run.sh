@@ -430,8 +430,8 @@ VERIFY_LIST
     "${compile[@]}" ${preview:+-DTRIP_PREVIEW} -std=c++17 -DTEST_LOCAL_GPX -DCONFIG_MOTOLINK_N16R8_GPX_BENCH=1 -o "$tmp/integrated"
     # One moving trip, including a short press between START and STOP.
     cp tests/demo_left.gpx "$tmp/$profile/DEMO.GPX"
-    for mode in continuous gap; do
-      if [[ "$mode" == gap && -n "$preview" ]]; then continue; fi
+    for mode in continuous gap reverse; do
+      if [[ "$mode" != continuous && -n "$preview" ]]; then continue; fi
       TRIP_CASE="$mode" TRIP_DEMO=1 RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/demo.out" 2> "$tmp/demo.events"
       mv "$tmp/$profile/logs" "$tmp/demo-$mode"
       python3 -B - "$tmp" "$preview" "$trip_gpx" "$mode" <<'DEMO'
@@ -446,6 +446,14 @@ assert [r.get("gpx") or r.get("gnss_trip") for r in rows if "gpx" in r or "gnss_
     "queued", "loaded", "waiting_for_new_fix", "draining", "saved"]
 saved, = [r for r in rows if r.get("gnss_trip") == "saved"]
 assert saved == {"gnss_trip":"saved", "file":"gnss_10000.bin", "dropped":0}
+if sys.argv[4] == "reverse":
+    events = (root / "demo.events").read_text().splitlines()
+    frames = [line for line in events if line.startswith("DEMO RGB565")]
+    assert frames[-2:] == ["DEMO RGB565 minimap a5ea5e4f", "DEMO RGB565 arrow d03f30f9"]
+    assert [line for line in events if line.startswith("DEMO route left")] == [
+        f"DEMO route left {m} m" for m in (54, 52, 49, 45)]
+    print("PASS: two fixes beyond turn, no repeated cue on reverse approach, REC saved")
+    sys.exit(0)
 gap = sys.argv[4] == "gap"
 source = root / ("demo-" + sys.argv[4]) / saved["file"]
 with source.open("rb") as stream:

@@ -335,6 +335,17 @@ in una finestra di 16 s. Il GPX esportato contiene un segmento e le stesse
 sette posizioni fino al termine. Restano da provare pulsante, ricevitore,
 pannello e microSD reali.
 
+Nel caso `reverse` di `bash tests/console_app_host/run.sh` da `firmware/os`,
+la demo GPX supera la svolta a sinistra con due fix a ovest (17 e 19 s)
+e ripercorre il ramo iniziale verso sud (21 e 23 s). Prima tornavano
+la freccia sinistra e le distanze 19 e 38 m. Ora il raster RGB565 mostra
+VERIFICA POSIZIONE con REC e lo STOP conferma il salvataggio senza scarti.
+La sessione GPX considera superata una svolta solo dopo due proiezioni
+consecutive univoche strettamente oltre il vertice. Una nuova rotta
+pubblicata azzera questa memoria. La demo incorporata resta ripetibile.
+La prova sintetica non determina il senso di marcia reale, non verifica
+la precisione su strada e non introduce ricalcolo.
+
 La suite host esegue anche la variante con RMC V a 19 s durante la svolta.
 Prima il cambio vista a 20 s riavviava il disegno dalla prima riga,
 lasciando 45 m e parte della mappa sotto ATTESA. Le due viste in attesa

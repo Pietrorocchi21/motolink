@@ -26,6 +26,7 @@ class BenchRouteSession {
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     drawing_ = {};  // Drop references before returning the old slot to the worker.
 #endif
+    progress_ = {};
     demo_.reset_route(now);
     next_ ^= 1;
     slots_[next_].begin();
@@ -43,7 +44,7 @@ class BenchRouteSession {
 
   // Snapshot once per requested redraw, not once per band.
   NavigationFrame snapshot(const Nmea& receiver, uint32_t now) {
-    frame_ = active_ ? demo_.update_for(receiver, now, slots_[next_ ^ 1].view())
+    frame_ = active_ ? demo_.update_for(receiver, now, slots_[next_ ^ 1].view(), &progress_)
                      : demo_.update(receiver, now);
     ++generation_;
     have_frame_ = true;
@@ -84,6 +85,7 @@ class BenchRouteSession {
   MapObservation drawing_{};
 #endif
   BenchGpx slots_[2];
+  GnssDemoRoute::RouteProgress progress_{};
   GnssDemoRoute demo_;
   NavigationBandLease output_;
   NavigationFrame frame_{};
