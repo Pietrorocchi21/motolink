@@ -500,6 +500,29 @@ print("PASS: REC through arrival before STOP, V1 and GPX agree:", sys.argv[4])
 DEMO
     done
     if [[ -n "$preview" ]]; then exit 0; fi
+    # STOP, select a later turn, then START again in the same boot.
+    sed 's/45[.]0010/45.0012/g' tests/demo_left.gpx > "$tmp/$profile/DEMO1.GPX"
+    TRIP_CASE=reload RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow > "$tmp/reload.out" 2> "$tmp/reload.events"
+    mv "$tmp/$profile/logs" "$tmp/reload-logs"
+    mv "$tmp/$profile/DEMO1.GPX" "$tmp/reload.gpx"
+    python3 -B - "$tmp" <<'RELOAD'
+import json, sys
+from pathlib import Path
+sys.path.insert(0, "tools")
+from export_gnss_log_v1 import GNSS_RECORD, HEADER
+from validate_log_v1 import validate
+root = Path(sys.argv[1])
+rows = [json.loads(line) for line in (root / "reload.out").read_text().splitlines()]
+assert [r.get("gpx") or r.get("gnss_trip") for r in rows if "gpx" in r or "gnss_trip" in r] == [
+    "queued", "loaded", "waiting_for_new_fix", "draining", "saved"] * 2
+routes = [line for line in (root / "reload.events").read_text().splitlines() if line.startswith("DEMO route")]
+assert routes == ["DEMO route " + cue for cue in ("left 54 m", "left 38 m", "none 0 m", "left 60 m", "none 0 m")], routes
+for start, ticks in [(10000, [11000, 13000]), (23000, [24000])]:
+    path = root / "reload-logs" / f"gnss_{start}.bin"
+    with path.open("rb") as stream:
+        assert validate(stream)["records"] == len(ticks)
+    assert [r[0] for r in GNSS_RECORD.iter_unpack(path.read_bytes()[HEADER.size:])] == ticks
+RELOAD
     # Query before and after the failed mount. Never inspect a retiring task.
     echo '<gpx>' > "$tmp/$profile/bad.gpx"
     COLD_SD=missing RECONNECT_GATT=1 VERTEX_FIX=1 "$tmp/integrated" trip-overflow \

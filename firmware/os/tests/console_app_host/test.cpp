@@ -259,6 +259,13 @@ Read overflow_console(std::size_t tick) {
     if (tick == 16 || tick == 18) return bytes("");
     if (tick == 26) return bytes("GNSS_TRIP_STOP\n");
   }
+  if (trip_case("reload")) {
+    if (tick == 14) return bytes("GNSS_TRIP_STOP\n");
+    if (tick == 18) return bytes("");
+    if (tick == 16) return bytes("GPX_LOAD 3 LEFT 1\n");
+    if (tick == 23) return bytes("GNSS_TRIP_START\n");
+    if (tick == 25) return bytes("GNSS_TRIP_STOP\n");
+  }
   if (tick == 9 && std::getenv("SAME_VIEW")) return bytes("NAV_VIEW MINIMAP\n");
   switch (tick) {
 #if CONFIG_MOTOLINK_N16R8_LCD_BENCH
@@ -507,6 +514,21 @@ int overflow_gps(std::size_t tick, char* dst, unsigned cap) {
     return n;
   };
 #ifdef TEST_LOCAL_GPX
+#if CONFIG_MOTOLINK_N16R8_GPX_BENCH
+  if (trip_case("reload")) {
+    if (tick == 24) {
+      const int n = sentence("GPRMC,101524,A,4500.040,N,01000.000,E,1,0,131226");
+      return n + sentence("GPGGA,101524,4500.040,N,01000.000,E,1,09,1.1,100,M");
+    }
+    if (tick == 22) { *dst = '$'; return 1; }
+    if (tick == 23) {
+      char* const start = dst;
+      const int length = sentence("GPRMC,101523,A,4500.048,N,01000.000,E,1,0,131226");
+      std::memmove(start, start + 1, length - 1);
+      return length - 1;
+    }
+  }
+#endif
   if (std::getenv("CURVED_END")) {
     if (tick == 4 && std::getenv("SPLIT_END")) { *dst = '$'; return 1; }
     if (tick == 5) {
@@ -1421,7 +1443,7 @@ void StatusLed::set_pattern(LedPattern pattern) {
 #else
 #if CONFIG_MOTOLINK_N16R8_GPX_BENCH
     if (delays == (std::getenv("TRIP_DEMO") ? 14u : 9u) || (delays == 20 && !std::getenv("LCD_MAP_HOLD"))) { assert(pattern == LedPattern::triple_blink); return; }
-    const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : overflow_last + 2) &&
+    const bool live = delays >= 1 && delays <= (std::getenv("LCD_LAG") ? 24u : trip_case("reload") ? 27u : overflow_last + 2) &&
                       !(trip_case("gap") && delays == 19) &&
                       !(std::getenv("LCD_IDLE") && delays >= 25 && delays < 65);
 #else

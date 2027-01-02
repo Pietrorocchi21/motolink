@@ -11,6 +11,20 @@ separatamente dal completamento software. La baseline documentata è
 20/100 e il valore attuale resta 22/100. Questa prova su PC non soddisfa
 un nuovo criterio ponderato.
 
+## Secondo itinerario dopo STOP
+
+In `tests/run_bench_host.sh`, `TRIP_CASE=reload` attraversa `app_main`
+nello stesso avvio. Dopo il salvataggio del primo viaggio, il comando
+`GPX_LOAD 3 LEFT 1` attiva una seconda traccia sintetica. Prima della
+correzione un RMC iniziato nel ciclo di attivazione e completato nel
+successivo mostrava 45 m. Ora la guida attende un RMC iniziato dopo
+l’attivazione e mostra direttamente 60 m. STOP chiude la registrazione,
+la selezione della rotta resta esplicita.
+
+Su PC il validatore V1 verifica due file distinti con campioni ai secondi
+11 e 13 nel primo e 24 nel secondo. Il tempo del primo byte è quello
+osservato dal firmware. Restano da provare ricevitore, microSD e display reali.
+
 ## Guida dopo l’ultima svolta
 
 Il [tratto finale](OMNIRIQ_NAV.md#fine-della-rotta-locale) usa la distanza

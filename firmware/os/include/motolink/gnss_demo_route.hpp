@@ -78,7 +78,8 @@ class GnssDemoRoute {
     const bool resume = !current_ || fix.updated_ms - last_sample_ > freshness_ms;
     // The tracker gates arrows, but off-route evidence is collected before
     // tracker.update(). Exclude cached and activation-tick fixes here too.
-    const auto elapsed = fix.updated_ms - activated_ms_;
+    // A sentence begun before publication can finish on the next poll.
+    const auto elapsed = receiver.nav_frame_started_ms_ - activated_ms_;
     const bool eligible = !awaiting_route_fix_ || (elapsed && elapsed < 0x80000000u);
     if (fix.valid && eligible && (resume || (fix.updated_ms != last_sample_ && newer))) {
       awaiting_route_fix_ = false;
