@@ -474,6 +474,21 @@ In app_main su PC i tratti sintetici di 0,001° e 0,002° all’equatore
 danno 333,585 m, escludendo la perdita di fix e la pausa di 1001 ms.
 Restano da misurare i tempi di scansione su microSD.
 
+Per confrontare in una sola scansione i viaggi dopo il riavvio, da
+`firmware/os` usare su una copia locale della directory dei log:
+
+```sh
+python3 -B tools/audit_log_directory_v1.py ./logs --trips --gap-ms 1000 --distance
+```
+
+Usare la stessa soglia del comando USB. Solo per i GNSS finalizzati e
+verificati l'opzione aggiunge `coverage` e `observed_distance_m`, calcolati
+dal riepilogo V1 esistente. Un singolo punto dà `null`, due punti coincidenti
+nello stesso segmento possono dare zero. I file `.part` restano separati,
+anche se consultabili. Con voci pendenti, invalide o illeggibili il comando
+restituisce 1 e conserva le righe valide. Su PC la prova integrata confronta
+per nome i segmenti, la copertura e la distanza con le risposte di `app_main`.
+
 Il numero nel nome è un uptime che può ripetersi dopo il riavvio.
 Usare il nome completo, compreso l’eventuale suffisso, per selezionare il
 file nella copia della scheda sul PC.

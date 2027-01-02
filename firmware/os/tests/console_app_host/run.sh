@@ -373,12 +373,17 @@ dist = {r["trip_v1"]: r for r in rows if "trip_v1" in r}
 assert set(dist) == set(timed) | {"gnss_8.bin"}, rows
 assert dist["gnss_8.bin"]["observed_distance_m"] == 333.585
 assert dist["gnss_5.bin"]["observed_distance_m"] == 0
+scan = subprocess.run([sys.executable, "-B", "tools/audit_log_directory_v1.py", logs,
+                       "--trips", "--gap-ms", "1000", "--distance"], capture_output=True)
+assert scan.returncode == 1, scan  # mixed archive includes pending and invalid entries
+history = {entry["file"]: entry for entry in json.loads(scan.stdout)["logs"]}
+assert history["gnss_1.part"]["status"] == "pending"
+assert "observed_distance_m" not in history["gnss_1.part"]
 for name, r in dist.items():
     if name == "gnss_7.bin":
         assert r["coverage"] == "invalid" and r["observed_distance_m"] is None
         continue
-    with (logs / name).open("rb") as stream:
-        report = coverage(stream, 1000, distance=True)
+    report = history[name]
     for key in ("coverage", "observed_distance_m", "segments"):
         assert r[key] == report[key], (r, report)
 # Replay the same START schedule with a long file and a short final block.
